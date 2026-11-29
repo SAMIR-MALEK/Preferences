@@ -17,16 +17,17 @@ export function buildMakeupPost(req: any, note: string): string {
   const who = lecture
     ? `${a.level?.name_ar || ''} — المجموعة ${pad(a.section_number)}`
     : `${a.level?.name_ar || ''} — المجموعة ${pad(a.section_number)} — الفوج ${pad(a.group_number)}`;
+  // «القاعة 15» أو «15» ← «بالقاعة 15»
+  const roomRaw = String(req.room?.name || '').trim().replace(/^(ال)?قاعة\s*/, '');
   const lines = [
-    '📢 إعلان — حصة تعويضية',
-    '',
+    'إعلان — #حصة_تعويضية',
     `المقياس: ${a.module?.name_ar || ''} (${lecture ? 'محاضرة' : 'أعمال موجهة'})`,
     `الأستاذ: ${req.professor?.last_name || ''} ${req.professor?.first_name || ''}`.trim(),
     who,
-    `📅 ${dateTxt} — ⏰ ${time} — 🏫 ${req.room?.name || ''}`,
+    `📅 ${dateTxt} — على الساعة ${time} — بالقاعة ${roomRaw}`,
   ];
-  if (note.trim()) lines.push('', note.trim());
-  lines.push('', 'ـــــــــــــــ', 'لمتابعة توقيتك وغياباتك وكل جديد: فضاء الطالب', `🔗 ${PLATFORM_URL}`);
+  if (note.trim()) lines.push(note.trim());
+  lines.push('ـــــــــــــــ', 'لمتابعة توقيتك وغياباتك وكل جديد: فضاء الطالب', `🔗 ${PLATFORM_URL}`);
   return lines.join('\n');
 }
 

@@ -78,8 +78,15 @@ export default function AddMakeupForm({ department, onCancel, onSaved }: {
     .filter(a => String(a.section_number) === sec && (kind === 'lecture' || String(a.group_number) === grp))
     .sort((x, y) => (x.module?.name_ar || '').localeCompare(y.module?.name_ar || '', 'ar')), [ofKind, sec, grp, kind]);
   useEffect(() => { setSec(''); setGrp(''); setAssId(''); }, [kind]);
-  useEffect(() => { setGrp(''); setAssId(''); }, [sec]);
-  useEffect(() => { setAssId(''); }, [grp]);
+  // الأعمال الموجهة: قائمة الأفواج مباشرة (دون المرور بالمجموعة)
+  const tdGroups = useMemo(() => {
+    const m = new Map<string, { sec: number; grp: number }>();
+    ofKind.forEach(a => { if (a.group_number != null) m.set(`${a.section_number}|${a.group_number}`, { sec: a.section_number, grp: a.group_number }); });
+    const list = [...m.values()].sort((x, y) => x.grp - y.grp || x.sec - y.sec);
+    const dup = new Set(list.filter((x, i) => list.findIndex(y => y.grp === x.grp) !== i).map(x => x.grp));
+    return list.map(x => ({ ...x, label: `الفوج ${pad(x.grp)}${dup.has(x.grp) ? ` (المجموعة ${pad(x.sec)})` : ''}` }));
+  }, [ofKind]);
+  void secOpts; void grpOpts;
   const groupReady = kind === 'lecture' ? !!sec : !!sec && !!grp;
 
   // الأوقات: أوقات المستوى في يوم التاريخ المختار (الأيام محفوظة بالعربية أو بالإنجليزية)
@@ -164,21 +171,23 @@ export default function AddMakeupForm({ department, onCancel, onSaved }: {
             <option value="td">أعمال موجهة</option>
           </select>
         </label>
-        <label className={lbl}><span>المجموعة</span>
-          <select value={sec} onChange={e => setSec(e.target.value)} disabled={!kind} className={sel}>
-            <option value="">اختر</option>
-            {secOpts.map(x => <option key={x} value={String(x)}>المجموعة {pad(x)}</option>)}
-          </select>
-        </label>
-        {kind === 'td' && (
+        {kind === 'td' ? (
           <label className={lbl}><span>الفوج</span>
-            <select value={grp} onChange={e => setGrp(e.target.value)} disabled={!sec} className={sel}>
+            <select value={sec && grp ? `${sec}|${grp}` : ''} disabled={!kind} className={sel}
+              onChange={e => { const [a, b] = e.target.value.split('|'); setSec(a || ''); setGrp(b || ''); setAssId(''); }}>
               <option value="">اختر</option>
-              {grpOpts.map(x => <option key={x} value={String(x)}>الفوج {pad(x)}</option>)}
+              {tdGroups.map(x => <option key={`${x.sec}|${x.grp}`} value={`${x.sec}|${x.grp}`}>{x.label}</option>)}
+            </select>
+          </label>
+        ) : (
+          <label className={lbl}><span>المجموعة</span>
+            <select value={sec} onChange={e => { setSec(e.target.value); setGrp(''); setAssId(''); }} disabled={!kind} className={sel}>
+              <option value="">اختر</option>
+              {secOpts.map(x => <option key={x} value={String(x)}>المجموعة {pad(x)}</option>)}
             </select>
           </label>
         )}
-        <label className={`${lbl} ${kind === 'td' ? '' : 'sm:col-span-2'}`}><span>المقياس</span>
+        <label className={`${lbl} sm:col-span-2`}><span>المقياس</span>
           <select value={assId} onChange={e => setAssId(e.target.value)} disabled={!groupReady} className={sel}>
             <option value="">{groupReady && !modOpts.length ? 'لا توجد مقاييس مسندة' : 'اختر'}</option>
             {modOpts.map(a => <option key={a.id} value={a.id}>{a.module?.name_ar} — {profNames[a.professor_id] || ''}</option>)}
