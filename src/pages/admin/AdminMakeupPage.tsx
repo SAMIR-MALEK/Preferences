@@ -34,6 +34,8 @@ export default function AdminMakeupPage() {
   const canFb = !user?.admin?.readOnly && ((isDeptHead && (department === 'عام' || department === 'خاص')) || user?.admin?.role === 'super_admin');
   const [fbReq, setFbReq] = useState<any>(null);
   const [showAdd, setShowAdd] = useState(false);
+  const [remoteKey, setRemoteKey] = useState(0);
+  const [remoteOpen, setRemoteOpen] = useState<{ startsAt: string; module: string } | null>(null);
 
   useEffect(() => { load(); }, []);
 
@@ -157,6 +159,11 @@ export default function AdminMakeupPage() {
             setShowAdd(false); setFilter('approved');
             const list = await load();
             if (publish) setFbReq(list.find((r: any) => r.id === id) || null);
+          }}
+          onSavedRemote={(match, publish) => {
+            setShowAdd(false);
+            setRemoteOpen(publish ? match : null);
+            setRemoteKey(k => k + 1);
           }} />
       )}
 
@@ -316,7 +323,7 @@ export default function AdminMakeupPage() {
           })}
         </div>
       )}
-      {!user?.admin?.readOnly && <RemoteFbList canFb={canFb} />}
+      {!user?.admin?.readOnly && <RemoteFbList key={remoteKey} canFb={canFb} openMatch={remoteOpen} />}
     </div>
   );
 }

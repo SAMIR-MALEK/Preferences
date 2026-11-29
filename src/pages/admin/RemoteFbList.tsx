@@ -6,7 +6,7 @@ import MakeupFbModal from './MakeupFbModal';
 // الحصص عن بعد القادمة (يبرمجها الأستاذ) — زر النشر في فيسبوك فقط، دون الرابط
 const pad = (n: any) => (n == null ? '' : String(n).padStart(2, '0'));
 
-export default function RemoteFbList({ canFb }: { canFb: boolean }) {
+export default function RemoteFbList({ canFb, openMatch }: { canFb: boolean; openMatch?: { startsAt: string; module: string } | null }) {
   const [rows, setRows] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState('');
@@ -15,7 +15,17 @@ export default function RemoteFbList({ canFb }: { canFb: boolean }) {
   async function load() {
     setLoading(true); setErr('');
     const { data, error } = await supabase.rpc('rs_admin_list');
-    if (error) setErr(error.message); else setRows((data as any[]) || []);
+    if (error) setErr(error.message);
+    else {
+      const list = (data as any[]) || [];
+      setRows(list);
+      // بعد «حفظ ونشر» من نموذج البرمجة: تُفتح نافذة النشر للحصة الجديدة مباشرة
+      if (openMatch) {
+        const t = new Date(openMatch.startsAt).getTime();
+        const hit = list.find(r => new Date(r.starts_at).getTime() === t && r.module === openMatch.module && !r.fb_post_id);
+        if (hit) setPick(hit);
+      }
+    }
     setLoading(false);
   }
   useEffect(() => { load(); }, []);
