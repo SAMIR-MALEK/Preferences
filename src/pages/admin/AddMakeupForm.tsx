@@ -4,20 +4,23 @@ import { Loader2, AlertCircle } from 'lucide-react';
 
 // رئيس القسم يبرمج حصة مقبولة مباشرة (مقاييس قسمه فقط): تعويضية، إضافية، أو تجمع
 
-export const SESSION_KINDS: { k: 'تعويضية' | 'إضافية' | 'تجمع'; label: string; hint: string }[] = [
+type SessKind = 'تعويضية' | 'إضافية' | 'تجمع' | 'عن بعد';
+export const SESSION_KINDS: { k: SessKind; label: string; hint: string }[] = [
   { k: 'تعويضية', label: 'حصة تعويضية', hint: 'تعويض حصة لم تتم.' },
   { k: 'إضافية', label: 'حصة إضافية', hint: 'حصة زائدة لمرة واحدة (مراجعة، استدراك...)، لا تعوّض حصة.' },
   { k: 'تجمع', label: 'تجمع', hint: 'لقاء حضوري لمقياس يُدرَّس عن بعد، لفوج واحد أو عدة أفواج (أو مجموعة أو عدة مجموعات).' },
+  { k: 'عن بعد', label: 'حصة عن بعد', hint: 'حصة عبر الإنترنت: لا قاعة، بل رابط يظهر للطلبة المعنيين في فضائهم فقط. يُنشر الإعلان في فيسبوك دون الرابط.' },
 ];
 
 const YEAR = '2026-2027';
 const pad = (n: any) => (n == null ? '' : String(n).padStart(2, '0'));
 const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 
-export default function AddMakeupForm({ department, onCancel, onSaved }: {
+export default function AddMakeupForm({ department, onCancel, onSaved, onSavedRemote }: {
   department: string | null;   // null = كل الأقسام (المشرف العام)
   onCancel: () => void;
   onSaved: (id: string, publish: boolean) => void;
+  onSavedRemote?: (match: { startsAt: string; module: string }, publish: boolean) => void;
 }) {
   const [levels, setLevels] = useState<any[]>([]);
   const [rooms, setRooms] = useState<any[]>([]);
@@ -26,7 +29,10 @@ export default function AddMakeupForm({ department, onCancel, onSaved }: {
   const [profNames, setProfNames] = useState<Record<string, string>>({});
   const [slots, setSlots] = useState<any[]>([]);
   const [assId, setAssId] = useState('');
-  const [sessKind, setSessKind] = useState<'تعويضية' | 'إضافية' | 'تجمع'>('تعويضية');
+  const [sessKind, setSessKind] = useState<SessKind>('تعويضية');
+  const [rTime, setRTime] = useState('');   // الحصة عن بعد: الساعة
+  const [rLink, setRLink] = useState('');   // الحصة عن بعد: الرابط
+  const remote = sessKind === 'عن بعد';
   const [gatherMod, setGatherMod] = useState('');           // التجمع: «المقياس|الأستاذ»
   const [gatherSel, setGatherSel] = useState<string[]>([]);  // التجمع: «المجموعة|الفوج» المختارة
   const [kind, setKind] = useState<'' | 'lecture' | 'td'>('');
@@ -169,7 +175,22 @@ export default function AddMakeupForm({ department, onCancel, onSaved }: {
 
   const roomBusy = busyRooms.find(b => b.room.id === roomId);
 
+  async function saveRemote(publish: boolean) {
+    if (!assId || !date || !rTime) { setErr('أكمل كل الخانات'); return; }
+    if (!/^https?:\/\/\S+$/i.test(rLink.trim())) { setErr('الرابط غير صحيح: يجب أن يبدأ بـ https://'); return; }
+    const startsAt = new Date(`${date}T${rTime}`).toISOString();
+    setBusy(true); setErr('');
+    const { error } = await supabase.rpc('remote_session_save', {
+      p_id: null, p_assignment_id: assId, p_starts_at: startsAt, p_link: rLink.trim(),
+    });
+    setBusy(false);
+    if (error) { setErr(error.message); return; }
+    const a = ass.find(x => x.id === assId);
+    onSavedRemote?.({ startsAt, module: a?.module?.name_ar || '' }, publish);
+  }
+
   async function save(publish: boolean) {
+    if (remote) return saveRemote(publish);
     if (sessKind === 'تجمع' && !gatherSel.length) { setErr('اختر فوجا أو مجموعة واحدة على الأقل'); return; }
     if (!assId || !date || !slotId || !roomId) { setErr('أكمل كل الخانات'); return; }
     if (roomBusy && !forceOk) { setErr('القاعة مشغولة: أكّد أنها متاحة فعلا في هذا التاريخ'); return; }
@@ -197,7 +218,7 @@ export default function AddMakeupForm({ department, onCancel, onSaved }: {
 
       <div>
         <p className="text-xs font-semibold text-gray-600 mb-1.5">نوع الحصة المبرمجة</p>
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
           {SESSION_KINDS.map(x => (
             <button key={x.k} type="button" onClick={() => setSessKind(x.k)}
               className={`rounded-xl py-2.5 text-sm font-bold border ${sessKind === x.k ? 'bg-[#1a3a6b] text-white border-[#1a3a6b]' : 'bg-white text-gray-600 border-gray-200'}`}>
@@ -277,6 +298,17 @@ export default function AddMakeupForm({ department, onCancel, onSaved }: {
         <label className={lbl}><span>التاريخ</span>
           <input type="date" value={date} min={todayStr()} onChange={e => setDate(e.target.value)} className={sel} />
         </label>
+        {remote ? (
+          <>
+            <label className={lbl}><span>الساعة</span>
+              <input type="time" value={rTime} onChange={e => setRTime(e.target.value)} className={sel} />
+            </label>
+            <label className={`${lbl} sm:col-span-2`}><span>رابط الحصة (يظهر للطلبة في فضائهم فقط)</span>
+              <input type="url" dir="ltr" placeholder="https://..." value={rLink} onChange={e => setRLink(e.target.value)} className={sel} />
+            </label>
+          </>
+        ) : (
+          <>
         <label className={lbl}><span>الساعة</span>
           <select value={slotId} onChange={e => setSlotId(e.target.value)} disabled={!levelId || !date} className={sel}>
             <option value="">{!date ? 'اختر التاريخ أولا' : slotOpts.length ? 'اختر' : 'لا توجد أوقات في هذا اليوم'}</option>
@@ -307,9 +339,13 @@ export default function AddMakeupForm({ department, onCancel, onSaved }: {
             </label>
           </div>
         )}
-        <label className={`${lbl} sm:col-span-2`}><span>ملاحظة (اختيارية، تظهر للأستاذ)</span>
-          <input value={notes} onChange={e => setNotes(e.target.value)} maxLength={300} className={sel} />
-        </label>
+          </>
+        )}
+        {!remote && (
+          <label className={`${lbl} sm:col-span-2`}><span>ملاحظة (اختيارية، تظهر للأستاذ)</span>
+            <input value={notes} onChange={e => setNotes(e.target.value)} maxLength={300} className={sel} />
+          </label>
+        )}
       </div>
 
       {err && <p className="flex items-start gap-2 text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2"><AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />{err}</p>}
