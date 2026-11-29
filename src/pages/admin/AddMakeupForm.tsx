@@ -20,6 +20,9 @@ export default function AddMakeupForm({ department, onCancel, onSaved }: {
   const [profNames, setProfNames] = useState<Record<string, string>>({});
   const [slots, setSlots] = useState<any[]>([]);
   const [assId, setAssId] = useState('');
+  const [kind, setKind] = useState<'' | 'lecture' | 'td'>('');
+  const [sec, setSec] = useState('');
+  const [grp, setGrp] = useState('');
   const [date, setDate] = useState('');
   const [slotId, setSlotId] = useState('');
   const [roomId, setRoomId] = useState('');
@@ -42,7 +45,7 @@ export default function AddMakeupForm({ department, onCancel, onSaved }: {
 
   // مقاييس المستوى وأوقاته
   useEffect(() => {
-    setAss([]); setAssId(''); setSlots([]); setSlotId('');
+    setAss([]); setAssId(''); setSlots([]); setSlotId(''); setKind(''); setSec(''); setGrp('');
     if (!levelId) return;
     (async () => {
       const { data: a } = await supabase.from('assignments')
@@ -62,10 +65,19 @@ export default function AddMakeupForm({ department, onCancel, onSaved }: {
     })();
   }, [levelId]);
 
-  // ترتيب المقاييس: المقياس ثم النوع ثم المجموعة والفوج
-  const assSorted = useMemo(() => [...ass].sort((x, y) =>
-    (x.module?.name_ar || '').localeCompare(y.module?.name_ar || '', 'ar') || String(x.teaching_type).localeCompare(String(y.teaching_type))
-    || (x.section_number - y.section_number) || ((x.group_number ?? 0) - (y.group_number ?? 0))), [ass]);
+  // التسلسل: المستوى ← نوع الحصة ← المجموعة (والفوج في الأعمال الموجهة) ← المقياس
+  const isLec = (a: any) => a.teaching_type === 'محاضرة' || a.teaching_type === 'lecture';
+  const ofKind = useMemo(() => ass.filter(a => kind && (kind === 'lecture' ? isLec(a) : !isLec(a))), [ass, kind]);
+  const secOpts = useMemo(() => [...new Set(ofKind.map(a => a.section_number))].filter(x => x != null).sort((a, b) => a - b), [ofKind]);
+  const grpOpts = useMemo(() => [...new Set(ofKind.filter(a => String(a.section_number) === sec).map(a => a.group_number))]
+    .filter(x => x != null).sort((a, b) => a - b), [ofKind, sec]);
+  const modOpts = useMemo(() => ofKind
+    .filter(a => String(a.section_number) === sec && (kind === 'lecture' || String(a.group_number) === grp))
+    .sort((x, y) => (x.module?.name_ar || '').localeCompare(y.module?.name_ar || '', 'ar')), [ofKind, sec, grp, kind]);
+  useEffect(() => { setSec(''); setGrp(''); setAssId(''); }, [kind]);
+  useEffect(() => { setGrp(''); setAssId(''); }, [sec]);
+  useEffect(() => { setAssId(''); }, [grp]);
+  const groupReady = kind === 'lecture' ? !!sec : !!sec && !!grp;
 
   // الأوقات: أوقات المستوى في يوم التاريخ المختار (الأيام محفوظة بالعربية أو بالإنجليزية)
   const slotOpts = useMemo(() => {
@@ -119,15 +131,31 @@ export default function AddMakeupForm({ department, onCancel, onSaved }: {
             {levels.map(l => <option key={l.id} value={l.id}>{l.name_ar}</option>)}
           </select>
         </label>
-        <label className={lbl}><span>المقياس والفوج</span>
-          <select value={assId} onChange={e => setAssId(e.target.value)} disabled={!levelId} className={sel}>
+        <label className={lbl}><span>نوع الحصة</span>
+          <select value={kind} onChange={e => setKind(e.target.value as any)} disabled={!levelId} className={sel}>
             <option value="">اختر</option>
-            {assSorted.map(a => {
-              const lecture = a.teaching_type === 'محاضرة' || a.teaching_type === 'lecture';
-              return <option key={a.id} value={a.id}>
-                {a.module?.name_ar} — {lecture ? `محاضرة م${pad(a.section_number)}` : `أ.م م${pad(a.section_number)} ف${pad(a.group_number)}`} — {profNames[a.professor_id] || ''}
-              </option>;
-            })}
+            <option value="lecture">محاضرة</option>
+            <option value="td">أعمال موجهة</option>
+          </select>
+        </label>
+        <label className={lbl}><span>المجموعة</span>
+          <select value={sec} onChange={e => setSec(e.target.value)} disabled={!kind} className={sel}>
+            <option value="">اختر</option>
+            {secOpts.map(x => <option key={x} value={String(x)}>المجموعة {pad(x)}</option>)}
+          </select>
+        </label>
+        {kind === 'td' && (
+          <label className={lbl}><span>الفوج</span>
+            <select value={grp} onChange={e => setGrp(e.target.value)} disabled={!sec} className={sel}>
+              <option value="">اختر</option>
+              {grpOpts.map(x => <option key={x} value={String(x)}>الفوج {pad(x)}</option>)}
+            </select>
+          </label>
+        )}
+        <label className={`${lbl} ${kind === 'td' ? '' : 'sm:col-span-2'}`}><span>المقياس</span>
+          <select value={assId} onChange={e => setAssId(e.target.value)} disabled={!groupReady} className={sel}>
+            <option value="">{groupReady && !modOpts.length ? 'لا توجد مقاييس مسندة' : 'اختر'}</option>
+            {modOpts.map(a => <option key={a.id} value={a.id}>{a.module?.name_ar} — {profNames[a.professor_id] || ''}</option>)}
           </select>
         </label>
         <label className={lbl}><span>التاريخ</span>
