@@ -59,8 +59,8 @@ export default function AddMakeupForm({ department, onCancel, onSaved }: {
         const { data: pr } = await supabase.from('professors').select('id, last_name, first_name').in('id', ids);
         setProfNames(Object.fromEntries((pr || []).map((p: any) => [p.id, `${p.last_name} ${p.first_name}`])));
       }
-      const { data: ts } = await supabase.from('time_slots').select('id, day, start_time, end_time, slot_number, level_id')
-        .eq('academic_year', YEAR).eq('is_active', true).eq('level_id', levelId).order('start_time');
+      // الأوقات كما تقرؤها صفحة التوقيت: كل الأوقات، ثم تُختار حسب يوم التاريخ
+      const { data: ts } = await supabase.from('time_slots').select('id, day, start_time, end_time, slot_number').order('slot_number');
       setSlots(ts || []);
     })();
   }, [levelId]);
@@ -85,7 +85,11 @@ export default function AddMakeupForm({ department, onCancel, onSaved }: {
     const i = new Date(date + 'T12:00:00').getDay();
     const names = [['الأحد', 'sunday'], ['الاثنين', 'monday'], ['الثلاثاء', 'tuesday'], ['الأربعاء', 'wednesday'],
       ['الخميس', 'thursday'], ['الجمعة', 'friday'], ['السبت', 'saturday']][i];
-    return slots.filter(s => names.includes(String(s.day || '').replace('إ', 'ا').toLowerCase()));
+    const seen = new Set<string>();
+    return slots
+      .filter(s => names.includes(String(s.day || '').trim().replace('إ', 'ا').toLowerCase()))
+      .filter(s => { const k = `${s.start_time}|${s.end_time}`; if (seen.has(k)) return false; seen.add(k); return true; })
+      .sort((a, b) => String(a.start_time).localeCompare(String(b.start_time)));
   }, [slots, date]);
   useEffect(() => { setSlotId(''); }, [date]);
 
@@ -95,15 +99,19 @@ export default function AddMakeupForm({ department, onCancel, onSaved }: {
     if (!date || !slotId) return;
     (async () => {
       setChecking(true);
+      // كل الأوقات التي لها نفس اليوم ونفس الساعة (قد تتعدد حسب المستوى)
+      const cur = slots.find(x => x.id === slotId);
+      const norm = (d: any) => String(d || '').trim().replace('إ', 'ا').toLowerCase();
+      const sameIds = cur ? slots.filter(x => norm(x.day) === norm(cur.day) && x.start_time === cur.start_time && x.end_time === cur.end_time).map(x => x.id) : [slotId];
       const { data: busy1 } = await supabase.from('makeup_requests').select('room_id')
-        .eq('time_slot_id', slotId).eq('requested_date', date).in('status', ['pending', 'approved']);
+        .in('time_slot_id', sameIds).eq('requested_date', date).in('status', ['pending', 'approved']);
       const { data: busy2 } = await supabase.from('schedules').select('room_id')
-        .eq('time_slot_id', slotId).eq('academic_year', YEAR);
+        .in('time_slot_id', sameIds).eq('academic_year', YEAR);
       const taken = new Set([...(busy1 || []), ...(busy2 || [])].map((b: any) => b.room_id));
       setFreeRooms(rooms.filter(r => !taken.has(r.id)));
       setChecking(false);
     })();
-  }, [date, slotId, rooms]);
+  }, [date, slotId, rooms, slots]);
 
   async function save(publish: boolean) {
     if (!assId || !date || !slotId || !roomId) { setErr('أكمل كل الخانات'); return; }
