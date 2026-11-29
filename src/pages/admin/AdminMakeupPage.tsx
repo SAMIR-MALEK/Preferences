@@ -1,7 +1,9 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../hooks/useAuth';
-import { CalendarDays, MapPin, CheckCircle, XCircle, Clock, ChevronDown, ChevronUp } from 'lucide-react';
+import { CalendarDays, MapPin, CheckCircle, XCircle, Clock, ChevronDown, ChevronUp, Plus } from 'lucide-react';
+import MakeupFbModal from './MakeupFbModal';
+import AddMakeupForm from './AddMakeupForm';
 
 const ACADEMIC_YEAR = '2026-2027';
 const DAYS_AR: Record<string, string> = {
@@ -27,10 +29,14 @@ export default function AdminMakeupPage() {
 
   const isDeptHead = user?.admin?.role === 'dept_head';
   const department = user?.admin?.department; // 'عام' | 'خاص'
+  // النشر في فيسبوك والإضافة المباشرة: رئيسا القسمين (والمشرف العام)
+  const canFb = !user?.admin?.readOnly && ((isDeptHead && (department === 'عام' || department === 'خاص')) || user?.admin?.role === 'super_admin');
+  const [fbReq, setFbReq] = useState<any>(null);
+  const [showAdd, setShowAdd] = useState(false);
 
   useEffect(() => { load(); }, []);
 
-  async function load() {
+  async function load(): Promise<any[]> {
     setLoading(true);
 
     // جلب الطلبات مع العلاقات المباشرة فقط
@@ -38,7 +44,7 @@ export default function AdminMakeupPage() {
       .from('makeup_requests')
       .select(`
         id, status, requested_date, notes, created_at, reviewed_at,
-        assignment_id,
+        assignment_id, fb_post_id, created_by_admin,
         time_slot:time_slots ( day, start_time, end_time ),
         room:rooms ( name, code, capacity ),
         professor:professors ( last_name, first_name )
@@ -46,7 +52,7 @@ export default function AdminMakeupPage() {
       .eq('academic_year', ACADEMIC_YEAR)
       .order('created_at', { ascending: false });
 
-    if (!raw || raw.length === 0) { setRequests([]); setLoading(false); return; }
+    if (!raw || raw.length === 0) { setRequests([]); setLoading(false); return []; }
 
     // جلب بيانات الـ assignments بشكل منفصل لتجنب خطأ TypeScript
     const assignmentIds = [...new Set(raw.map((r: any) => r.assignment_id).filter(Boolean))];
@@ -83,9 +89,10 @@ export default function AdminMakeupPage() {
 
     setRequests(list);
     setLoading(false);
+    return list;
   }
 
-  async function review(id: string, action: 'approved' | 'rejected') {
+  async function review(id: string, action: 'approved' | 'rejected', publish = false) {
     setReviewingId(id);
     const { data: adminData } = await supabase
       .from('admins')
@@ -106,7 +113,8 @@ export default function AdminMakeupPage() {
     setNotes('');
     setOpenNoteId(null);
     setReviewingId(null);
-    await load();
+    const list = await load();
+    if (publish) setFbReq(list.find((r: any) => r.id === id) || null);
   }
 
   const filtered = filter === 'all' ? requests : requests.filter(r => r.status === filter);
@@ -127,12 +135,31 @@ export default function AdminMakeupPage() {
     <div className="space-y-5 animate-fade-in" dir="rtl">
 
       {/* هيدر */}
-      <div>
-        <h2 className="font-display font-bold text-gray-900 text-xl">الحصص التعويضية</h2>
-        <p className="text-gray-500 text-sm">
-          {isDeptHead ? `قسم القانون ${department}` : 'جميع الأقسام'} — {ACADEMIC_YEAR}
-        </p>
+      <div className="flex items-start justify-between gap-3 flex-wrap">
+        <div>
+          <h2 className="font-display font-bold text-gray-900 text-xl">الحصص التعويضية</h2>
+          <p className="text-gray-500 text-sm">
+            {isDeptHead ? `قسم القانون ${department}` : 'جميع الأقسام'} — {ACADEMIC_YEAR}
+          </p>
+        </div>
+        {canFb && !showAdd && (
+          <button onClick={() => setShowAdd(true)}
+            className="flex items-center gap-1.5 bg-[#1a3a6b] text-white px-4 py-2 rounded-xl text-sm font-bold">
+            <Plus className="w-4 h-4" /> إضافة حصة تعويضية
+          </button>
+        )}
       </div>
+
+      {showAdd && (
+        <AddMakeupForm department={isDeptHead ? (department ?? null) : null} onCancel={() => setShowAdd(false)}
+          onSaved={async (id, publish) => {
+            setShowAdd(false); setFilter('approved');
+            const list = await load();
+            if (publish) setFbReq(list.find((r: any) => r.id === id) || null);
+          }} />
+      )}
+
+      {fbReq && <MakeupFbModal req={fbReq} onClose={() => setFbReq(null)} onDone={async () => { setFbReq(null); await load(); }} />}
 
       {/* بانر */}
       <div className="bg-gradient-to-l from-[#0a1628] to-[#1a3a6b] rounded-2xl p-5 text-white">
@@ -179,6 +206,11 @@ export default function AdminMakeupPage() {
                         <span className="text-xs font-semibold text-[#1a3a6b]">
                           {req.professor?.last_name} {req.professor?.first_name}
                         </span>
+                        {req.created_by_admin && <span className="text-[11px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">أضافها رئيس القسم</span>}
+                        {req.fb_post_id && (
+                          <a href={`https://www.facebook.com/${req.fb_post_id}`} target="_blank" rel="noreferrer"
+                            className="text-[11px] px-2 py-0.5 rounded-full bg-[#1877F2]/10 text-[#1877F2] font-bold">منشور على فيسبوك ✓</a>
+                        )}
                       </div>
 
                       {/* المقياس */}
@@ -214,6 +246,12 @@ export default function AdminMakeupPage() {
                     </div>
 
                     {/* أزرار */}
+                    {req.status === 'approved' && !req.fb_post_id && canFb && (
+                      <button onClick={() => setFbReq(req)}
+                        className="flex items-center gap-1.5 text-xs font-bold text-white bg-[#1877F2] hover:opacity-90 px-3 py-1.5 rounded-lg flex-shrink-0">
+                        <span className="font-black">f</span> نشر في فيسبوك
+                      </button>
+                    )}
                     {req.status === 'pending' && (
                       <button
                         onClick={() => setOpenNoteId(isOpen ? null : req.id)}
@@ -242,6 +280,15 @@ export default function AdminMakeupPage() {
                           <CheckCircle className="w-3.5 h-3.5" />
                           موافقة
                         </button>
+                        {canFb && (
+                          <button
+                            onClick={() => review(req.id, 'approved', true)}
+                            disabled={reviewingId === req.id}
+                            className="flex items-center gap-1.5 bg-[#1877F2] hover:opacity-90 disabled:opacity-50 text-white px-5 py-2 rounded-xl text-xs font-bold transition-colors">
+                            <CheckCircle className="w-3.5 h-3.5" />
+                            موافقة ونشر في فيسبوك
+                          </button>
+                        )}
                         <button
                           onClick={() => review(req.id, 'rejected')}
                           disabled={reviewingId === req.id}
