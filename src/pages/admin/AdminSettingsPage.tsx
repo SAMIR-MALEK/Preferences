@@ -1,8 +1,11 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../../lib/supabase';
 import { Settings, Save, CheckCircle, Calendar, Bell, Lock, Unlock, Eye, EyeOff, ScrollText } from 'lucide-react';
+import { useAuth } from '../../hooks/useAuth';
+import FacebookTestCard from './FacebookTestCard';
 
 export default function AdminSettingsPage() {
+  const { user } = useAuth();
   const [settings, setSettings] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -62,6 +65,9 @@ export default function AdminSettingsPage() {
       </div>
 
       <div className="space-y-4">
+        {/* تجربة النشر في فيسبوك — المشرف العام فقط */}
+        {user?.admin?.role === 'super_admin' && !user?.admin?.readOnly && <FacebookTestCard />}
+
         {/* Registration Toggle */}
         <div className="bg-white rounded-2xl p-5 shadow-sm border border-gray-100">
           <h3 className="font-bold text-gray-800 mb-4 font-display text-sm flex items-center gap-2">
