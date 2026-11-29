@@ -31,7 +31,7 @@ serve(async (req) => {
     if (authError || !user) throw new Error('غير مصرح')
 
     const { data: admin } = await supabaseAdmin
-      .from('admins').select('role, department, is_active').eq('user_id', user.id).maybeSingle()
+      .from('admins').select('id, role, department, is_active').eq('user_id', user.id).maybeSingle()
     const allowed = !!admin && admin.is_active !== false && (
       admin.role === 'super_admin' || admin.role === 'admin' ||
       (admin.role === 'dept_head' && (admin.department === 'عام' || admin.department === 'خاص'))
@@ -48,12 +48,34 @@ serve(async (req) => {
     if (message.length > 5000) throw new Error('النص طويل جدا (5000 حرف كحد أقصى)')
     const published = body?.published !== false   // افتراضيا: منشور ظاهر
 
+    // نشر حصة تعويضية: رئيسا القسمين (لقسميهما) والمشرف العام فقط، مرة واحدة لكل حصة
+    const makeupId: string | null = body?.makeup_id || null
+    if (makeupId) {
+      if (admin.role !== 'dept_head' && admin.role !== 'super_admin') throw new Error('نشر الحصص التعويضية من صلاحية رئيسي القسمين')
+      const { data: mk } = await supabaseAdmin
+        .from('makeup_requests')
+        .select('id, status, fb_post_id, assignment:assignments ( level:levels ( department ) )')
+        .eq('id', makeupId).maybeSingle()
+      if (!mk) throw new Error('الحصة التعويضية غير موجودة')
+      if (mk.status !== 'approved') throw new Error('لا تُنشر إلا الحصة المقبولة')
+      if (mk.fb_post_id) throw new Error('هذه الحصة منشورة من قبل')
+      const ass: any = Array.isArray(mk.assignment) ? mk.assignment[0] : mk.assignment
+      const lvl: any = Array.isArray(ass?.level) ? ass.level[0] : ass?.level
+      if (admin.role === 'dept_head' && lvl?.department !== admin.department) throw new Error('هذه الحصة ليست من قسمك')
+    }
+
     const params = new URLSearchParams({ message, published: String(published), access_token: pageToken })
     const res = await fetch(`${GRAPH}/${pageId}/feed`, { method: 'POST', body: params })
     const out = await res.json()
     if (!res.ok || out?.error) {
       // رسالة فيسبوك كما هي، دون أي رمز
       throw new Error('رفض فيسبوك النشر: ' + (out?.error?.message || res.statusText))
+    }
+
+    if (makeupId) {
+      await supabaseAdmin.from('makeup_requests')
+        .update({ fb_post_id: out.id, fb_published_at: new Date().toISOString(), fb_published_by: admin.id })
+        .eq('id', makeupId)
     }
 
     return json({ success: true, id: out.id, published, by: admin.role })
