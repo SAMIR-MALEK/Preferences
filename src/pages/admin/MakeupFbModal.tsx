@@ -48,7 +48,7 @@ export function buildMakeupPost(req: any, note: string): string {
   return [...lines, ...FOOTER].join('\n');
 }
 
-// الحصة عن بعد: لا يُكتب الرابط أبدا
+// الحصة عن بعد: يُكتب الرابط (فيسبوك يجعله قابلا للضغط)
 export function buildRemotePost(rs: any, note: string): string {
   const d = new Date(rs.starts_at);
   const hm = d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Africa/Algiers' });
@@ -59,7 +59,7 @@ export function buildRemotePost(rs: any, note: string): string {
     `الأستاذ: ${rs.professor || ''}`,
     whoLine({ level: rs.level, teaching_type: rs.teaching_type, section_number: rs.section_number, group_number: rs.group_number }),
     `📅 ${dayTxt(local)} — على الساعة ${hm}`,
-    'رابط الحصة متاح في فضاء الطالب',
+    rs.link ? `🔗 رابط الحصة: ${rs.link}` : 'رابط الحصة متاح في فضاء الطالب',
   ];
   if (note.trim()) lines.push(note.trim());
   return [...lines, ...FOOTER].join('\n');

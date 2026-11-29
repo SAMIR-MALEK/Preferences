@@ -9,7 +9,7 @@ export const SESSION_KINDS: { k: SessKind; label: string; hint: string }[] = [
   { k: 'تعويضية', label: 'حصة تعويضية', hint: 'تعويض حصة لم تتم.' },
   { k: 'إضافية', label: 'حصة إضافية', hint: 'حصة زائدة لمرة واحدة (مراجعة، استدراك...)، لا تعوّض حصة.' },
   { k: 'تجمع', label: 'تجمع', hint: 'لقاء حضوري لمقياس يُدرَّس عن بعد، لفوج واحد أو عدة أفواج (أو مجموعة أو عدة مجموعات).' },
-  { k: 'عن بعد', label: 'حصة عن بعد', hint: 'حصة عبر الإنترنت: لا قاعة، بل رابط يظهر للطلبة المعنيين في فضائهم فقط. يُنشر الإعلان في فيسبوك دون الرابط.' },
+  { k: 'عن بعد', label: 'حصة عن بعد', hint: 'حصة عبر الإنترنت: لا قاعة، بل رابط يظهر للطلبة في فضائهم، ويُكتب في منشور فيسبوك قابلا للضغط.' },
 ];
 
 const YEAR = '2026-2027';
@@ -303,7 +303,7 @@ export default function AddMakeupForm({ department, onCancel, onSaved, onSavedRe
             <label className={lbl}><span>الساعة</span>
               <input type="time" value={rTime} onChange={e => setRTime(e.target.value)} className={sel} />
             </label>
-            <label className={`${lbl} sm:col-span-2`}><span>رابط الحصة (يظهر للطلبة في فضائهم فقط)</span>
+            <label className={`${lbl} sm:col-span-2`}><span>رابط الحصة</span>
               <input type="url" dir="ltr" placeholder="https://..." value={rLink} onChange={e => setRLink(e.target.value)} className={sel} />
             </label>
           </>
