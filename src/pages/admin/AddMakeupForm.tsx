@@ -27,6 +27,9 @@ export default function AddMakeupForm({ department, onCancel, onSaved }: {
   const [slotId, setSlotId] = useState('');
   const [roomId, setRoomId] = useState('');
   const [freeRooms, setFreeRooms] = useState<any[]>([]);
+  // القاعات المشغولة: تظهر أيضا مع سبب الانشغال (قد يكون الأستاذ غائبا...)
+  const [busyRooms, setBusyRooms] = useState<{ room: any; why: string }[]>([]);
+  const [forceOk, setForceOk] = useState(false);
   const [checking, setChecking] = useState(false);
   const [notes, setNotes] = useState('');
   const [busy, setBusy] = useState(false);
@@ -95,7 +98,7 @@ export default function AddMakeupForm({ department, onCancel, onSaved }: {
 
   // القاعات الشاغرة
   useEffect(() => {
-    setRoomId(''); setFreeRooms([]);
+    setRoomId(''); setFreeRooms([]); setBusyRooms([]); setForceOk(false);
     if (!date || !slotId) return;
     (async () => {
       setChecking(true);
@@ -103,21 +106,36 @@ export default function AddMakeupForm({ department, onCancel, onSaved }: {
       const cur = slots.find(x => x.id === slotId);
       const norm = (d: any) => String(d || '').trim().replace('إ', 'ا').toLowerCase();
       const sameIds = cur ? slots.filter(x => norm(x.day) === norm(cur.day) && x.start_time === cur.start_time && x.end_time === cur.end_time).map(x => x.id) : [slotId];
-      const { data: busy1 } = await supabase.from('makeup_requests').select('room_id')
+      const { data: busy1 } = await supabase.from('makeup_requests')
+        .select('room_id, assignment:assignments ( module:modules ( name_ar ) )')
         .in('time_slot_id', sameIds).eq('requested_date', date).in('status', ['pending', 'approved']);
-      const { data: busy2 } = await supabase.from('schedules').select('room_id')
+      const { data: busy2 } = await supabase.from('schedules')
+        .select('room_id, custom_module, assignment:assignments ( module:modules ( name_ar ) )')
         .in('time_slot_id', sameIds).eq('academic_year', YEAR);
-      const taken = new Set([...(busy1 || []), ...(busy2 || [])].map((b: any) => b.room_id));
-      setFreeRooms(rooms.filter(r => !taken.has(r.id)));
+      const one = (x: any) => (Array.isArray(x) ? x[0] : x);
+      const why = new Map<string, string>();
+      for (const b of busy2 || []) {
+        const m = (b as any).custom_module || one(one((b as any).assignment)?.module)?.name_ar || '';
+        why.set((b as any).room_id, `حصة في التوقيت${m ? `: ${m}` : ''}`);
+      }
+      for (const b of busy1 || []) {
+        const m = one(one((b as any).assignment)?.module)?.name_ar || '';
+        why.set((b as any).room_id, `حصة تعويضية${m ? `: ${m}` : ''}`);
+      }
+      setFreeRooms(rooms.filter(r => !why.has(r.id)));
+      setBusyRooms(rooms.filter(r => why.has(r.id)).map(r => ({ room: r, why: why.get(r.id)! })));
       setChecking(false);
     })();
   }, [date, slotId, rooms, slots]);
 
+  const roomBusy = busyRooms.find(b => b.room.id === roomId);
+
   async function save(publish: boolean) {
     if (!assId || !date || !slotId || !roomId) { setErr('أكمل كل الخانات'); return; }
+    if (roomBusy && !forceOk) { setErr('القاعة مشغولة: أكّد أنها متاحة فعلا في هذا التاريخ'); return; }
     setBusy(true); setErr('');
     const { data, error } = await supabase.rpc('mk_admin_add', {
-      p_assignment: assId, p_date: date, p_slot: slotId, p_room: roomId, p_notes: notes,
+      p_assignment: assId, p_date: date, p_slot: slotId, p_room: roomId, p_notes: notes, p_force: !!roomBusy,
     });
     setBusy(false);
     if (error) { setErr(error.message); return; }
@@ -175,12 +193,30 @@ export default function AddMakeupForm({ department, onCancel, onSaved }: {
             {slotOpts.map(s => <option key={s.id} value={s.id}>{s.start_time?.slice(0, 5)} – {s.end_time?.slice(0, 5)}</option>)}
           </select>
         </label>
-        <label className={`${lbl} sm:col-span-2`}><span>القاعة (الشاغرة فقط)</span>
-          <select value={roomId} onChange={e => setRoomId(e.target.value)} disabled={!date || !slotId || checking} className={sel}>
-            <option value="">{checking ? 'جارٍ التحقق...' : !date || !slotId ? 'اختر التاريخ والساعة أولا' : `اختر (${freeRooms.length} شاغرة)`}</option>
-            {freeRooms.map(r => <option key={r.id} value={r.id}>{r.name}{r.capacity ? ` — ${r.capacity} مقعد` : ''}</option>)}
+        <label className={`${lbl} sm:col-span-2`}><span>القاعة</span>
+          <select value={roomId} onChange={e => { setRoomId(e.target.value); setForceOk(false); }} disabled={!date || !slotId || checking} className={sel}>
+            <option value="">{checking ? 'جارٍ التحقق...' : !date || !slotId ? 'اختر التاريخ والساعة أولا' : `اختر (${freeRooms.length} شاغرة، ${busyRooms.length} مشغولة)`}</option>
+            {freeRooms.length > 0 && (
+              <optgroup label="شاغرة">
+                {freeRooms.map(r => <option key={r.id} value={r.id}>{r.name}{r.capacity ? ` — ${r.capacity} مقعد` : ''}</option>)}
+              </optgroup>
+            )}
+            {busyRooms.length > 0 && (
+              <optgroup label="مشغولة (للتأكد يدويا)">
+                {busyRooms.map(b => <option key={b.room.id} value={b.room.id}>⚠ {b.room.name} — {b.why}</option>)}
+              </optgroup>
+            )}
           </select>
         </label>
+        {roomBusy && (
+          <div className="sm:col-span-2 bg-amber-50 border border-amber-300 rounded-xl p-3 space-y-2">
+            <p className="text-sm text-amber-900"><b>تنبيه:</b> {roomBusy.room.name} مشغولة في هذا الوقت ({roomBusy.why}).</p>
+            <label className="flex items-center gap-2 text-sm text-amber-900 font-semibold">
+              <input type="checkbox" checked={forceOk} onChange={e => setForceOk(e.target.checked)} />
+              تأكدت أن القاعة متاحة فعلا في هذا التاريخ (غياب الأستاذ، إلغاء الحصة...)
+            </label>
+          </div>
+        )}
         <label className={`${lbl} sm:col-span-2`}><span>ملاحظة (اختيارية، تظهر للأستاذ)</span>
           <input value={notes} onChange={e => setNotes(e.target.value)} maxLength={300} className={sel} />
         </label>
