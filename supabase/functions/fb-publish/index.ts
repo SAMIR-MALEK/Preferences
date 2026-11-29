@@ -64,6 +64,23 @@ serve(async (req) => {
       if (admin.role === 'dept_head' && lvl?.department !== admin.department) throw new Error('هذه الحصة ليست من قسمك')
     }
 
+    // نشر حصة عن بعد: نفس القواعد (لا يُنشر رابط الحصة أبدا: النص يُكتب في المنصة)
+    const remoteId: string | null = body?.remote_id || null
+    if (remoteId) {
+      if (admin.role !== 'dept_head' && admin.role !== 'super_admin') throw new Error('نشر الحصص من صلاحية رئيسي القسمين')
+      const { data: rs } = await supabaseAdmin
+        .from('remote_sessions')
+        .select('id, status, link, fb_post_id, assignment:assignments ( level:levels ( department ) )')
+        .eq('id', remoteId).maybeSingle()
+      if (!rs) throw new Error('الحصة عن بعد غير موجودة')
+      if (rs.status !== 'scheduled') throw new Error('هذه الحصة ليست مبرمجة')
+      if (rs.fb_post_id) throw new Error('هذه الحصة منشورة من قبل')
+      if (rs.link && message.includes(rs.link)) throw new Error('لا يُنشر رابط الحصة في الصفحة العامة')
+      const ass: any = Array.isArray(rs.assignment) ? rs.assignment[0] : rs.assignment
+      const lvl: any = Array.isArray(ass?.level) ? ass.level[0] : ass?.level
+      if (admin.role === 'dept_head' && lvl?.department !== admin.department) throw new Error('هذه الحصة ليست من قسمك')
+    }
+
     const params = new URLSearchParams({ message, published: String(published), access_token: pageToken })
     const res = await fetch(`${GRAPH}/${pageId}/feed`, { method: 'POST', body: params })
     const out = await res.json()
@@ -76,6 +93,12 @@ serve(async (req) => {
       await supabaseAdmin.from('makeup_requests')
         .update({ fb_post_id: out.id, fb_published_at: new Date().toISOString(), fb_published_by: admin.id })
         .eq('id', makeupId)
+    }
+
+    if (remoteId) {
+      await supabaseAdmin.from('remote_sessions')
+        .update({ fb_post_id: out.id, fb_published_at: new Date().toISOString(), fb_published_by: admin.id })
+        .eq('id', remoteId)
     }
 
     return json({ success: true, id: out.id, published, by: admin.role })

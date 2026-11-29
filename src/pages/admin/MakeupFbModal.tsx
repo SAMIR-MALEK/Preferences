@@ -2,46 +2,83 @@ import { useEffect, useState } from 'react';
 import { callEdgeFunction } from '../../lib/supabase';
 import { Send, Loader2, X, AlertCircle } from 'lucide-react';
 
-// نشر حصة تعويضية مقبولة في صفحة الكلية: نص جاهز قابل للتعديل + ملاحظة اختيارية + تأكيد
+// نشر حصة (تعويضية، إضافية، تجمع، عن بعد) في صفحة الكلية: نص جاهز قابل للتعديل + ملاحظة اختيارية + تأكيد
 
 export const PLATFORM_URL = 'https://preferences-ei8e-one.vercel.app';
 const DAY_AR = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 const pad = (n: any) => (n == null ? '' : String(n).padStart(2, '0'));
 
+const TAG: Record<string, string> = { 'تعويضية': '#حصة_تعويضية', 'إضافية': '#حصة_إضافية', 'تجمع': '#تجمع' };
+const FOOTER = ['ـــــــــــــــ', 'لمتابعة توقيتك وغياباتك وكل جديد: فضاء الطالب', `🔗 ${PLATFORM_URL}`];
+const isLecture = (t: any) => t === 'محاضرة' || t === 'lecture';
+const dayTxt = (d: Date) => `${DAY_AR[d.getDay()]} ${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
+
+// «المستوى — المجموعة 01 — الفوج 03»، أو للتجمع: «المستوى — الأفواج 03، 04» / «المجموعات 01، 02»
+function whoLine(a: any, groups?: any[] | null): string {
+  const lvl = a.level?.name_ar || a.level || '';
+  const lecture = isLecture(a.teaching_type);
+  if (groups && groups.length) {
+    if (lecture) {
+      const xs = groups.map(g => pad(g.section));
+      return `${lvl} — ${xs.length > 1 ? 'المجموعات' : 'المجموعة'} ${xs.join('، ')}`;
+    }
+    const secs = new Set(groups.map(g => g.section));
+    const xs = groups.map(g => pad(g.group));
+    return secs.size === 1
+      ? `${lvl} — المجموعة ${pad(groups[0].section)} — ${xs.length > 1 ? 'الأفواج' : 'الفوج'} ${xs.join('، ')}`
+      : `${lvl} — ${xs.length > 1 ? 'الأفواج' : 'الفوج'} ${xs.join('، ')}`;
+  }
+  return lecture ? `${lvl} — المجموعة ${pad(a.section_number)}` : `${lvl} — المجموعة ${pad(a.section_number)} — الفوج ${pad(a.group_number)}`;
+}
+
 export function buildMakeupPost(req: any, note: string): string {
   const a = req.assignment || {};
-  const lecture = a.teaching_type === 'محاضرة' || a.teaching_type === 'lecture';
   const d = req.requested_date ? new Date(req.requested_date + 'T12:00:00') : null;
-  const dateTxt = d ? `${DAY_AR[d.getDay()]} ${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}` : '';
   const time = `${req.time_slot?.start_time?.slice(0, 5) || ''} – ${req.time_slot?.end_time?.slice(0, 5) || ''}`;
-  const who = lecture
-    ? `${a.level?.name_ar || ''} — المجموعة ${pad(a.section_number)}`
-    : `${a.level?.name_ar || ''} — المجموعة ${pad(a.section_number)} — الفوج ${pad(a.group_number)}`;
   // «القاعة 15» أو «15» ← «بالقاعة 15»
   const roomRaw = String(req.room?.name || '').trim().replace(/^(ال)?قاعة\s*/, '');
   const lines = [
-    'إعلان — #حصة_تعويضية',
-    `المقياس: ${a.module?.name_ar || ''} (${lecture ? 'محاضرة' : 'أعمال موجهة'})`,
+    `إعلان — ${TAG[req.kind] || TAG['تعويضية']}`,
+    `المقياس: ${a.module?.name_ar || ''} (${isLecture(a.teaching_type) ? 'محاضرة' : 'أعمال موجهة'})`,
     `الأستاذ: ${req.professor?.last_name || ''} ${req.professor?.first_name || ''}`.trim(),
-    who,
-    `📅 ${dateTxt} — على الساعة ${time} — بالقاعة ${roomRaw}`,
+    whoLine(a, req.kind === 'تجمع' ? req.group_list : null),
+    `📅 ${d ? dayTxt(d) : ''} — على الساعة ${time} — بالقاعة ${roomRaw}`,
   ];
   if (note.trim()) lines.push(note.trim());
-  lines.push('ـــــــــــــــ', 'لمتابعة توقيتك وغياباتك وكل جديد: فضاء الطالب', `🔗 ${PLATFORM_URL}`);
-  return lines.join('\n');
+  return [...lines, ...FOOTER].join('\n');
 }
 
-export default function MakeupFbModal({ req, onClose, onDone }: { req: any; onClose: () => void; onDone: () => void }) {
+// الحصة عن بعد: لا يُكتب الرابط أبدا
+export function buildRemotePost(rs: any, note: string): string {
+  const d = new Date(rs.starts_at);
+  const hm = d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Africa/Algiers' });
+  const local = new Date(d.toLocaleString('en-US', { timeZone: 'Africa/Algiers' }));
+  const lines = [
+    'إعلان — #حصة_عن_بعد',
+    `المقياس: ${rs.module || ''}`,
+    `الأستاذ: ${rs.professor || ''}`,
+    whoLine({ level: rs.level, teaching_type: rs.teaching_type, section_number: rs.section_number, group_number: rs.group_number }),
+    `📅 ${dayTxt(local)} — على الساعة ${hm}`,
+    'رابط الحصة متاح في فضاء الطالب',
+  ];
+  if (note.trim()) lines.push(note.trim());
+  return [...lines, ...FOOTER].join('\n');
+}
+
+export default function MakeupFbModal({ req, remote, onClose, onDone }: { req: any; remote?: boolean; onClose: () => void; onDone: () => void }) {
+  const build = (n: string) => (remote ? buildRemotePost(req, n) : buildMakeupPost(req, n));
   const [note, setNote] = useState('');
-  const [text, setText] = useState(() => buildMakeupPost(req, ''));
+  const [text, setText] = useState(() => build(''));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  useEffect(() => { setText(buildMakeupPost(req, note)); }, [note]);  // eslint-disable-line
+  useEffect(() => { setText(build(note)); }, [note]);  // eslint-disable-line
 
   async function publish() {
     setBusy(true); setErr('');
     try {
-      await callEdgeFunction('fb-publish', { message: text, makeup_id: req.id, published: true });
+      await callEdgeFunction('fb-publish', remote
+        ? { message: text, remote_id: req.id, published: true }
+        : { message: text, makeup_id: req.id, published: true });
       onDone();
     } catch (e: any) { setErr(e.message); }
     setBusy(false);
