@@ -4,6 +4,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { CalendarDays, MapPin, CheckCircle, XCircle, Clock, ChevronDown, ChevronUp, Plus } from 'lucide-react';
 import MakeupFbModal from './MakeupFbModal';
 import AddMakeupForm from './AddMakeupForm';
+import RemoteFbList from './RemoteFbList';
 
 const ACADEMIC_YEAR = '2026-2027';
 const DAYS_AR: Record<string, string> = {
@@ -44,7 +45,7 @@ export default function AdminMakeupPage() {
       .from('makeup_requests')
       .select(`
         id, status, requested_date, notes, created_at, reviewed_at,
-        assignment_id, fb_post_id, created_by_admin,
+        assignment_id, fb_post_id, created_by_admin, kind, group_list,
         time_slot:time_slots ( day, start_time, end_time ),
         room:rooms ( name, code, capacity ),
         professor:professors ( last_name, first_name )
@@ -137,7 +138,7 @@ export default function AdminMakeupPage() {
       {/* هيدر */}
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <div>
-          <h2 className="font-display font-bold text-gray-900 text-xl">الحصص التعويضية</h2>
+          <h2 className="font-display font-bold text-gray-900 text-xl">برمجة الحصص</h2>
           <p className="text-gray-500 text-sm">
             {isDeptHead ? `قسم القانون ${department}` : 'جميع الأقسام'} — {ACADEMIC_YEAR}
           </p>
@@ -145,7 +146,7 @@ export default function AdminMakeupPage() {
         {canFb && !showAdd && (
           <button onClick={() => setShowAdd(true)}
             className="flex items-center gap-1.5 bg-[#1a3a6b] text-white px-4 py-2 rounded-xl text-sm font-bold">
-            <Plus className="w-4 h-4" /> إضافة حصة تعويضية
+            <Plus className="w-4 h-4" /> برمجة حصة
           </button>
         )}
       </div>
@@ -201,6 +202,9 @@ export default function AdminMakeupPage() {
                       {/* رأس البطاقة */}
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className={`text-xs px-2.5 py-0.5 rounded-full font-semibold ${st.color}`}>{st.label}</span>
+                        <span className={`text-[11px] px-2 py-0.5 rounded-full font-bold ${req.kind === 'تجمع' ? 'bg-purple-100 text-purple-700' : req.kind === 'إضافية' ? 'bg-teal-100 text-teal-700' : 'bg-amber-50 text-amber-700'}`}>
+                          {req.kind === 'تجمع' ? 'تجمع' : req.kind === 'إضافية' ? 'حصة إضافية' : 'حصة تعويضية'}
+                        </span>
                         <span className="text-xs text-gray-400">{new Date(req.created_at).toLocaleDateString('ar-DZ')}</span>
                         <span className="text-xs text-gray-300">|</span>
                         <span className="text-xs font-semibold text-[#1a3a6b]">
@@ -218,9 +222,11 @@ export default function AdminMakeupPage() {
                         {req.assignment?.level?.name_ar} — {req.assignment?.module?.name_ar}
                         <span className="text-gray-400 font-normal mr-1 text-xs">
                           ({req.assignment?.teaching_type})
-                          {req.assignment?.teaching_type === 'أعمال موجهة'
-                            ? ` ف${req.assignment?.group_number}`
-                            : ` م${req.assignment?.section_number}`}
+                          {req.kind === 'تجمع' && Array.isArray(req.group_list)
+                            ? ' ' + req.group_list.map((g: any) => g.group != null ? `ف${g.group}` : `م${g.section}`).join('، ')
+                            : req.assignment?.teaching_type === 'أعمال موجهة'
+                              ? ` ف${req.assignment?.group_number}`
+                              : ` م${req.assignment?.section_number}`}
                         </span>
                       </p>
 
@@ -310,6 +316,7 @@ export default function AdminMakeupPage() {
           })}
         </div>
       )}
+      {!user?.admin?.readOnly && <RemoteFbList canFb={canFb} />}
     </div>
   );
 }

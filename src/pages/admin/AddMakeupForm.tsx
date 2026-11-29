@@ -2,7 +2,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { Loader2, AlertCircle } from 'lucide-react';
 
-// رئيس القسم يضيف حصة تعويضية مقبولة مباشرة (مقاييس قسمه فقط)
+// رئيس القسم يبرمج حصة مقبولة مباشرة (مقاييس قسمه فقط): تعويضية، إضافية، أو تجمع
+
+export const SESSION_KINDS: { k: 'تعويضية' | 'إضافية' | 'تجمع'; label: string; hint: string }[] = [
+  { k: 'تعويضية', label: 'حصة تعويضية', hint: 'تعويض حصة لم تتم.' },
+  { k: 'إضافية', label: 'حصة إضافية', hint: 'حصة زائدة لمرة واحدة (مراجعة، استدراك...)، لا تعوّض حصة.' },
+  { k: 'تجمع', label: 'تجمع', hint: 'لقاء حضوري لمقياس يُدرَّس عن بعد، لفوج واحد أو عدة أفواج (أو مجموعة أو عدة مجموعات).' },
+];
 
 const YEAR = '2026-2027';
 const pad = (n: any) => (n == null ? '' : String(n).padStart(2, '0'));
@@ -20,6 +26,9 @@ export default function AddMakeupForm({ department, onCancel, onSaved }: {
   const [profNames, setProfNames] = useState<Record<string, string>>({});
   const [slots, setSlots] = useState<any[]>([]);
   const [assId, setAssId] = useState('');
+  const [sessKind, setSessKind] = useState<'تعويضية' | 'إضافية' | 'تجمع'>('تعويضية');
+  const [gatherMod, setGatherMod] = useState('');           // التجمع: «المقياس|الأستاذ»
+  const [gatherSel, setGatherSel] = useState<string[]>([]);  // التجمع: «المجموعة|الفوج» المختارة
   const [kind, setKind] = useState<'' | 'lecture' | 'td'>('');
   const [sec, setSec] = useState('');
   const [grp, setGrp] = useState('');
@@ -77,7 +86,30 @@ export default function AddMakeupForm({ department, onCancel, onSaved }: {
   const modOpts = useMemo(() => ofKind
     .filter(a => String(a.section_number) === sec && (kind === 'lecture' || String(a.group_number) === grp))
     .sort((x, y) => (x.module?.name_ar || '').localeCompare(y.module?.name_ar || '', 'ar')), [ofKind, sec, grp, kind]);
-  useEffect(() => { setSec(''); setGrp(''); setAssId(''); }, [kind]);
+  useEffect(() => { setSec(''); setGrp(''); setAssId(''); setGatherMod(''); setGatherSel([]); }, [kind, sessKind]);
+
+  // التجمع: المقاييس (مع الأستاذ) ثم الأفواج أو المجموعات التي يدرّسها فيها
+  const gatherMods = useMemo(() => {
+    const m = new Map<string, string>();
+    ofKind.forEach(a => m.set(`${a.module?.name_ar || ''}|${a.professor_id}`, `${a.module?.name_ar || ''} — ${profNames[a.professor_id] || ''}`));
+    return [...m.entries()].sort((x, y) => x[1].localeCompare(y[1], 'ar'));
+  }, [ofKind, profNames]);
+  const gatherUnits = useMemo(() => {
+    if (!gatherMod) return [];
+    const [mn, pid] = gatherMod.split('|');
+    const seen = new Map<string, any>();
+    ofKind.filter(a => (a.module?.name_ar || '') === mn && a.professor_id === pid).forEach(a => {
+      const key = kind === 'lecture' ? `${a.section_number}|` : `${a.section_number}|${a.group_number}`;
+      if (!seen.has(key)) seen.set(key, { key, a, label: kind === 'lecture' ? `المجموعة ${pad(a.section_number)}` : `الفوج ${pad(a.group_number)}` });
+    });
+    return [...seen.values()].sort((x, y) => x.a.section_number - y.a.section_number || (x.a.group_number ?? 0) - (y.a.group_number ?? 0));
+  }, [gatherMod, ofKind, kind]);
+  useEffect(() => { setGatherSel([]); }, [gatherMod]);
+  useEffect(() => {
+    if (sessKind !== 'تجمع') return;
+    const first = gatherUnits.find(u => gatherSel.includes(u.key));
+    setAssId(first ? first.a.id : '');
+  }, [gatherSel, gatherUnits, sessKind]);
   // الأعمال الموجهة: قائمة الأفواج مباشرة (دون المرور بالمجموعة)
   const tdGroups = useMemo(() => {
     const m = new Map<string, { sec: number; grp: number }>();
@@ -127,7 +159,7 @@ export default function AddMakeupForm({ department, onCancel, onSaved }: {
       }
       for (const b of busy1 || []) {
         const m = one(one((b as any).assignment)?.module)?.name_ar || '';
-        why.set((b as any).room_id, `حصة تعويضية${m ? `: ${m}` : ''}`);
+        why.set((b as any).room_id, `حصة مبرمجة${m ? `: ${m}` : ''}`);
       }
       setFreeRooms(rooms.filter(r => !why.has(r.id)));
       setBusyRooms(rooms.filter(r => why.has(r.id)).map(r => ({ room: r, why: why.get(r.id)! })));
@@ -138,11 +170,17 @@ export default function AddMakeupForm({ department, onCancel, onSaved }: {
   const roomBusy = busyRooms.find(b => b.room.id === roomId);
 
   async function save(publish: boolean) {
+    if (sessKind === 'تجمع' && !gatherSel.length) { setErr('اختر فوجا أو مجموعة واحدة على الأقل'); return; }
     if (!assId || !date || !slotId || !roomId) { setErr('أكمل كل الخانات'); return; }
     if (roomBusy && !forceOk) { setErr('القاعة مشغولة: أكّد أنها متاحة فعلا في هذا التاريخ'); return; }
     setBusy(true); setErr('');
     const { data, error } = await supabase.rpc('mk_admin_add', {
       p_assignment: assId, p_date: date, p_slot: slotId, p_room: roomId, p_notes: notes, p_force: !!roomBusy,
+      p_kind: sessKind,
+      p_groups: sessKind === 'تجمع'
+        ? gatherUnits.filter(u => gatherSel.includes(u.key)).map(u => kind === 'lecture'
+          ? { section: u.a.section_number } : { section: u.a.section_number, group: u.a.group_number })
+        : null,
     });
     setBusy(false);
     if (error) { setErr(error.message); return; }
@@ -154,8 +192,21 @@ export default function AddMakeupForm({ department, onCancel, onSaved }: {
 
   return (
     <div className="bg-white rounded-2xl border-2 border-[#1a3a6b]/20 shadow-sm p-5 space-y-3">
-      <p className="font-bold text-gray-800 text-sm">إضافة حصة تعويضية</p>
-      <p className="text-xs text-gray-500">تُسجَّل مقبولة مباشرة، ويراها الأستاذ في قائمة حصصه التعويضية.</p>
+      <p className="font-bold text-gray-800 text-sm">برمجة حصة</p>
+      <p className="text-xs text-gray-500">تُسجَّل مقبولة مباشرة، ويراها الأستاذ في قائمة حصصه.</p>
+
+      <div>
+        <p className="text-xs font-semibold text-gray-600 mb-1.5">نوع الحصة المبرمجة</p>
+        <div className="grid grid-cols-3 gap-2">
+          {SESSION_KINDS.map(x => (
+            <button key={x.k} type="button" onClick={() => setSessKind(x.k)}
+              className={`rounded-xl py-2.5 text-sm font-bold border ${sessKind === x.k ? 'bg-[#1a3a6b] text-white border-[#1a3a6b]' : 'bg-white text-gray-600 border-gray-200'}`}>
+              {x.label}
+            </button>
+          ))}
+        </div>
+        <p className="text-xs text-[#1a3a6b] bg-[#1a3a6b]/5 rounded-lg px-3 py-2 mt-2">{SESSION_KINDS.find(x => x.k === sessKind)?.hint}</p>
+      </div>
 
       <div className="grid sm:grid-cols-2 gap-3">
         <label className={lbl}><span>المستوى</span>
@@ -164,13 +215,41 @@ export default function AddMakeupForm({ department, onCancel, onSaved }: {
             {levels.map(l => <option key={l.id} value={l.id}>{l.name_ar}</option>)}
           </select>
         </label>
-        <label className={lbl}><span>نوع الحصة</span>
+        <label className={lbl}><span>محاضرة أم أعمال موجهة</span>
           <select value={kind} onChange={e => setKind(e.target.value as any)} disabled={!levelId} className={sel}>
             <option value="">اختر</option>
             <option value="lecture">محاضرة</option>
             <option value="td">أعمال موجهة</option>
           </select>
         </label>
+        {sessKind === 'تجمع' ? (
+          <>
+            <label className={`${lbl} sm:col-span-2`}><span>المقياس</span>
+              <select value={gatherMod} onChange={e => setGatherMod(e.target.value)} disabled={!kind} className={sel}>
+                <option value="">اختر</option>
+                {gatherMods.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+              </select>
+            </label>
+            {gatherMod && (
+              <div className="sm:col-span-2">
+                <p className="text-xs font-semibold text-gray-600 mb-1.5">{kind === 'lecture' ? 'المجموعات المعنية' : 'الأفواج المعنية'}</p>
+                <div className="flex flex-wrap gap-2">
+                  {gatherUnits.map(u => {
+                    const on = gatherSel.includes(u.key);
+                    return (
+                      <button key={u.key} type="button"
+                        onClick={() => setGatherSel(on ? gatherSel.filter(x => x !== u.key) : [...gatherSel, u.key])}
+                        className={`px-3 py-2 rounded-xl text-sm font-semibold border ${on ? 'bg-[#1a3a6b] text-white border-[#1a3a6b]' : 'bg-white text-gray-600 border-gray-200'}`}>
+                        {on ? '✓ ' : ''}{u.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </>
+        ) : (
+          <>
         {kind === 'td' ? (
           <label className={lbl}><span>الفوج</span>
             <select value={sec && grp ? `${sec}|${grp}` : ''} disabled={!kind} className={sel}
@@ -193,6 +272,8 @@ export default function AddMakeupForm({ department, onCancel, onSaved }: {
             {modOpts.map(a => <option key={a.id} value={a.id}>{a.module?.name_ar} — {profNames[a.professor_id] || ''}</option>)}
           </select>
         </label>
+          </>
+        )}
         <label className={lbl}><span>التاريخ</span>
           <input type="date" value={date} min={todayStr()} onChange={e => setDate(e.target.value)} className={sel} />
         </label>

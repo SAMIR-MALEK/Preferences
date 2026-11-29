@@ -165,7 +165,7 @@ export default function AdminDashboard() {
         { id: 'schedule',     label: 'التوقيت',            icon: CalendarDays  },
         { id: 'profschedule', label: 'برامج الأساتذة',    icon: CalendarDays  },
         { id: 'roomcheck',    label: 'بطاقة متابعة القاعات', icon: ClipboardCheck },
-        { id: 'makeup',       label: 'الحصص التعويضية',  icon: Clock         },
+        { id: 'makeup',       label: 'برمجة الحصص',      icon: Clock         },
         { id: 'attendance',   label: 'الغيابات',          icon: UserX         },
         { id: 'thesis',       label: 'مذكرات التخرج',    icon: ScrollText    },
         { id: 'disciplinary', label: 'المجلس التأديبي',  icon: Shield        },

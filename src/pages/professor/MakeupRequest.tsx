@@ -93,7 +93,7 @@ export default function MakeupRequest() {
     const { data } = await supabase
       .from('makeup_requests')
       .select(`
-        id, status, requested_date, notes, created_at, created_by_admin,
+        id, status, requested_date, notes, created_at, created_by_admin, kind,
         time_slot:time_slots ( day, start_time, end_time ),
         room:rooms ( name, code ),
         assignment:assignments (
@@ -365,6 +365,7 @@ export default function MakeupRequest() {
                         <span className={`text-xs px-2.5 py-0.5 rounded-full font-semibold ${st.color}`}>{st.label}</span>
                         <span className="text-xs text-gray-400">{new Date(req.created_at).toLocaleDateString('ar-DZ')}</span>
                         {req.created_by_admin && <span className="text-[11px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">أضافتها الإدارة</span>}
+                        {req.kind && req.kind !== 'تعويضية' && <span className="text-[11px] px-2 py-0.5 rounded-full bg-purple-100 text-purple-700 font-bold">{req.kind === 'تجمع' ? 'تجمع' : 'حصة إضافية'}</span>}
                       </div>
                       <p className="font-medium text-gray-800 text-sm">
                         {req.assignment?.level?.name_ar} — {req.assignment?.module?.name_ar}
