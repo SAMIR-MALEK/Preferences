@@ -9,7 +9,9 @@ const DAY_AR = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأرب�
 const pad = (n: any) => (n == null ? '' : String(n).padStart(2, '0'));
 
 const TAG: Record<string, string> = { 'تعويضية': '#حصة_تعويضية', 'إضافية': '#حصة_إضافية', 'تجمع': '#تجمع' };
-const FOOTER = ['ـــــــــــــــ', 'لمتابعة توقيتك وغياباتك وكل جديد: فضاء الطالب', `🔗 ${PLATFORM_URL}`];
+// الروابط تُكتب دون https:// — فيسبوك يجعلها قابلة للضغط ولا يحسبها من حد Meta One (منشوران بروابط في الشهر)
+const bare = (u: string) => String(u || '').trim().replace(/^https?:\/\//i, '').replace(/\/$/, '');
+const FOOTER = ['ـــــــــــــــ', 'لمتابعة توقيتك وغياباتك وكل جديد: فضاء الطالب', `🔗 ${bare(PLATFORM_URL)}`];
 const isLecture = (t: any) => t === 'محاضرة' || t === 'lecture';
 const dayTxt = (d: Date) => `${DAY_AR[d.getDay()]} ${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
 
@@ -59,7 +61,7 @@ export function buildRemotePost(rs: any, note: string): string {
     `الأستاذ: ${rs.professor || ''}`,
     whoLine({ level: rs.level, teaching_type: rs.teaching_type, section_number: rs.section_number, group_number: rs.group_number }),
     `📅 ${dayTxt(local)} — على الساعة ${hm}`,
-    rs.link ? `🔗 رابط الحصة: ${rs.link}` : 'رابط الحصة متاح في فضاء الطالب',
+    rs.link ? `🔗 رابط الحصة: ${bare(rs.link)}` : 'رابط الحصة متاح في فضاء الطالب',
   ];
   if (note.trim()) lines.push(note.trim());
   return [...lines, ...FOOTER].join('\n');
