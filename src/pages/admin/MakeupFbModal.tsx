@@ -9,7 +9,8 @@ const DAY_AR = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأرب�
 const pad = (n: any) => (n == null ? '' : String(n).padStart(2, '0'));
 
 const TAG: Record<string, string> = { 'تعويضية': '#حصة_تعويضية', 'إضافية': '#حصة_إضافية', 'تجمع': '#تجمع' };
-const FOOTER = ['ـــــــــــــــ', 'لمتابعة توقيتك وغياباتك وكل جديد: فضاء الطالب', `🔗 ${PLATFORM_URL}`];
+// دون رابط المنصة: فيسبوك يحدّ المنشورات ذات الروابط (Meta One: منشوران في الشهر)
+const FOOTER = ['ـــــــــــــــ', 'لمتابعة توقيتك وغياباتك وكل جديد: فضاء الطالب (الرابط في معلومات الصفحة)'];
 const isLecture = (t: any) => t === 'محاضرة' || t === 'lecture';
 const dayTxt = (d: Date) => `${DAY_AR[d.getDay()]} ${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
 
