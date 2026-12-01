@@ -3,10 +3,11 @@ import { supabase } from '../lib/supabase';
 import StudentAbsences from './StudentAbsences';
 import StudentMoodle from './StudentMoodle';
 import StudentRepPanel, { useRep } from './StudentRepPanel';
+import StudentThesis, { useThesis } from './StudentThesis';
 import {
   BookOpen, Clock, MapPin, User, LogOut, AlertCircle,
   CheckCircle, XCircle, Upload, Send, ChevronDown, ChevronUp,
-  Calendar, Users, FileText, Bell, UserX, KeyRound, Megaphone
+  Calendar, Users, FileText, Bell, UserX, KeyRound, Megaphone, ScrollText
 } from 'lucide-react';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -514,8 +515,9 @@ export default function StudentPage() {
   });
   const [schedule, setSchedule] = useState<ScheduleEntry[]>([]);
   const [loadingSchedule, setLoadingSchedule] = useState(false);
-  const [activeTab, setActiveTab] = useState<'schedule' | 'info' | 'requests' | 'absences' | 'moodle' | 'rep'>('schedule');
+  const [activeTab, setActiveTab] = useState<'schedule' | 'info' | 'requests' | 'absences' | 'moodle' | 'rep' | 'thesis'>('schedule');
   const rep = useRep(student);
+  const thesis = useThesis(student);
 
   function handleLogin(s: Student) {
     try { sessionStorage.setItem('student_session', JSON.stringify(s)); } catch {}
@@ -709,6 +711,22 @@ export default function StudentPage() {
             </button>
           )}
 
+          {/* مذكرة التخرج (تظهر حين يشغّلها المشرف العام) */}
+          {thesis.visible && (
+            <button onClick={() => setActiveTab(activeTab === 'thesis' ? 'schedule' : 'thesis')}
+              className="w-full flex items-center gap-3 px-4 py-3 border-b border-gray-100 text-right"
+              style={{ background: activeTab === 'thesis' ? '#eef3fb' : '#f8fafd' }}>
+              <ScrollText className="w-5 h-5 shrink-0 text-[#1a3a6b]" />
+              <span className="flex-1 text-sm font-bold text-gray-800">
+                مذكرة التخرج
+                <span className="block text-xs font-normal text-gray-500 mt-0.5">
+                  {thesis.data.team?.won ? 'تم تسجيل مذكرتك' : thesis.data.team?.sent ? 'تابع طلباتك' : 'كوّن فريقك واختر العناوين'}
+                </span>
+              </span>
+              <span className="text-xs font-semibold text-[#1a3a6b]">{activeTab === 'thesis' ? 'إغلاق' : 'افتح'}</span>
+            </button>
+          )}
+
           {/* Tabs */}
           <div className="flex border-b border-gray-100">
             {tabs.map(({ key, label, icon: Icon }) => (
@@ -809,6 +827,10 @@ export default function StudentPage() {
 
             {activeTab === 'moodle' && (
               <StudentMoodle student={student} />
+            )}
+
+            {activeTab === 'thesis' && thesis.visible && (
+              <StudentThesis student={student} data={thesis.data} onChanged={thesis.reload} />
             )}
 
             {activeTab === 'rep' && rep.data && (

@@ -4,9 +4,10 @@ import { useAuth } from '../../hooks/useAuth';
 import {
   ScrollText, Search, ChevronUp, ChevronDown,
   CheckCircle, X, Eye, Lock, Unlock, Filter,
-  Users, Settings, Save, RotateCcw, AlertCircle, Gavel
+  Users, Settings, Save, RotateCcw, AlertCircle, Gavel, Users2
 } from 'lucide-react';
 import ThesisControlPanel from './ThesisControlPanel';
+import ThesisMatchPanel from './ThesisMatchPanel';
 
 const ACADEMIC_YEAR = '2026-2027';
 
@@ -130,7 +131,7 @@ export default function AdminThesisPage() {
   const [showNotSent,  setShowNotSent]  = useState(false);
 
   // ── التبويبات + السماح بالتعديل + إعدادات التخصصات ──
-  const [view,         setView]         = useState<'titles' | 'profs' | 'settings' | 'control'>('titles');
+  const [view,         setView]         = useState<'titles' | 'profs' | 'settings' | 'control' | 'match'>('titles');
   const [unlocks,      setUnlocks]      = useState<any[]>([]);
   const [unlocksError, setUnlocksError] = useState('');
   const [msg,          setMsg]          = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
@@ -526,6 +527,7 @@ export default function AdminThesisPage() {
           ['profs', 'الأساتذة والسماح بالتعديل', Users, activeUnlocks.length],
           ['settings', 'إعدادات التخصصات', Settings, 0],
           ['control', 'لوحة تحكم المذكرات', Gavel, 0],
+          ['match', 'اختيار الطلبة', Users2, 0],
         ] as const).map(([key, label, Icon, badge]) => (
           <button key={key} onClick={() => { setView(key); setMsg(null); }}
             className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold transition-colors ${
@@ -546,6 +548,8 @@ export default function AdminThesisPage() {
           <button onClick={() => setMsg(null)}><X className="w-4 h-4" /></button>
         </div>
       )}
+
+      {view === 'match' && <ThesisMatchPanel department={department} />}
 
       {view === 'control' && (
         <ThesisControlPanel department={department} specs={specs} rows={rows}

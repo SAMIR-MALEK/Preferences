@@ -15,6 +15,7 @@ import TutoratCandidacy from './TutoratCandidacy';
 import ProfChecksMine from './ProfChecksMine';
 import TutoratReview, { type TutMode } from './TutoratReview';
 import CommitteeTitles from './CommitteeTitles';
+import ThesisRequests from './ThesisRequests';
 import { TUT_YEAR, TUT_TITLE, tutRpc } from '../../lib/tutorat';
 import { roleTitle } from '../../lib/roles';
 import type { Wish } from '../../types';
@@ -24,7 +25,7 @@ import jsPDF from 'jspdf';
 import XLSX from 'xlsx-js-style';
 import { unzipSync, strToU8, zipSync } from 'fflate';
 
-type ProfTab = 'home' | 'profile' | 's1' | 's2' | 'card' | 'results' | 'schedule' | 'thesis' | 'disciplinary' | 'makeup' | 'tutorat' | 'tutorat_review' | 'absences' | 'pchecks' | 'committee';
+type ProfTab = 'home' | 'profile' | 's1' | 's2' | 'card' | 'results' | 'schedule' | 'thesis' | 'disciplinary' | 'makeup' | 'tutorat' | 'tutorat_review' | 'absences' | 'pchecks' | 'committee' | 'thesis_req';
 
 function isProfileComplete(p: any): boolean {
   if (!p) return false;
@@ -39,7 +40,7 @@ function isProfileComplete(p: any): boolean {
 // ─── Navbar Component ────────────────────────────────────────────────
 function ProfNavbar({
   tab, setTab, profileComplete, profData, isVacataire, signOut, pendingThesisCount, disciplinaryOpen, makeupOpen,
-  tutoratVisible, tutoratReview, hasTD, pcVisible, committeeOpen
+  tutoratVisible, tutoratReview, hasTD, pcVisible, committeeOpen, tmPending
 }: {
   tab: ProfTab;
   setTab: (t: ProfTab) => void;
@@ -55,6 +56,7 @@ function ProfNavbar({
   hasTD: boolean;
   pcVisible: boolean;
   committeeOpen: boolean;
+  tmPending: number | null;
 }) {
   const [openMenu, setOpenMenu] = useState<string | null>(null);
   const navRef = useRef<HTMLDivElement>(null);
@@ -95,7 +97,9 @@ function ProfNavbar({
       ? [{ tab: 'committee' as ProfTab, label: 'اللجنة العلمية — العناوين', desc: 'عناوين القسم المعروضة على اللجنة', icon: '⚖️', badge: null, disabled: false, active: true }]
       : []),
     { tab: null, label: 'العناوين المقبولة', desc: 'المرحلة الثانية', icon: '✅', badge: 'قريباً', disabled: true },
-    { tab: null, label: 'طلبات الطلبة', desc: 'المرحلة الثالثة', icon: '🎓', badge: 'قريباً', disabled: true },
+    tmPending != null
+      ? { tab: 'thesis_req' as ProfTab, label: 'طلبات الطلبة', desc: 'الفرق التي طلبت عناوينك', icon: '🎓', badge: tmPending > 0 ? String(tmPending) : null, disabled: false, active: true }
+      : { tab: null, label: 'طلبات الطلبة', desc: 'المرحلة الثالثة', icon: '🎓', badge: 'قريباً', disabled: true },
     { tab: null, label: 'متابعة المذكرات', desc: 'المرحلة الرابعة', icon: '📊', badge: 'قريباً', disabled: true },
   ];
 
@@ -117,7 +121,7 @@ function ProfNavbar({
   ];
 
   const isScheduleActive = ['schedule','s1','s2','card','makeup'].includes(tab);
-  const isThesisActive = tab === 'thesis' || tab === 'committee';
+  const isThesisActive = tab === 'thesis' || tab === 'committee' || tab === 'thesis_req';
   const isProfileActive = ['profile','disciplinary','tutorat','tutorat_review','pchecks'].includes(tab);
 
   return (
@@ -323,6 +327,7 @@ export default function ProfessorDashboard() {
   const [tutCamp, setTutCamp] = useState<any>(null);
   const [tutReview, setTutReview] = useState<TutMode | null>(null);
   const [committeeOpen, setCommitteeOpen] = useState(false);
+  const [tmPending, setTmPending] = useState<number | null>(null);
   const [hasTD, setHasTD] = useState(false);
   const [pcVisible, setPcVisible] = useState(false);
   useEffect(() => { setProfData(prof); }, [prof]);
@@ -383,6 +388,14 @@ export default function ProfessorDashboard() {
 
   const profileComplete = isProfileComplete(profData);
   const [tab, setTab] = useState<ProfTab>(profileComplete ? 'schedule' : 'profile');
+
+  // اختيار المذكرات: يظهر حين يشغّله المشرف العام
+  useEffect(() => {
+    if (!prof?.id) return;
+    supabase.rpc('tm_prof_view').then(({ data }) => setTmPending(data?.enabled
+      ? (data.titles || []).reduce((s: number, t: any) => s + (t.team ? 0 : (t.requests || []).length), 0) : null));
+  }, [prof?.id, tab]);
+
 
   useEffect(() => {
     supabase.from('academic_settings')
@@ -449,6 +462,7 @@ export default function ProfessorDashboard() {
         hasTD={hasTD}
         pcVisible={pcVisible}
         committeeOpen={committeeOpen}
+        tmPending={tmPending}
       />
 
       {/* Content */}
@@ -536,6 +550,7 @@ export default function ProfessorDashboard() {
         {tab === 'tutorat' && profData && !isVacataire && <TutoratCandidacy prof={profData} />}
         {tab === 'tutorat_review' && tutReview && <TutoratReview mode={tutReview} />}
         {tab === 'committee' && committeeOpen && <CommitteeTitles />}
+        {tab === 'thesis_req' && tmPending != null && <ThesisRequests />}
       </div>
     </div>
   );
