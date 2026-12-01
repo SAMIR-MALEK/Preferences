@@ -4,8 +4,9 @@ import { useAuth } from '../../hooks/useAuth';
 import {
   ScrollText, Search, ChevronUp, ChevronDown,
   CheckCircle, X, Eye, Lock, Unlock, Filter,
-  Users, Settings, Save, RotateCcw, AlertCircle
+  Users, Settings, Save, RotateCcw, AlertCircle, Gavel
 } from 'lucide-react';
+import ThesisControlPanel from './ThesisControlPanel';
 
 const ACADEMIC_YEAR = '2026-2027';
 
@@ -129,7 +130,7 @@ export default function AdminThesisPage() {
   const [showNotSent,  setShowNotSent]  = useState(false);
 
   // ── التبويبات + السماح بالتعديل + إعدادات التخصصات ──
-  const [view,         setView]         = useState<'titles' | 'profs' | 'settings'>('titles');
+  const [view,         setView]         = useState<'titles' | 'profs' | 'settings' | 'control'>('titles');
   const [unlocks,      setUnlocks]      = useState<any[]>([]);
   const [unlocksError, setUnlocksError] = useState('');
   const [msg,          setMsg]          = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
@@ -190,7 +191,7 @@ export default function AdminThesisPage() {
 
       const { data: byLevel } = await supabase
         .from('thesis_proposals')
-        .select('id, title_ar, title_fr, description, status, created_at, level_id, speciality, proposal_order, professor_id')
+        .select('id, title_ar, title_fr, description, status, created_at, level_id, speciality, proposal_order, professor_id, official_no')
         .in('level_id', ids).eq('academic_year', ACADEMIC_YEAR)
         .order('proposal_order', { ascending: true });
       proposals = byLevel ?? [];
@@ -198,7 +199,7 @@ export default function AdminThesisPage() {
       if (proposals.length === 0) {
         const { data: bySpec } = await supabase
           .from('thesis_proposals')
-          .select('id, title_ar, title_fr, description, status, created_at, level_id, speciality, proposal_order, professor_id')
+          .select('id, title_ar, title_fr, description, status, created_at, level_id, speciality, proposal_order, professor_id, official_no')
           .in('speciality', ids).eq('academic_year', ACADEMIC_YEAR)
           .order('proposal_order', { ascending: true });
         proposals = bySpec ?? [];
@@ -206,7 +207,7 @@ export default function AdminThesisPage() {
       if (proposals.length === 0) {
         const { data: noYear } = await supabase
           .from('thesis_proposals')
-          .select('id, title_ar, title_fr, description, status, created_at, level_id, speciality, proposal_order, professor_id')
+          .select('id, title_ar, title_fr, description, status, created_at, level_id, speciality, proposal_order, professor_id, official_no')
           .or(`level_id.in.(${ids.join(',')}),speciality.in.(${ids.join(',')})`)
           .order('proposal_order', { ascending: true });
         proposals = noYear ?? [];
@@ -524,6 +525,7 @@ export default function AdminThesisPage() {
           ['titles', 'العناوين', ScrollText, 0],
           ['profs', 'الأساتذة والسماح بالتعديل', Users, activeUnlocks.length],
           ['settings', 'إعدادات التخصصات', Settings, 0],
+          ['control', 'لوحة تحكم المذكرات', Gavel, 0],
         ] as const).map(([key, label, Icon, badge]) => (
           <button key={key} onClick={() => { setView(key); setMsg(null); }}
             className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold transition-colors ${
@@ -543,6 +545,11 @@ export default function AdminThesisPage() {
           <span>{msg.text}</span>
           <button onClick={() => setMsg(null)}><X className="w-4 h-4" /></button>
         </div>
+      )}
+
+      {view === 'control' && (
+        <ThesisControlPanel department={department} specs={specs} rows={rows}
+          isAdmin={!isDeptHead && !!adminInfo} onChanged={load} />
       )}
 
       {view === 'titles' && (<>
