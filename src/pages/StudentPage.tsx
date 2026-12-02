@@ -729,21 +729,31 @@ export default function StudentPage() {
             </button>
           )}
 
-          {/* الترشح للمجالس التأديبية (يظهر حين تفتحه الإدارة) */}
-          {disc.visible && (
-            <button onClick={() => setActiveTab(activeTab === 'disc' ? 'schedule' : 'disc')}
-              className="w-full flex items-center gap-3 px-4 py-3 border-b border-gray-100 text-right"
-              style={{ background: activeTab === 'disc' ? '#eef3fb' : '#f8fafd' }}>
-              <Shield className="w-5 h-5 shrink-0 text-[#1a3a6b]" />
-              <span className="flex-1 text-sm font-bold text-gray-800">
-                الترشح للمجالس التأديبية
-                <span className="block text-xs font-normal text-gray-500 mt-0.5">
-                  {(disc.data.nominations || []).length ? 'ترشحك مسجّل' : 'ترشّح لتمثيل الطلبة'}
-                </span>
-              </span>
-              <span className="text-xs font-semibold text-[#1a3a6b]">{activeTab === 'disc' ? 'إغلاق' : 'افتح'}</span>
-            </button>
-          )}
+          {/* الترشح للمجالس التأديبية (يظهر حين تفتحه الإدارة) — بطاقة بارزة في الأعلى */}
+          {disc.visible && (() => {
+            const done = (disc.data.nominations || []).length > 0;
+            const dl = disc.data.deadline ? new Date(disc.data.deadline + 'T12:00:00').toLocaleDateString('ar-DZ', { weekday: 'long', day: 'numeric', month: 'long' }) : '';
+            return (
+              <div className="p-3 border-b border-gray-100">
+                <button onClick={() => setActiveTab(activeTab === 'disc' ? 'schedule' : 'disc')}
+                  className="w-full text-right rounded-2xl p-4 flex items-center gap-3 shadow-md"
+                  style={{ background: done ? 'linear-gradient(135deg,#166534,#15803d)' : 'linear-gradient(135deg,#0F2942,#1a3a6b)' }}>
+                  <span className="w-12 h-12 rounded-xl flex items-center justify-center shrink-0" style={{ background: '#c9a227' }}>
+                    <Shield className="w-6 h-6 text-white" />
+                  </span>
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-white font-bold text-base">الترشح لعضوية المجالس التأديبية</span>
+                    <span className="block text-white/80 text-xs mt-1">
+                      {done ? 'ترشحك مسجّل — اضغط لعرضه' : disc.data.open ? `مفتوح حتى ${dl}` : 'انتهى أجل الترشح'}
+                    </span>
+                  </span>
+                  <span className="shrink-0 rounded-xl px-3 py-2 text-xs font-bold" style={{ background: '#c9a227', color: '#fff' }}>
+                    {activeTab === 'disc' ? 'إغلاق' : done ? 'عرض' : 'ترشّح الآن'}
+                  </span>
+                </button>
+              </div>
+            );
+          })()}
 
           {/* مذكرة التخرج (تظهر حين يشغّلها المشرف العام) */}
           {thesis.visible && (
