@@ -1,5 +1,7 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../../lib/supabase';
+import { useAuth } from '../../hooks/useAuth';
+import StudentDisciplinaryAdmin from './StudentDisciplinaryAdmin';
 import { Shield, Users, CheckCircle, Clock, Download } from 'lucide-react';
 
 const ACADEMIC_YEAR = '2026-2027';
@@ -29,7 +31,7 @@ interface Stats {
   byCouncil: Record<string, number>;
 }
 
-export default function AdminDisciplinaryPage() {
+function ProfessorNominations() {
   const [nominations, setNominations] = useState<Nomination[]>([]);
   const [loading, setLoading]         = useState(true);
   const [activeCouncil, setActiveCouncil] = useState<string | null>(null);
@@ -278,4 +280,22 @@ function exportCSV(nominations: Nomination[]) {
   a.download = `disciplinary-nominations-${new Date().toISOString().slice(0,10)}.csv`;
   a.click();
   URL.revokeObjectURL(url);
+}
+
+// الصفحة: ترشحات الأساتذة وترشحات الطلبة
+export default function AdminDisciplinaryPage() {
+  const { user } = useAuth();
+  const [who, setWho] = useState<'profs' | 'students'>('profs');
+  const role = user?.admin?.role;
+  return (
+    <div className="space-y-4" dir="rtl">
+      <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-1.5 flex gap-1">
+        {([['profs', 'ترشحات الأساتذة'], ['students', 'ترشحات الطلبة']] as const).map(([k, l]) => (
+          <button key={k} onClick={() => setWho(k)}
+            className={`flex-1 py-2 rounded-xl text-sm font-bold ${who === k ? 'bg-[#1a3a6b] text-white' : 'text-gray-500'}`}>{l}</button>
+        ))}
+      </div>
+      {who === 'profs' ? <ProfessorNominations /> : <StudentDisciplinaryAdmin canToggle={role === 'super_admin' || role === 'admin'} />}
+    </div>
+  );
 }

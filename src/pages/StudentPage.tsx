@@ -4,10 +4,11 @@ import StudentAbsences from './StudentAbsences';
 import StudentMoodle from './StudentMoodle';
 import StudentRepPanel, { useRep } from './StudentRepPanel';
 import StudentThesis, { useThesis } from './StudentThesis';
+import StudentDisciplinary, { useDisc } from './StudentDisciplinary';
 import {
   BookOpen, Clock, MapPin, User, LogOut, AlertCircle,
   CheckCircle, XCircle, Upload, Send, ChevronDown, ChevronUp,
-  Calendar, Users, FileText, Bell, UserX, KeyRound, Megaphone, ScrollText
+  Calendar, Users, FileText, Bell, UserX, KeyRound, Megaphone, ScrollText, Shield
 } from 'lucide-react';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -515,9 +516,10 @@ export default function StudentPage() {
   });
   const [schedule, setSchedule] = useState<ScheduleEntry[]>([]);
   const [loadingSchedule, setLoadingSchedule] = useState(false);
-  const [activeTab, setActiveTab] = useState<'schedule' | 'info' | 'requests' | 'absences' | 'moodle' | 'rep' | 'thesis'>('schedule');
+  const [activeTab, setActiveTab] = useState<'schedule' | 'info' | 'requests' | 'absences' | 'moodle' | 'rep' | 'thesis' | 'disc'>('schedule');
   const rep = useRep(student);
   const thesis = useThesis(student);
+  const disc = useDisc(student);
 
   function handleLogin(s: Student) {
     try { sessionStorage.setItem('student_session', JSON.stringify(s)); } catch {}
@@ -711,6 +713,22 @@ export default function StudentPage() {
             </button>
           )}
 
+          {/* الترشح للمجالس التأديبية (يظهر حين تفتحه الإدارة) */}
+          {disc.visible && (
+            <button onClick={() => setActiveTab(activeTab === 'disc' ? 'schedule' : 'disc')}
+              className="w-full flex items-center gap-3 px-4 py-3 border-b border-gray-100 text-right"
+              style={{ background: activeTab === 'disc' ? '#eef3fb' : '#f8fafd' }}>
+              <Shield className="w-5 h-5 shrink-0 text-[#1a3a6b]" />
+              <span className="flex-1 text-sm font-bold text-gray-800">
+                الترشح للمجالس التأديبية
+                <span className="block text-xs font-normal text-gray-500 mt-0.5">
+                  {(disc.data.nominations || []).length ? 'ترشحك مسجّل' : 'ترشّح لتمثيل الطلبة'}
+                </span>
+              </span>
+              <span className="text-xs font-semibold text-[#1a3a6b]">{activeTab === 'disc' ? 'إغلاق' : 'افتح'}</span>
+            </button>
+          )}
+
           {/* مذكرة التخرج (تظهر حين يشغّلها المشرف العام) */}
           {thesis.visible && (
             <button onClick={() => setActiveTab(activeTab === 'thesis' ? 'schedule' : 'thesis')}
@@ -827,6 +845,10 @@ export default function StudentPage() {
 
             {activeTab === 'moodle' && (
               <StudentMoodle student={student} />
+            )}
+
+            {activeTab === 'disc' && disc.visible && (
+              <StudentDisciplinary student={student} data={disc.data} onChanged={disc.reload} />
             )}
 
             {activeTab === 'thesis' && thesis.visible && (
