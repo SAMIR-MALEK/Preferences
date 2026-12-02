@@ -1,7 +1,7 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
 import { MOODLE_LOGIN_URL, MOODLE_LOGIN_LABEL } from '../lib/moodle';
-import { Copy, Check, Eye, EyeOff, ExternalLink, AlertCircle, ShieldAlert, Mail, GraduationCap } from 'lucide-react';
+import { Copy, Check, ExternalLink, AlertCircle, ShieldAlert, Mail, GraduationCap } from 'lucide-react';
 
 interface Props {
   student: { mat_bac: string; annee_bac: number | null };
@@ -46,11 +46,7 @@ function copyText(text: string): Promise<boolean> {
 export default function StudentMoodle({ student }: Props) {
   const [loading, setLoading] = useState(true);
   const [info, setInfo] = useState<Info | null>(null);
-  const [password, setPassword] = useState<string | null>(null);
-  const [revealing, setRevealing] = useState(false);
-  const [revealError, setRevealError] = useState('');
   const [copied, setCopied] = useState('');
-  const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -63,30 +59,8 @@ export default function StudentMoodle({ student }: Props) {
       setInfo(error || !data ? { status: 'error' } : (data as Info));
       setLoading(false);
     })();
-    return () => { alive = false; if (hideTimer.current) clearTimeout(hideTimer.current); };
+    return () => { alive = false; };
   }, [student.mat_bac, student.annee_bac]);
-
-  async function reveal() {
-    setRevealing(true);
-    setRevealError('');
-    const { data, error } = await supabase.rpc('reveal_moodle_password', {
-      p_bac: student.mat_bac, p_year: student.annee_bac,
-    });
-    setRevealing(false);
-    const res: any = data;
-    if (error || !res || res.status !== 'ok') {
-      setRevealError(MESSAGES[res?.status] || MESSAGES.error);
-      return;
-    }
-    setPassword(res.password);
-    if (hideTimer.current) clearTimeout(hideTimer.current);
-    hideTimer.current = setTimeout(() => setPassword(null), 60000);   // تُخفى تلقائياً بعد دقيقة
-  }
-
-  function hide() {
-    if (hideTimer.current) clearTimeout(hideTimer.current);
-    setPassword(null);
-  }
 
   async function copy(text: string, key: string) {
     const ok = await copyText(text);
@@ -119,29 +93,12 @@ export default function StudentMoodle({ student }: Props) {
     </button>
   );
 
+  // كلمة السر هي نفسها التي يدخل بها الطالب إلى فضائه، فلا حاجة لإظهارها
   const passwordRow = (
     <div>
       <p className="text-xs text-gray-500 mb-1.5">كلمة السر</p>
       <div className={row}>
-        <span className="font-mono text-sm text-gray-900 break-all" dir="ltr">
-          {password ?? '••••••••'}
-        </span>
-        <div className="flex items-center gap-1.5 flex-shrink-0">
-          {password ? (
-            <>
-              <CopyButton text={password} k="pwd" />
-              <button onClick={hide}
-                className="flex items-center gap-1 text-xs font-medium text-gray-600 bg-white border border-gray-200 hover:bg-gray-100 rounded-lg px-2.5 py-1.5">
-                <EyeOff className="w-3.5 h-3.5" /> إخفاء
-              </button>
-            </>
-          ) : (
-            <button onClick={reveal} disabled={revealing}
-              className="flex items-center gap-1 text-xs font-medium text-white bg-[#1a3a6b] hover:bg-[#0a1628] rounded-lg px-3 py-1.5 disabled:opacity-50">
-              <Eye className="w-3.5 h-3.5" /> {revealing ? 'جارٍ...' : 'إظهار'}
-            </button>
-          )}
-        </div>
+        <span className="text-sm text-gray-600">هي نفسها التي دخلت بها إلى فضاء الطالب</span>
       </div>
     </div>
   );
@@ -163,7 +120,6 @@ export default function StudentMoodle({ student }: Props) {
           </div>
         </div>
         {passwordRow}
-        {revealError && <p className="text-xs text-red-600">{revealError}</p>}
         <div className="bg-blue-50 border border-blue-100 text-blue-900 rounded-xl p-4 text-sm leading-relaxed">
           للدخول إلى موودل افتح صفحة الدخول، ثم <b>اكتب اسم المستخدم وكلمة السر</b> أعلاه.
           كلمة سر موودل <b>ثابتة ولا تتغير</b>.
