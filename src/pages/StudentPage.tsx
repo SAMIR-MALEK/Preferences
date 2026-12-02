@@ -720,7 +720,7 @@ export default function StudentPage() {
               <span className="flex-1 text-sm font-bold text-gray-800">
                 مذكرة التخرج
                 <span className="block text-xs font-normal text-gray-500 mt-0.5">
-                  {thesis.data.team?.won ? 'تم تسجيل مذكرتك' : thesis.data.team?.sent ? 'تابع طلباتك' : 'كوّن فريقك واختر العناوين'}
+                  {thesis.data.project ? `مشروع ${thesis.data.project.code}` : thesis.data.team?.won ? 'تم تسجيل مذكرتك' : thesis.data.team?.sent ? 'تابع طلباتك' : 'كوّن فريقك واختر العناوين'}
                 </span>
               </span>
               <span className="text-xs font-semibold text-[#1a3a6b]">{activeTab === 'thesis' ? 'إغلاق' : 'افتح'}</span>

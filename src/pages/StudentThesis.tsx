@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { Loader2, AlertCircle, CheckCircle2, Search, Plus, X, User } from 'lucide-react';
 
@@ -28,6 +28,7 @@ const ADD_MSG: Record<string, string> = {
   other_level: 'هذا الطالب ليس من تخصصك.',
   not_validated: 'تسجيل هذا الطالب غير مؤكد.',
   has_team: 'هذا الطالب في فريق آخر.',
+  in_project: 'هذا الطالب مسجل في مشروع 1275.',
   full: 'اكتمل الفريق.',
   locked: 'لا يمكن تغيير الفريق بعد إرسال الطلبات.',
   closed: 'انتهت فترة التسجيل.',
@@ -62,6 +63,23 @@ export default function StudentThesis({ student, data, onChanged }: { student: S
   const [fprof, setFprof] = useState('');
   const [confirmRm, setConfirmRm] = useState<string | null>(null);
 
+  // مشروع 1275: يرى مشروعه بدل اختيار العناوين
+  if (data.project) {
+    const p = data.project;
+    return (
+      <div className="rounded-2xl p-5 text-white space-y-3" style={{ background: 'linear-gradient(135deg,#1a3a6b,#2c4f86)' }}>
+        <p className="text-xs opacity-80">مشروع القرار 1275 — {p.kind}</p>
+        <div className="flex items-center gap-2"><span className="bg-[#c9a227] text-[#16213a] rounded-lg px-2.5 py-1 text-sm font-bold tabular-nums" dir="ltr">{p.code}</span></div>
+        <h2 className="text-lg font-bold leading-relaxed">{p.title}</h2>
+        {p.supervisor && <p className="text-sm opacity-90">المشرف: {p.supervisor}</p>}
+        <div className="flex flex-wrap gap-2">
+          {p.members.map((m: any) => <span key={m.id} className="flex items-center gap-1.5 bg-white/10 rounded-full pl-3 pr-1 py-1 text-sm"><span className="w-6 h-6 rounded-full bg-[#c9a227] text-[#16213a] flex items-center justify-center"><User className="w-3.5 h-3.5" /></span>{m.name}</span>)}
+        </div>
+        <p className="text-xs opacity-80">مشروعك تسيّره حاضنة الأعمال، ولا يخصك اختيار عناوين المذكرات.</p>
+      </div>
+    );
+  }
+
   const st = data.settings;
   const team = data.team;
   const n = team?.members?.length || 1;
@@ -73,8 +91,8 @@ export default function StudentThesis({ student, data, onChanged }: { student: S
   const pickedProfs = new Set(pick.map(id => data.titles.find((t: any) => t.id === id)?.prof_id));
   const stage = team?.won ? 4 : sent ? 2 : ready ? 1 : 0;
 
-  const profs = useMemo(() => [...new Map((data.titles as any[]).map(t => [t.prof_id, t.prof_name])).entries()]
-    .sort((a, b) => String(a[1]).localeCompare(String(b[1]), 'ar')), [data.titles]);
+  const profs = [...new Map((data.titles as any[]).map(t => [t.prof_id, t.prof_name])).entries()]
+    .sort((a, b) => String(a[1]).localeCompare(String(b[1]), 'ar'));
   const list = (data.titles as any[]).filter(t => (!fprof || t.prof_id === fprof) &&
     (!q.trim() || `${t.title_ar} ${t.prof_name} ${pad3(t.official_no)}`.includes(q.trim())));
 

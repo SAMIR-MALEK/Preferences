@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabase';
+import Projects1275 from './Projects1275';
 import { Loader2, AlertCircle, CheckCircle2, Power, Search, Minus, Plus } from 'lucide-react';
 
 // لوحة رئيس القسم: اختيار الطلبة للعناوين — الإعدادات، الدورات، الاستثناءات، المتابعة
@@ -162,6 +163,8 @@ export default function ThesisMatchPanel({ department }: { department: string | 
         ))}
         {(data.profs || []).length === 0 && <p className="text-sm text-gray-400">لا توجد عناوين مقبولة بعد.</p>}
       </Card>
+
+      <Projects1275 dept={dept} onChanged={load} setMsg={setMsg} />
 
       {/* أساتذة لم يردوا */}
       <Card title={`أساتذة لم يردوا على طلبات منذ ${s.wait_days} أيام أو أكثر`}>
