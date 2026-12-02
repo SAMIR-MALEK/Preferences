@@ -20,7 +20,6 @@ export function useDisc(student: Stu | null) {
 const DEPT = { 'عام': 'قسم القانون العام', 'خاص': 'قسم القانون الخاص' } as Record<string, string>;
 const LABEL = (c: string) => (c === 'كلية' ? 'المجلس التأديبي للكلية' : `المجلس التأديبي ل${DEPT[c] || ''}`);
 const MSG: Record<string, string> = {
-  bad_password: 'كلمة سر Moodle غير صحيحة.',
   closed: 'انتهى أجل الترشح.',
   not_eligible: 'غير مسموح.',
   wrong_dept: 'لا يمكنك الترشح إلا لمجلس قسمك.',
@@ -34,7 +33,6 @@ export default function StudentDisciplinary({ student, data, onChanged }: { stud
   const options = ['كلية', ...(data.dept ? [data.dept] : [])];
   const [pick, setPick] = useState<string[]>([]);
   const [phone, setPhone] = useState<string>(data.phone || '');
-  const [pw, setPw] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [ok, setOk] = useState('');
@@ -42,10 +40,10 @@ export default function StudentDisciplinary({ student, data, onChanged }: { stud
 
   async function call(fn: string, args: any, okText: string) {
     setBusy(true); setErr(''); setOk('');
-    const { data: r, error } = await supabase.rpc(fn, { p_bac: student.mat_bac, p_year: student.annee_bac, p_pw: pw, ...args });
+    const { data: r, error } = await supabase.rpc(fn, { p_bac: student.mat_bac, p_year: student.annee_bac, ...args });
     if (error) setErr(error.message);
     else if (r?.status !== 'ok') setErr(MSG[r?.status] || 'تعذر الحفظ.');
-    else { setOk(okText); setPick([]); setPw(''); setWithdraw(null); await onChanged(); }
+    else { setOk(okText); setPick([]); setWithdraw(null); await onChanged(); }
     setBusy(false);
   }
 
@@ -71,15 +69,11 @@ export default function StudentDisciplinary({ student, data, onChanged }: { stud
               <span className="flex-1">{LABEL(n.council)}</span>
               <span className="text-[11px] text-gray-400">{new Date(n.created_at).toLocaleDateString('ar-DZ')}</span>
               {data.open && (withdraw === n.council
-                ? <button onClick={() => call('dc_student_withdraw', { p_council: n.council }, 'سُحب ترشحك.')} disabled={busy || !pw}
+                ? <button onClick={() => call('dc_student_withdraw', { p_council: n.council }, 'سُحب ترشحك.')} disabled={busy}
                     className="text-xs font-bold text-red-600 disabled:opacity-40">تأكيد السحب</button>
                 : <button onClick={() => { setWithdraw(n.council); setErr(''); }} className="text-xs text-gray-500 underline">سحب</button>)}
             </div>
           ))}
-          {withdraw && (
-            <label className="block text-xs font-semibold text-gray-700">لسحب الترشح، اكتب كلمة سر Moodle الخاصة بك
-              <input type="password" value={pw} onChange={e => setPw(e.target.value)} dir="ltr" className="block w-full mt-1 border border-gray-200 rounded-xl px-3 py-2 text-sm" /></label>
-          )}
           <p className="text-xs text-gray-500">الهاتف: <span dir="ltr">{noms[0].phone}</span></p>
         </div>
       )}
@@ -100,10 +94,8 @@ export default function StudentDisciplinary({ student, data, onChanged }: { stud
           {!data.dept && <p className="text-xs text-amber-700">لم نتمكن من تحديد قسمك، فيمكنك الترشح لمجلس الكلية فقط. راجع الإدارة.</p>}
           <label className="block text-xs font-semibold text-gray-700">رقم الهاتف
             <input value={phone} onChange={e => setPhone(e.target.value)} inputMode="tel" dir="ltr" placeholder="05xxxxxxxx" className="block w-full mt-1 border border-gray-200 rounded-xl px-3 py-2 text-sm" /></label>
-          <label className="block text-xs font-semibold text-gray-700">كلمة سر Moodle الخاصة بك (لتأكيد أنك صاحب الترشح)
-            <input type="password" value={pw} onChange={e => setPw(e.target.value)} dir="ltr" className="block w-full mt-1 border border-gray-200 rounded-xl px-3 py-2 text-sm" /></label>
           <button onClick={() => call('dc_student_nominate', { p_councils: pick, p_phone: phone }, 'سُجّل ترشحك.')}
-            disabled={busy || pick.length === 0 || !pw || phone.replace(/\D/g, '').length < 10}
+            disabled={busy || pick.length === 0 || phone.replace(/\D/g, '').length < 10}
             className="w-full flex items-center justify-center gap-2 bg-[#0F2942] text-white rounded-xl py-2.5 text-sm font-bold disabled:opacity-40">
             {busy && <Loader2 className="w-4 h-4 animate-spin" />} تأكيد الترشح
           </button>

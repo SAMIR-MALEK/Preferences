@@ -63,7 +63,7 @@ export default function StudentDisciplinaryAdmin({ canToggle }: { canToggle: boo
       <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 space-y-3">
         <p className="text-sm">
           <b>{data.open_now ? 'الترشح مفتوح للطلبة' : 'الترشح مغلق للطلبة'}</b>
-          <span className="block text-xs text-gray-500 mt-0.5">يظهر للطالب في فضاء الطالب، ويؤكد ترشحه بكلمة سر Moodle. التصويت خارج المنصة.</span>
+          <span className="block text-xs text-gray-500 mt-0.5">يظهر للطالب في فضاء الطالب. التصويت خارج المنصة.</span>
         </p>
         <div className="flex items-end gap-3 flex-wrap">
           <label className="text-xs font-semibold text-gray-600">آخر يوم للترشح
