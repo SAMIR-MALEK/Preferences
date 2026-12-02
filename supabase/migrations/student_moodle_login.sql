@@ -15,7 +15,7 @@ begin
 
   select a.student_id into v_sid
     from student_moodle_accounts a cross join lateral jsonb_each_text(to_jsonb(a)) kv
-   where kv.key ilike '%user%'                       -- اسم المستخدم فقط، كما هو بالضبط (بحروف صغيرة)
+   where (kv.key ilike '%user%' or kv.key ilike '%mail%')   -- اسم المستخدم أو البريد، كما هو بالضبط
      and trim(kv.value) = trim(p_user)
      and a.moodle_password = p_pw
    limit 1;
