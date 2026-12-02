@@ -78,30 +78,34 @@ const TYPE_COLOR: Record<string, string> = {
 // ─── Login Screen ─────────────────────────────────────────────────────────────
 
 function LoginScreen({ onLogin }: { onLogin: (s: Student) => void }) {
-  const [matBac, setMatBac] = useState('');
-  const [anneeBac, setAnneeBac] = useState('');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
-    if (!matBac.trim() || !anneeBac.trim()) {
-      setError('يرجى إدخال رقم البكالوريا وسنتها');
+    if (!username.trim() || !password) {
+      setError('يرجى إدخال اسم المستخدم وكلمة السر');
       return;
     }
     setLoading(true);
     setError('');
-    const { data, error: err } = await supabase.rpc('student_login', {
-      p_bac: matBac.trim(), p_year: Number(anneeBac.trim()),
+    const { data, error: err } = await supabase.rpc('student_login_moodle', {
+      p_user: username.trim(), p_pw: password,
     });
     setLoading(false);
-    if (err || !data) {
-      setError('رقم البكالوريا أو السنة غير صحيح');
+    const res: any = data;
+    if (err || !res || res.status !== 'ok') {
+      setError(res?.status === 'limited' ? 'محاولات كثيرة. أعد المحاولة بعد بضع دقائق.'
+        : res?.status === 'not_allowed' ? 'تعذّر فتح فضائك. تواصل مع نيابة العمادة المكلفة بالبيداغوجيا.'
+        : 'اسم المستخدم أو كلمة السر غير صحيحة');
       return;
     }
+    const st = res.student as Student;
     // تسجيل الدخول للإحصاء (لا يعطّل الدخول إن فشل)
-    try { supabase.rpc('log_student_login', { p_bac: matBac.trim(), p_year: Number(anneeBac.trim()) }).then(() => {}, () => {}); } catch {}
-    onLogin(data as Student);
+    try { supabase.rpc('log_student_login', { p_bac: st.mat_bac, p_year: st.annee_bac }).then(() => {}, () => {}); } catch {}
+    onLogin(st);
   }
 
   return (
@@ -131,23 +135,26 @@ function LoginScreen({ onLogin }: { onLogin: (s: Student) => void }) {
 
           <form onSubmit={handleLogin} className="space-y-4">
             <div>
-              <label className="block text-sm text-white/70 mb-1.5 text-right">سنة البكالوريا</label>
+              <label className="block text-sm text-white/70 mb-1.5 text-right">اسم المستخدم (Moodle)</label>
               <input
-                value={anneeBac}
-                onChange={e => setAnneeBac(e.target.value)}
-                placeholder="مثال: 2023"
-                type="number"
-                className="w-full rounded-xl px-4 py-3 text-sm text-right focus:outline-none focus:ring-2"
+                value={username}
+                onChange={e => setUsername(e.target.value)}
+                autoComplete="username"
+                autoCapitalize="none"
+                dir="ltr"
+                className="w-full rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2"
                 style={{ backgroundColor: 'rgba(255,255,255,0.92)', color: '#1a1a2e' }}
               />
             </div>
             <div>
-              <label className="block text-sm text-white/70 mb-1.5 text-right">رقم البكالوريا</label>
+              <label className="block text-sm text-white/70 mb-1.5 text-right">كلمة السر (Moodle)</label>
               <input
-                value={matBac}
-                onChange={e => setMatBac(e.target.value)}
-                placeholder="أدخل رقم البكالوريا"
-                className="w-full rounded-xl px-4 py-3 text-sm text-right focus:outline-none focus:ring-2"
+                value={password}
+                onChange={e => setPassword(e.target.value)}
+                type="password"
+                autoComplete="current-password"
+                dir="ltr"
+                className="w-full rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2"
                 style={{ backgroundColor: 'rgba(255,255,255,0.92)', color: '#1a1a2e' }}
               />
             </div>
@@ -172,8 +179,8 @@ function LoginScreen({ onLogin }: { onLogin: (s: Student) => void }) {
 
           <div className="mt-5 pt-4 border-t border-white/10 flex items-start justify-end gap-2">
             <p className="text-xs text-white/40 text-right leading-relaxed">
-              بيانات الدخول هي رقم البكالوريا وسنة الحصول عليها.
-              للمساعدة، تواصل مع{' '}
+              ادخل باسم المستخدم وكلمة السر نفسيهما في Moodle.
+              إن نسيتهما، تواصل مع{' '}
               <span style={{ color: '#c9a227' }}>نيابة العمادة المكلفة بالبيداغوجيا</span>
             </p>
             <BookOpen className="w-4 h-4 text-white/30 flex-shrink-0 mt-0.5" />
