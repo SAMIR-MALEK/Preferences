@@ -47,9 +47,9 @@ export function buildMakeupPost(req: any, note: string): string {
   const room = roomPhrase(req.room?.name);
   const lines = [
     `إعلان — ${TAG[req.kind] || TAG['تعويضية']}`,
+    whoLine(a, req.kind === 'تجمع' ? req.group_list : null),
     `المقياس: ${a.module?.name_ar || ''} (${isLecture(a.teaching_type) ? 'محاضرة' : 'أعمال موجهة'})`,
     `الأستاذ(ة): ${req.professor?.last_name || ''} ${req.professor?.first_name || ''}`.trim(),
-    whoLine(a, req.kind === 'تجمع' ? req.group_list : null),
     `📅 ${d ? dayTxt(d) : ''} — على الساعة ${time}${room ? ` — ${room}` : ''}`,
   ];
   if (note.trim()) lines.push(note.trim());
@@ -63,9 +63,9 @@ export function buildRemotePost(rs: any, note: string): string {
   const local = new Date(d.toLocaleString('en-US', { timeZone: 'Africa/Algiers' }));
   const lines = [
     'إعلان — #حصة_عن_بعد',
+    whoLine({ level: rs.level, teaching_type: rs.teaching_type, section_number: rs.section_number, group_number: rs.group_number }),
     `المقياس: ${rs.module || ''}`,
     `الأستاذ(ة): ${rs.professor || ''}`,
-    whoLine({ level: rs.level, teaching_type: rs.teaching_type, section_number: rs.section_number, group_number: rs.group_number }),
     `📅 ${dayTxt(local)} — على الساعة ${hm}`,
     rs.link ? `🔗 رابط الحصة: ${bare(rs.link)}` : 'رابط الحصة متاح في فضاء الطالب',
   ];
