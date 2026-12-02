@@ -12,6 +12,13 @@ const TAG: Record<string, string> = { 'تعويضية': '#حصة_تعويضية'
 // الروابط تُكتب دون https:// — فيسبوك يجعلها قابلة للضغط ولا يحسبها من حد Meta One (منشوران بروابط في الشهر)
 const bare = (u: string) => String(u || '').trim().replace(/^https?:\/\//i, '').replace(/\/$/, '');
 const FOOTER = ['ـــــــــــــــ', 'لمتابعة توقيتك وغياباتك وكل جديد: فضاء الطالب', `🔗 ${bare(PLATFORM_URL)}`];
+// «15» أو «قاعة 15» ← «بالقاعة 15»؛ غير ذلك يُكتب الاسم كما هو بالباء: «بقاعة المحاضرات 04»، «بالمدرج 1»
+export function roomPhrase(name: any): string {
+  const raw = String(name || '').trim();
+  if (!raw) return '';
+  const m = raw.match(/^(?:(?:ال)?قاعة\s*)?(\d+)$/);
+  return m ? `بالقاعة ${m[1]}` : `ب${raw}`;
+}
 const isLecture = (t: any) => t === 'محاضرة' || t === 'lecture';
 const dayTxt = (d: Date) => `${DAY_AR[d.getDay()]} ${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
 
@@ -37,14 +44,13 @@ export function buildMakeupPost(req: any, note: string): string {
   const a = req.assignment || {};
   const d = req.requested_date ? new Date(req.requested_date + 'T12:00:00') : null;
   const time = `${req.time_slot?.start_time?.slice(0, 5) || ''} – ${req.time_slot?.end_time?.slice(0, 5) || ''}`;
-  // «القاعة 15» أو «15» ← «بالقاعة 15»
-  const roomRaw = String(req.room?.name || '').trim().replace(/^(ال)?قاعة\s*/, '');
+  const room = roomPhrase(req.room?.name);
   const lines = [
     `إعلان — ${TAG[req.kind] || TAG['تعويضية']}`,
     `المقياس: ${a.module?.name_ar || ''} (${isLecture(a.teaching_type) ? 'محاضرة' : 'أعمال موجهة'})`,
-    `الأستاذ: ${req.professor?.last_name || ''} ${req.professor?.first_name || ''}`.trim(),
+    `الأستاذ(ة): ${req.professor?.last_name || ''} ${req.professor?.first_name || ''}`.trim(),
     whoLine(a, req.kind === 'تجمع' ? req.group_list : null),
-    `📅 ${d ? dayTxt(d) : ''} — على الساعة ${time} — بالقاعة ${roomRaw}`,
+    `📅 ${d ? dayTxt(d) : ''} — على الساعة ${time}${room ? ` — ${room}` : ''}`,
   ];
   if (note.trim()) lines.push(note.trim());
   return [...lines, ...FOOTER].join('\n');
@@ -58,7 +64,7 @@ export function buildRemotePost(rs: any, note: string): string {
   const lines = [
     'إعلان — #حصة_عن_بعد',
     `المقياس: ${rs.module || ''}`,
-    `الأستاذ: ${rs.professor || ''}`,
+    `الأستاذ(ة): ${rs.professor || ''}`,
     whoLine({ level: rs.level, teaching_type: rs.teaching_type, section_number: rs.section_number, group_number: rs.group_number }),
     `📅 ${dayTxt(local)} — على الساعة ${hm}`,
     rs.link ? `🔗 رابط الحصة: ${bare(rs.link)}` : 'رابط الحصة متاح في فضاء الطالب',
