@@ -1,4 +1,5 @@
 -- ═══════════════════════════════════════════════════════════════════════════
+-- (تصحيح: السجل يستعمل القيم المعروفة 'fail' و'info' ولا يُفشل الدخول أبدا)
 -- الدخول إلى فضاء الطالب باسم المستخدم وكلمة السر في Moodle (بدل رقم البكالوريا وسنتها)
 --   • student_login_moodle يتحقق من الحساب ثم يعيد نفس ما تعيده student_login الحالية،
 --     فتبقى كل خدمات فضاء الطالب كما هي.
@@ -20,7 +21,7 @@ begin
      and a.moodle_password = p_pw
    limit 1;
   if v_sid is null then
-    insert into moodle_access_log (action, ip) values ('login_fail', v_ip);
+    begin insert into moodle_access_log (action, ip) values ('fail', v_ip); exception when others then null; end;
     return jsonb_build_object('status', 'bad');
   end if;
 
@@ -28,7 +29,7 @@ begin
   -- نفس النتيجة التي تعيدها دالة الدخول الحالية برقم البكالوريا
   select to_jsonb(x) into v from student_login(trim(s.mat_bac), s.annee_bac) x limit 1;
   if v is null then return jsonb_build_object('status', 'not_allowed'); end if;
-  insert into moodle_access_log (student_id, action, ip) values (v_sid, 'login', v_ip);
+  begin insert into moodle_access_log (student_id, action, ip) values (v_sid, 'info', v_ip); exception when others then null; end;
   return jsonb_build_object('status', 'ok', 'student', v);
 end; $$;
 
