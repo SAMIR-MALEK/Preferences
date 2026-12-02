@@ -4,7 +4,7 @@ import { Send, Loader2, X, AlertCircle } from 'lucide-react';
 
 // نشر حصة (تعويضية، إضافية، تجمع، عن بعد) في صفحة الكلية: نص جاهز قابل للتعديل + ملاحظة اختيارية + تأكيد
 
-export const PLATFORM_URL = 'https://preferences-ei8e-one.vercel.app';
+export const PLATFORM_URL = 'https://preferences-ei8e-one.vercel.app/student';
 const DAY_AR = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 const pad = (n: any) => (n == null ? '' : String(n).padStart(2, '0'));
 
