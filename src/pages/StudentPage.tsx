@@ -8,7 +8,7 @@ import StudentDisciplinary, { useDisc } from './StudentDisciplinary';
 import {
   BookOpen, Clock, MapPin, User, LogOut, AlertCircle,
   CheckCircle, XCircle, Upload, Send, ChevronDown, ChevronUp,
-  Calendar, Users, FileText, Bell, UserX, KeyRound, Megaphone, ScrollText, Shield
+  Calendar, Users, FileText, Bell, UserX, KeyRound, Megaphone, ScrollText, Eye, EyeOff, Shield
 } from 'lucide-react';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -80,6 +80,7 @@ const TYPE_COLOR: Record<string, string> = {
 function LoginScreen({ onLogin }: { onLogin: (s: Student) => void }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [showPw, setShowPw] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -148,15 +149,23 @@ function LoginScreen({ onLogin }: { onLogin: (s: Student) => void }) {
             </div>
             <div>
               <label className="block text-sm text-white/70 mb-1.5 text-right">كلمة السر (Moodle)</label>
-              <input
-                value={password}
-                onChange={e => setPassword(e.target.value)}
-                type="password"
-                autoComplete="current-password"
-                dir="ltr"
-                className="w-full rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2"
-                style={{ backgroundColor: 'rgba(255,255,255,0.92)', color: '#1a1a2e' }}
-              />
+              <div className="relative">
+                <input
+                  value={password}
+                  onChange={e => setPassword(e.target.value)}
+                  type={showPw ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  autoCapitalize="none"
+                  dir="ltr"
+                  className="w-full rounded-xl pl-12 pr-4 py-3 text-sm focus:outline-none focus:ring-2"
+                  style={{ backgroundColor: 'rgba(255,255,255,0.92)', color: '#1a1a2e' }}
+                />
+                <button type="button" onClick={() => setShowPw(v => !v)}
+                  aria-label={showPw ? 'إخفاء كلمة السر' : 'عرض كلمة السر'}
+                  className="absolute left-2 top-1/2 -translate-y-1/2 p-2 text-gray-500">
+                  {showPw ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                </button>
+              </div>
             </div>
 
             {error && (
