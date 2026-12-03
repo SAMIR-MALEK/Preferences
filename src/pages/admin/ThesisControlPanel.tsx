@@ -99,10 +99,10 @@ function PrintSection({ dept, specs, titles }: { dept: string; specs: any[]; tit
   );
 }
 
-// خانتا العنوان في الطباعة: المذكرة الإنجليزية تُكتب من اليسار مع الإشارة إلى لغتها، بلا ترجمة
+// خانة العنوان في الطباعة (بلا ترجمة): المذكرة الإنجليزية تُكتب من اليسار مع الإشارة إلى لغتها
 const titleCells = (t: any) => isEnglishThesis(t.title_ar)
-  ? `<td><b>(${EN_LABEL})</b><div dir="ltr" style="text-align:left">${esc(t.title_ar)}</div></td><td></td>`
-  : `<td>${esc(t.title_ar)}</td><td dir="ltr">${esc(t.title_fr)}</td>`;
+  ? `<td><b>(${EN_LABEL})</b><div dir="ltr" style="text-align:left">${esc(t.title_ar)}</div></td>`
+  : `<td>${esc(t.title_ar)}</td>`;
 
 function printTitles(dept: string, specs: any[], titles: any[], chosen: string[], kind: 'named' | 'anonymous' | 'final') {
   const w = window.open('', '_blank');
@@ -114,8 +114,8 @@ function printTitles(dept: string, specs: any[], titles: any[], chosen: string[]
     else if (kind === 'anonymous') list = list.sort((a, b) => byAr(a.title_ar, b.title_ar));
     else list = list.sort((a, b) => (a.official_no ?? 9999) - (b.official_no ?? 9999));
     const head = kind === 'final'
-      ? '<th style="width:48px">الرقم</th><th>عنوان المذكرة</th><th>Intitulé</th><th style="width:22%">الأستاذ المشرف</th>'
-      : `<th style="width:34px">الرقم</th><th>عنوان المذكرة</th><th>Intitulé</th>${kind === 'named' ? '<th style="width:20%">الأستاذ</th>' : ''}<th style="width:14%">الرأي</th>`;
+      ? '<th style="width:48px">الرقم</th><th>عنوان المذكرة</th><th style="width:22%">الأستاذ المشرف</th>'
+      : `<th style="width:34px">الرقم</th><th>عنوان المذكرة</th>${kind === 'named' ? '<th style="width:20%">الأستاذ</th>' : ''}<th style="width:14%">الرأي</th>`;
     const body = list.map((t, n) => kind === 'final'
       ? `<tr><td class="c"><b>${pad3(t.official_no)}</b></td>${titleCells(t)}<td>${esc(t.professor_name)}</td></tr>`
       : `<tr><td class="c">${n + 1}</td>${titleCells(t)}${kind === 'named' ? `<td>${esc(t.professor_name)}</td>` : ''}<td></td></tr>`).join('');
