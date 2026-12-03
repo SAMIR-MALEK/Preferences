@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { supabase } from '../../lib/supabase';
+import { ThesisTitle, isEnglishThesis } from '../../components/ThesisTitle';
 import { useAuth } from '../../hooks/useAuth';
 import {
   ScrollText, Search, ChevronUp, ChevronDown,
@@ -51,12 +52,12 @@ function ProposalModal({ proposal, onClose }: { proposal: any; onClose: () => vo
         </div>
         <div className="space-y-3">
           <div className="bg-gray-50 rounded-xl p-3">
-            <p className="text-[10px] text-gray-400 mb-1">العنوان بالعربية</p>
-            <p className="text-sm font-semibold text-gray-800 leading-relaxed">{proposal.title_ar || '—'}</p>
+            <p className="text-[10px] text-gray-400 mb-1">عنوان المذكرة</p>
+            {proposal.title_ar ? <ThesisTitle t={proposal.title_ar} className="text-sm font-semibold text-gray-800 leading-relaxed" /> : <p className="text-sm">—</p>}
           </div>
-          {proposal.title_fr && (
+          {proposal.title_fr && !isEnglishThesis(proposal.title_ar) && (
             <div className="bg-gray-50 rounded-xl p-3">
-              <p className="text-[10px] text-gray-400 mb-1">العنوان بالفرنسية</p>
+              <p className="text-[10px] text-gray-400 mb-1">العنوان بالإنجليزية (ترجمة)</p>
               <p className="text-sm text-gray-700 leading-relaxed" dir="ltr">{proposal.title_fr}</p>
             </div>
           )}
@@ -623,7 +624,7 @@ export default function AdminThesisPage() {
                         {r.spec_name}
                       </span>
                     </td>
-                    <td className="px-3 py-3 text-sm text-gray-800 leading-relaxed">{r.title_ar}</td>
+                    <td className="px-3 py-3 text-sm text-gray-800 leading-relaxed"><ThesisTitle as="span" t={r.title_ar} className="block" /></td>
                     <td className="px-3 py-3"><StatusBadge status={r.status} /></td>
                     <td className="px-3 py-3 text-center">
                       <button onClick={() => setSelected(r)}
