@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
+import { studentRpc } from '../lib/studentRpc';
 import { MOODLE_LOGIN_URL, MOODLE_LOGIN_LABEL } from '../lib/moodle';
 import { Copy, Check, ExternalLink, AlertCircle, ShieldAlert, Mail, GraduationCap } from 'lucide-react';
 
@@ -52,9 +53,7 @@ export default function StudentMoodle({ student }: Props) {
     let alive = true;
     (async () => {
       setLoading(true);
-      const { data, error } = await supabase.rpc('get_moodle_info', {
-        p_bac: student.mat_bac, p_year: student.annee_bac,
-      });
+      const { data, error } = await studentRpc('get_moodle_info', { });
       if (!alive) return;
       setInfo(error || !data ? { status: 'error' } : (data as Info));
       setLoading(false);

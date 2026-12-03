@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { supabase } from '../lib/supabase';
+import { studentRpc } from '../lib/studentRpc';
 import {
   ATT_YEAR, ABSENCE_LIMIT, ABSENCE_WARNING_TEXT, ST_ABSENT, J_PENDING, J_ACCEPTED, J_REJECTED,
   JUSTIFICATION_KINDS, AttRecord, Justification,
@@ -45,11 +46,11 @@ export default function StudentAbsences({ student }: Props) {
     try {
       // فوج الطالب الحالي وتاريخ إدراجه (قد يكون تغيّر منذ تسجيل الدخول)
       let meRow: any = null;
-      const r1 = await supabase.rpc('student_me', { p_bac: student.mat_bac, p_year: student.annee_bac });
+      const r1 = await studentRpc('student_me', { });
       if (!r1.error) meRow = r1.data;
       setMe(meRow || { id: student.id, groupe: student.groupe, groupe_since: null });
 
-      const ab = await supabase.rpc('student_absences', { p_bac: student.mat_bac, p_year: student.annee_bac });
+      const ab = await studentRpc('student_absences', { });
       if (ab.error) throw ab.error;
       const recs: AttRecord[] = ab.data?.records || [];
       setRecords(recs);
@@ -110,9 +111,7 @@ export default function StudentAbsences({ student }: Props) {
       if (upErr) throw new Error('تعذّر رفع الوثيقة: ' + upErr.message);
       const { data: urlData } = supabase.storage.from('attachments').getPublicUrl(path);
 
-      const { error: insErr } = await supabase.rpc('student_justification_submit', {
-        p_bac: student.mat_bac, p_year: student.annee_bac,
-        p_from: dateFrom, p_to: dateTo, p_kind: kind,
+      const { error: insErr } = await studentRpc('student_justification_submit', { p_from: dateFrom, p_to: dateTo, p_kind: kind,
         p_reason: reason.trim() || null, p_file_url: urlData.publicUrl,
       });
       if (insErr) throw new Error(insErr.message);

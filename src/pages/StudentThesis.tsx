@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
+import { studentRpc } from '../lib/studentRpc';
 import { ThesisTitle, isEnglishThesis } from '../components/ThesisTitle';
 import { Loader2, AlertCircle, CheckCircle2, Search, Plus, X, User } from 'lucide-react';
 
@@ -11,7 +12,7 @@ export function useThesis(student: Stu | null) {
   const [data, setData] = useState<any>(null);
   async function load() {
     if (!student) return;
-    const { data: d, error } = await supabase.rpc('tm_student_view', { p_bac: student.mat_bac, p_year: student.annee_bac });
+    const { data: d, error } = await studentRpc('tm_student_view', { });
     setData(error ? null : d);
   }
   useEffect(() => { setData(null); load(); /* eslint-disable-next-line */ }, [student?.mat_bac]);
@@ -106,7 +107,7 @@ export default function StudentThesis({ student, data, onChanged }: { student: S
     return done;
   }
   const rpc = async (fn: string, args: any) => {
-    const { data: d, error } = await supabase.rpc(fn, { p_bac: student.mat_bac, p_year: student.annee_bac, ...args });
+    const { data: d, error } = await studentRpc(fn, { ...args });
     if (error) throw new Error(error.message);
     return d;
   };

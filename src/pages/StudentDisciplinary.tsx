@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
+import { studentRpc } from '../lib/studentRpc';
 import { Shield, Loader2, AlertCircle, CheckCircle2, Check } from 'lucide-react';
 
 // فضاء الطالب: الترشح لعضوية المجالس التأديبية (القرار 371، المادة 6)
@@ -10,7 +11,7 @@ export function useDisc(student: Stu | null) {
   const [data, setData] = useState<any>(null);
   async function load() {
     if (!student) return;
-    const { data: d, error } = await supabase.rpc('dc_student_view', { p_bac: student.mat_bac, p_year: student.annee_bac });
+    const { data: d, error } = await studentRpc('dc_student_view', { });
     setData(error ? null : d);
   }
   useEffect(() => { setData(null); load(); /* eslint-disable-next-line */ }, [student?.mat_bac]);
@@ -40,7 +41,7 @@ export default function StudentDisciplinary({ student, data, onChanged }: { stud
 
   async function call(fn: string, args: any, okText: string) {
     setBusy(true); setErr(''); setOk('');
-    const { data: r, error } = await supabase.rpc(fn, { p_bac: student.mat_bac, p_year: student.annee_bac, ...args });
+    const { data: r, error } = await studentRpc(fn, { ...args });
     if (error) setErr(error.message);
     else if (r?.status !== 'ok') setErr(MSG[r?.status] || 'تعذر الحفظ.');
     else { setOk(okText); setPick([]); setWithdraw(null); await onChanged(); }
