@@ -1,8 +1,10 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { supabase } from '../../lib/supabase';
-import { Search, Upload, Download, RefreshCw, Edit2, Key, X, Check, UserCheck, Printer, KeyRound, Activity, Megaphone } from 'lucide-react';
+import { Search, Upload, Download, RefreshCw, Edit2, Key, X, Check, UserCheck, Printer, KeyRound, Activity, Megaphone, GraduationCap, History } from 'lucide-react';
 import AdminMoodleImport from './AdminMoodleImport';
 import AdminLoginStats from './AdminLoginStats';
+import MoodleRevealModal from './MoodleRevealModal';
+import MoodleRevealLog from './MoodleRevealLog';
 import { useAuth } from '../../hooks/useAuth';
 import * as XLSX from 'xlsx';
 
@@ -202,6 +204,8 @@ export default function AdminStudentsTab() {
   const folderRef = useRef<HTMLInputElement>(null);
   const [moodleOpen, setMoodleOpen] = useState(false);
   const [loginsOpen, setLoginsOpen] = useState(false);
+  const [revealFor, setRevealFor] = useState<string | null>(null);
+  const [revealLogOpen, setRevealLogOpen] = useState(false);
   const isSuperAdmin = user?.admin?.role === 'super_admin';
   const [sortCol, setSortCol] = useState<keyof Student>('last_name');
   const [sortAsc, setSortAsc] = useState(true);
@@ -881,6 +885,12 @@ export default function AdminStudentsTab() {
               <Activity className="w-4 h-4" /> دخول الطلبة
             </button>
           )}
+          {isSuperAdmin && (
+            <button onClick={() => setRevealLogOpen(true)}
+              className="flex items-center gap-2 bg-white hover:bg-gray-50 text-gray-700 border border-gray-200 px-3 py-2 rounded-xl text-sm transition-colors">
+              <History className="w-4 h-4" /> سجل إظهار كلمات السر
+            </button>
+          )}
           <button onClick={exportExcel}
             className="flex items-center gap-2 bg-blue-500 hover:bg-blue-600 text-white px-3 py-2 rounded-xl text-sm transition-colors">
             <Download className="w-4 h-4" /> تحميل Excel
@@ -1013,6 +1023,10 @@ export default function AdminStudentsTab() {
                   </td>
                   <td className="px-4 py-3 text-xs text-gray-500">{s.phone || '—'}</td>
                   <td className="px-4 py-3 whitespace-nowrap">
+                    <button onClick={() => setRevealFor(s.id)} title="حساب Moodle"
+                      className="text-gray-400 hover:text-green-700 transition-colors p-1">
+                      <GraduationCap className="w-4 h-4" />
+                    </button>
                     <button onClick={() => { setEditStudent(s); setNewPassword(''); }} title="تعديل البيانات"
                       className="text-gray-400 hover:text-[#1a3a6b] transition-colors p-1">
                       <Edit2 className="w-4 h-4" />
@@ -1038,6 +1052,9 @@ export default function AdminStudentsTab() {
           </table>
         </div>
       </div>
+
+      {revealFor && <MoodleRevealModal studentId={revealFor} onClose={() => setRevealFor(null)} />}
+      {revealLogOpen && <MoodleRevealLog onClose={() => setRevealLogOpen(false)} />}
 
       {repFor && (() => {
         const g = repGroupOf(repFor);
