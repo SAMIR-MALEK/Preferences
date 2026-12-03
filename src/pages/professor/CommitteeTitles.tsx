@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../../lib/supabase';
+import { ThesisTitle, isEnglishThesis } from '../../components/ThesisTitle';
 import { Loader2, AlertCircle, CheckCircle2, Search, Check, X } from 'lucide-react';
 
 // عضو اللجنة العلمية: العناوين المعروضة من رئيس القسم
@@ -103,8 +104,8 @@ export default function CommitteeTitles() {
                 <div className="flex gap-3">
                   <span className="text-xs text-gray-400 tabular-nums pt-0.5">{i + 1}</span>
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm text-gray-800 font-medium">{t.title_ar}</p>
-                    {t.title_fr && <p className="text-xs text-gray-500" dir="ltr">{t.title_fr}</p>}
+                    <ThesisTitle t={t.title_ar} className="text-sm text-gray-800 font-medium" />
+                    {t.title_fr && !isEnglishThesis(t.title_ar) && <p className="text-xs text-gray-500" dir="ltr">{t.title_fr}</p>}
                     {named && <p className="text-[11px] text-[#1a3a6b] mt-0.5">{t.prof_name}{t.own ? ' — عنوانك' : ''}</p>}
                   </div>
                 </div>

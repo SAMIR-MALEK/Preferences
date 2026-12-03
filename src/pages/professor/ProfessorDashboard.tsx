@@ -3,6 +3,7 @@ import { useState, useEffect, useRef, type ReactNode } from 'react';
 import AssignmentResults from './AssignmentResults';
 import { useAuth } from '../../hooks/useAuth';
 import { supabase } from '../../lib/supabase';
+import { ThesisTitle, isEnglishThesis } from '../../components/ThesisTitle';
 import { toArabicNum, toArabicFixed } from '../../lib/utils';
 import { Search, Home, User, Clock, FileText, Award, Download, Printer, Lock, Unlock, Shield, GraduationCap, CheckCircle, BookOpen, Users, LogOut, Bell, ChevronRight, ScrollText, Plus, Trash2, Edit2, Send, X, AlertCircle, ChevronDown, ArrowUp, ArrowDown } from 'lucide-react';
 import WishesFormPage from './WishesFormPage';
@@ -1707,7 +1708,7 @@ function ThesisProposalsTab({ prof }: any) {
   const [submitting, setSubmitting] = useState(false);
   const [activeForm, setActiveForm] = useState<string | null>(null); // speciality id
   const [editItem, setEditItem] = useState<any>(null);
-  const [form, setForm] = useState({ title_ar: '', title_fr: '', description: '' });
+  const [form, setForm] = useState({ title_ar: '', title_fr: '', description: '', en: false });
   const [error, setError] = useState('');
   // تخصصات فتح فيها رئيس القسم أو نائب العميد التعديل لهذا الأستاذ
   const [unlockedIds, setUnlockedIds] = useState<Set<string>>(new Set());
@@ -1782,7 +1783,7 @@ function ThesisProposalsTab({ prof }: any) {
 
   function openAdd(specId: string) {
     setEditItem(null);
-    setForm({ title_ar: '', title_fr: '', description: '' });
+    setForm({ title_ar: '', title_fr: '', description: '', en: false });
     setError('');
     setActiveForm(specId);
   }
@@ -1793,6 +1794,7 @@ function ThesisProposalsTab({ prof }: any) {
       title_ar: item.title_ar || '',
       title_fr: item.title_fr || '',
       description: item.description || '',
+      en: isEnglishThesis(item.title_ar),
     });
     setError('');
     setActiveForm(item.speciality);
@@ -1805,7 +1807,9 @@ function ThesisProposalsTab({ prof }: any) {
   }
 
   async function save(specId: string) {
-    if (!form.title_ar.trim()) { setError('العنوان بالعربية إلزامي'); return; }
+    if (!form.title_ar.trim()) { setError('العنوان إلزامي'); return; }
+    if (form.en && !isEnglishThesis(form.title_ar)) { setError('المذكرة باللغة الإنجليزية: اكتب العنوان بالإنجليزية فقط، دون حروف عربية.'); return; }
+    if (!form.en && !/[\u0600-\u06FF]/.test(form.title_ar)) { setError('اكتب العنوان بالعربية. إن كانت المذكرة تُنجز بالإنجليزية فاختر «المذكرة باللغة الإنجليزية».'); return; }
     if (!isValidTitle(form.title_ar)) {
       setError('العنوان غير صالح: اكتب عنواناً حقيقياً (3 كلمات على الأقل و15 حرفاً، دون نقاط أو رموز).');
       return;
@@ -1818,7 +1822,7 @@ function ThesisProposalsTab({ prof }: any) {
     if (editItem) {
       const { error: err } = await supabase.from('thesis_proposals').update({
         title_ar: form.title_ar.trim(),
-        title_fr: form.title_fr.trim() || null,
+        title_fr: form.en ? null : (form.title_fr.trim() || null),
         description: form.description.trim() || null,
       }).eq('id', editItem.id);
       setSaving(false);
@@ -1836,7 +1840,7 @@ function ThesisProposalsTab({ prof }: any) {
         professor_id: prof?.id,
         academic_year: ACADEMIC_YEAR,
         title_ar: form.title_ar.trim(),
-        title_fr: form.title_fr.trim() || null,
+        title_fr: form.en ? null : (form.title_fr.trim() || null),
         level_id: String(specId),
         speciality: String(specId),
         description: form.description.trim() || null,
@@ -2099,8 +2103,8 @@ function ThesisProposalsTab({ prof }: any) {
 
                         {/* عنوان المذكرة */}
                         <div className="mr-11">
-                          <p className="font-semibold text-gray-800 text-base leading-relaxed">{p.title_ar}</p>
-                          {p.title_fr && (
+                          <ThesisTitle t={p.title_ar} className="font-semibold text-gray-800 text-base leading-relaxed" />
+                          {p.title_fr && !isEnglishThesis(p.title_ar) && (
                             <p className="text-gray-400 text-sm mt-1 leading-relaxed" dir="ltr">{p.title_fr}</p>
                           )}
                           {p.description && (
@@ -2260,25 +2264,34 @@ function ThesisModal({ form, setForm, error, saving, onSave, onCancel, color, sp
 
         {/* Body */}
         <div className="px-5 py-4 space-y-4">
+          <label className="flex items-start gap-2.5 border border-gray-200 rounded-xl px-3 py-2.5 cursor-pointer">
+            <input type="checkbox" className="mt-0.5" checked={!!form.en}
+              onChange={e => setForm((f: any) => ({ ...f, en: e.target.checked }))} />
+            <span className="text-sm">
+              <b>المذكرة باللغة الإنجليزية</b>
+              <span className="block text-xs text-gray-500">الإشراف والإنجاز بالإنجليزية، ويُكتب العنوان بالإنجليزية. يظهر للطلبة أنها مذكرة باللغة الإنجليزية.</span>
+            </span>
+          </label>
+
           <div>
             <label className="block text-xs font-semibold text-gray-700 mb-2">
-              عنوان المذكرة بالعربية <span className="text-red-500">*</span>
+              {form.en ? 'عنوان المذكرة بالإنجليزية' : 'عنوان المذكرة بالعربية'} <span className="text-red-500">*</span>
             </label>
             <textarea
               value={form.title_ar}
               onChange={e => setForm((f: any) => ({ ...f, title_ar: e.target.value }))}
               rows={3}
-              placeholder="مثال: دور القاضي الإداري في حماية الحقوق الأساسية..."
+              placeholder={form.en ? 'Thesis title in English...' : 'مثال: دور القاضي الإداري في حماية الحقوق الأساسية...'}
               className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-gray-400 resize-none leading-relaxed"
-              dir="rtl"
+              dir={form.en ? 'ltr' : 'rtl'}
               autoFocus
             />
           </div>
 
-          <div>
+          {!form.en && <div>
             <label className="block text-xs font-semibold text-gray-700 mb-2">
-              العنوان بالإنجليزية
-              <span className="text-gray-400 font-normal mr-1">(اختياري)</span>
+              ترجمة العنوان إلى الإنجليزية
+              <span className="text-gray-400 font-normal mr-1">(اختياري — المذكرة تبقى بالعربية)</span>
             </label>
             <input
               value={form.title_fr}
@@ -2287,7 +2300,7 @@ function ThesisModal({ form, setForm, error, saving, onSave, onCancel, color, sp
               className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-gray-400"
               dir="ltr"
             />
-          </div>
+          </div>}
 
           <div>
             <label className="block text-xs font-semibold text-gray-700 mb-2">

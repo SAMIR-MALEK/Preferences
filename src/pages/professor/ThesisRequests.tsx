@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabase';
+import { ThesisTitle } from '../../components/ThesisTitle';
 import { Loader2, AlertCircle, CheckCircle2, Check, X, User } from 'lucide-react';
 
 // الأستاذ: طلبات الفرق على عناوينه المقبولة — قبول أو رفض
@@ -65,7 +66,7 @@ export default function ThesisRequests() {
               : t.requests.length ? <span className="text-xs bg-amber-50 text-amber-700 rounded-full px-2.5 py-1">{t.requests.length} {t.requests.length === 1 ? 'طلب' : 'طلبات'}</span>
               : <span className="text-xs bg-gray-100 text-gray-500 rounded-full px-2.5 py-1">لا طلبات</span>}
           </div>
-          <p className="text-sm font-semibold text-gray-800 leading-relaxed">{t.title_ar}</p>
+          <ThesisTitle t={t.title_ar} className="text-sm font-semibold text-gray-800 leading-relaxed" />
           {t.team && <p className="text-xs text-gray-600 flex items-center gap-1.5"><User className="w-3.5 h-3.5" />{(t.team.members || []).join('، ')}</p>}
           {!t.team && t.requests.map((r: any) => (
             <div key={r.id} className="bg-gray-50 rounded-xl p-3 space-y-2">

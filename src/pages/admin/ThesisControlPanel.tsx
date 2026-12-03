@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../../lib/supabase';
+import { ThesisTitle, isEnglishThesis, EN_LABEL } from '../../components/ThesisTitle';
 import { Printer, Users, CheckCircle2, AlertCircle, Loader2, Hash, Eye, EyeOff, Lock } from 'lucide-react';
 
 // لوحة تحكم المذكرات: الطباعة، العرض على اللجنة العلمية، النتائج، القرار النهائي، الترقيم
@@ -98,6 +99,11 @@ function PrintSection({ dept, specs, titles }: { dept: string; specs: any[]; tit
   );
 }
 
+// خانتا العنوان في الطباعة: المذكرة الإنجليزية تُكتب من اليسار مع الإشارة إلى لغتها، بلا ترجمة
+const titleCells = (t: any) => isEnglishThesis(t.title_ar)
+  ? `<td><b>(${EN_LABEL})</b><div dir="ltr" style="text-align:left">${esc(t.title_ar)}</div></td><td></td>`
+  : `<td>${esc(t.title_ar)}</td><td dir="ltr">${esc(t.title_fr)}</td>`;
+
 function printTitles(dept: string, specs: any[], titles: any[], chosen: string[], kind: 'named' | 'anonymous' | 'final') {
   const w = window.open('', '_blank');
   if (!w) { alert('اسمح بالنوافذ المنبثقة للطباعة'); return; }
@@ -111,8 +117,8 @@ function printTitles(dept: string, specs: any[], titles: any[], chosen: string[]
       ? '<th style="width:48px">الرقم</th><th>عنوان المذكرة</th><th>Intitulé</th><th style="width:22%">الأستاذ المشرف</th>'
       : `<th style="width:34px">الرقم</th><th>عنوان المذكرة</th><th>Intitulé</th>${kind === 'named' ? '<th style="width:20%">الأستاذ</th>' : ''}<th style="width:14%">الرأي</th>`;
     const body = list.map((t, n) => kind === 'final'
-      ? `<tr><td class="c"><b>${pad3(t.official_no)}</b></td><td>${esc(t.title_ar)}</td><td dir="ltr">${esc(t.title_fr)}</td><td>${esc(t.professor_name)}</td></tr>`
-      : `<tr><td class="c">${n + 1}</td><td>${esc(t.title_ar)}</td><td dir="ltr">${esc(t.title_fr)}</td>${kind === 'named' ? `<td>${esc(t.professor_name)}</td>` : ''}<td></td></tr>`).join('');
+      ? `<tr><td class="c"><b>${pad3(t.official_no)}</b></td>${titleCells(t)}<td>${esc(t.professor_name)}</td></tr>`
+      : `<tr><td class="c">${n + 1}</td>${titleCells(t)}${kind === 'named' ? `<td>${esc(t.professor_name)}</td>` : ''}<td></td></tr>`).join('');
     const caption = kind === 'final' ? 'القائمة النهائية لعناوين مذكرات الماستر المقبولة' : 'قائمة عناوين مذكرات الماستر المعروضة على اللجنة العلمية';
     return `<section${i > 0 ? ' class="brk"' : ''}>
       <div class="hd">الجمهورية الجزائرية الديمقراطية الشعبية<br>وزارة التعليم العالي والبحث العلمي<br>جامعة محمد البشير الإبراهيمي — برج بوعريريج<br>كلية الحقوق والعلوم السياسية — ${esc(DEPT_LABEL[dept] || '')}</div>
@@ -285,7 +291,7 @@ function CommitteeSection({ dept, titles, specs, isAdmin, onChanged, setMsg }: {
                   <label key={t.id} className={`flex items-start gap-3 px-3 py-2.5 cursor-pointer ${on ? 'bg-red-50' : ''}`}>
                     <input type="checkbox" className="mt-1" checked={on} onChange={() => setRejected(r => on ? r.filter(x => x !== t.id) : [...r, t.id])} />
                     <div className="flex-1 min-w-0">
-                      <p className="text-sm text-gray-800">{t.title_ar}</p>
+                      <ThesisTitle t={t.title_ar} className="text-sm text-gray-800" />
                       <p className="text-[11px] text-gray-500">{specName(t.spec_id)} — {t.professor_name}</p>
                       {no.map(v => <p key={v.member_id} className="text-[11px] text-red-700">✗ {memberName(v.member_id)}{v.note ? `: ${v.note}` : ''}</p>)}
                       {vs.filter(v => v.vote === 'موافق' && v.note).map(v => <p key={v.member_id} className="text-[11px] text-gray-600">✓ {memberName(v.member_id)}: {v.note}</p>)}

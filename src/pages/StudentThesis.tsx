@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
+import { ThesisTitle, isEnglishThesis } from '../components/ThesisTitle';
 import { Loader2, AlertCircle, CheckCircle2, Search, Plus, X, User } from 'lucide-react';
 
 // فضاء الطالب: «المذكرة» — تكوين الفريق، طلب العناوين، متابعة الطلبات
@@ -128,8 +129,8 @@ export default function StudentThesis({ student, data, onChanged }: { student: S
         <Steps stage={4} />
         <div className="rounded-2xl p-5 text-white space-y-3" style={{ background: 'linear-gradient(135deg,#1a3a6b,#2c4f86)' }}>
           <p className="text-xs opacity-80">المذكرة {team.no} — تم التسجيل</p>
-          <h2 className="text-lg font-bold leading-relaxed">{w.title_ar}</h2>
-          {w.title_fr && <p className="text-sm opacity-80" dir="ltr">{w.title_fr}</p>}
+          <ThesisTitle as="h2" t={w.title_ar} className="text-lg font-bold leading-relaxed" />
+          {w.title_fr && !isEnglishThesis(w.title_ar) && <p className="text-sm opacity-80" dir="ltr">{w.title_fr}</p>}
           <div className="flex flex-wrap gap-2 text-xs">
             {w.official_no != null && <span className="bg-white/15 rounded-full px-3 py-1">رقم العنوان {pad3(w.official_no)}</span>}
             <span className="bg-white/15 rounded-full px-3 py-1">المشرف: {w.prof_name}</span>
@@ -209,7 +210,7 @@ export default function StudentThesis({ student, data, onChanged }: { student: S
           {pick.map(id => { const t = data.titles.find((x: any) => x.id === id); return t && (
             <div key={id} className="flex items-center gap-2 border border-gray-200 rounded-xl px-3 py-2">
               <span className="text-xs font-bold text-[#c9a227] tabular-nums">{pad3(t.official_no)}</span>
-              <span className="flex-1 text-sm">{t.title_ar}<span className="block text-xs text-[#1a3a6b]">{t.prof_name}</span></span>
+              <span className="flex-1 text-sm"><ThesisTitle as="span" t={t.title_ar} className="block" /><span className="block text-xs text-[#1a3a6b]">{t.prof_name}</span></span>
               <button onClick={() => setPick(p => p.filter(x => x !== id))} aria-label="إزالة" className="text-gray-400"><X className="w-4 h-4" /></button>
             </div>); })}
           <button onClick={() => run('send', () => rpc('tm_send', { p_ids: pick }), 'أُرسلت الطلبات إلى الأساتذة.').then(d => d && setPick([]))}
@@ -228,7 +229,7 @@ export default function StudentThesis({ student, data, onChanged }: { student: S
             <span className="text-xs rounded-full px-2.5 py-1 bg-gray-100 text-gray-600">{pending.length} قائمة من {st.req_max}</span></div>
           {reqs.map(r => (
             <div key={r.id} className={`border border-gray-200 rounded-xl px-3 py-2.5 space-y-1.5 ${r.status !== 'pending' ? 'bg-gray-50 opacity-70' : ''}`}>
-              <p className="text-sm font-semibold">{r.title_ar}</p>
+              <ThesisTitle t={r.title_ar} className="text-sm font-semibold" />
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="flex-1 text-xs text-[#1a3a6b]">{r.prof_name}</span>
                 <span className={`text-xs rounded-full px-2.5 py-0.5 ${ST[r.status][0]}`}>{ST[r.status][1]}{r.status === 'pending' ? ` — ${days(r.days)}` : ''}</span>
@@ -283,7 +284,7 @@ export default function StudentThesis({ student, data, onChanged }: { student: S
             return (
               <article key={t.id} className={`border rounded-xl px-3 py-2.5 space-y-1.5 ${picked ? 'border-[#1a3a6b] ring-1 ring-[#1a3a6b]' : 'border-gray-200'}`}>
                 {t.official_no != null && <span className="text-xs font-bold text-[#c9a227] tabular-nums">{pad3(t.official_no)}</span>}
-                <p className="text-sm font-semibold leading-relaxed">{t.title_ar}</p>
+                <ThesisTitle t={t.title_ar} className="text-sm font-semibold leading-relaxed" />
                 <div className="flex items-center gap-2"><span className="flex-1 text-xs font-semibold text-[#1a3a6b]">{t.prof_name}</span>{right}</div>
               </article>
             );
