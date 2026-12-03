@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
+import { studentRpc, setStudentToken, getStudentToken, onStudentSessionExpired } from '../lib/studentRpc';
 import StudentAbsences from './StudentAbsences';
 import StudentMoodle from './StudentMoodle';
 import StudentRepPanel, { useRep } from './StudentRepPanel';
@@ -104,8 +105,10 @@ function LoginScreen({ onLogin }: { onLogin: (s: Student) => void }) {
       return;
     }
     const st = res.student as Student;
+    if (!res.token) { setError('تعذّر فتح فضائك. أعد المحاولة.'); return; }
+    setStudentToken(res.token);
     // تسجيل الدخول للإحصاء (لا يعطّل الدخول إن فشل)
-    try { supabase.rpc('log_student_login', { p_bac: st.mat_bac, p_year: st.annee_bac }).then(() => {}, () => {}); } catch {}
+    try { studentRpc('log_student_login', { }).then(() => {}, () => {}); } catch {}
     onLogin(st);
   }
 
@@ -333,9 +336,7 @@ function RemoteLiveBanner({ student }: { student: Student }) {
   useEffect(() => {
     let alive = true;
     async function load() {
-      const { data, error } = await supabase.rpc('student_remote_sessions', {
-        p_bac: student.mat_bac, p_year: student.annee_bac,
-      });
+      const { data, error } = await studentRpc('student_remote_sessions', { });
       if (alive && !error) setList((data as LiveSession[]) || []);
     }
     load();
@@ -417,9 +418,7 @@ function GroupChangePanel({ student, onSuccess }: { student: Student; onSuccess:
     }
 
     // fallback: الأفواج الموجودة في جدول students على مستوى التخصص كله
-    const { data } = await supabase.rpc('student_group_list', {
-      p_bac: student.mat_bac, p_year: student.annee_bac,
-    });
+    const { data } = await studentRpc('student_group_list', { });
     if (Array.isArray(data)) {
       const unique = [...new Set((data as number[]))].sort((a, b) => a - b);
       setAvailableGroupes(unique.filter(g => g !== student.groupe));
@@ -427,9 +426,7 @@ function GroupChangePanel({ student, onSuccess }: { student: Student; onSuccess:
   }
 
   async function loadRequests() {
-    const { data } = await supabase.rpc('student_requests_list', {
-      p_bac: student.mat_bac, p_year: student.annee_bac,
-    });
+    const { data } = await studentRpc('student_requests_list', { });
     if (Array.isArray(data)) setRequests(data as GroupChangeRequest[]);
   }
 
@@ -456,9 +453,7 @@ function GroupChangePanel({ student, onSuccess }: { student: Student; onSuccess:
       }
     }
 
-    const { error } = await supabase.rpc('student_request_submit', {
-      p_bac: student.mat_bac, p_year: student.annee_bac,
-      p_requested: Number(requestedGroupe),
+    const { error } = await studentRpc('student_request_submit', { p_requested: Number(requestedGroupe),
       p_reason: reason.trim(),
       p_attachment: attachmentUrl,
     });
@@ -527,7 +522,7 @@ export default function StudentPage() {
   const [student, setStudent] = useState<Student | null>(() => {
     try {
       const saved = sessionStorage.getItem('student_session');
-      return saved ? JSON.parse(saved) : null;
+      return saved && getStudentToken() ? JSON.parse(saved) : null;   // بلا رمز جلسة: دخول جديد
     } catch { return null; }
   });
   const [schedule, setSchedule] = useState<ScheduleEntry[]>([]);
@@ -544,8 +539,19 @@ export default function StudentPage() {
 
   function handleLogout() {
     try { sessionStorage.removeItem('student_session'); } catch {}
+    setStudentToken(null);
     setStudent(null);
   }
+
+  // انتهاء الجلسة (12 ساعة) أو رمز غير صالح: رجوع إلى شاشة الدخول
+  useEffect(() => {
+    onStudentSessionExpired(() => {
+      try { sessionStorage.removeItem('student_session'); } catch {}
+      setStudentToken(null);
+      setStudent(null);
+    });
+    return () => onStudentSessionExpired(null);
+  }, []);
 
   useEffect(() => {
     if (student) loadSchedule();

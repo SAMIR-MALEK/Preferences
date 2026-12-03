@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
+import { studentRpc } from '../lib/studentRpc';
 import { CheckCircle2, XCircle, Clock, User, MapPin, Loader2, Megaphone } from 'lucide-react';
 
 // ممثل الفوج: تأكيد الحصص «تمت / لم تتم» + ملاحظة اختيارية. لا يراه الأستاذ.
@@ -21,7 +22,7 @@ export function useRep(student: RepStudent | null) {
   async function load() {
     if (!student) return;
     setLoading(true);
-    const { data: d, error } = await supabase.rpc('gr_my', { p_bac: student.mat_bac, p_year: student.annee_bac });
+    const { data: d, error } = await studentRpc('gr_my', { });
     if (!error) setData((d as RepData) || null);
     setLoading(false);
   }
@@ -42,7 +43,7 @@ export default function StudentRepPanel({ student, data, onChanged }:
   const [phDraft, setPhDraft] = useState('');
   async function savePhone() {
     setBusy('phone'); setErr('');
-    const { data: v, error } = await supabase.rpc('gr_set_phone', { p_bac: student.mat_bac, p_year: student.annee_bac, p_phone: phDraft });
+    const { data: v, error } = await studentRpc('gr_set_phone', { p_phone: phDraft });
     setBusy('');
     if (error) { setErr(error.message); return; }
     setPhone(v as string); onChanged();
@@ -53,8 +54,7 @@ export default function StudentRepPanel({ student, data, onChanged }:
 
   async function save(s: RepSession, status: RepSession['status'], note: string | null) {
     setBusy(key(s)); setErr('');
-    const { error } = await supabase.rpc('gr_confirm', {
-      p_bac: student.mat_bac, p_year: student.annee_bac, p_schedule: s.schedule_id,
+    const { error } = await studentRpc('gr_confirm', { p_schedule: s.schedule_id,
       p_date: s.date, p_status: status, p_note: status ? note : null,
     });
     setBusy('');
