@@ -45,7 +45,7 @@ const ST: Record<St, [string, string]> = {
 };
 
 export default function ThesisMatchPanel({ department }: { department: string | null }) {
-  const [dept, setDept] = useState<string>(department || 'الكل');
+  const dept = department || 'الكل';   // الإدارة: القسمان معا دائما؛ رئيس القسم: قسمه
   const depts = dept === 'الكل' ? ['عام', 'خاص'] : [dept];
   const [D, setD] = useState<any>(null);              // { ds: tm_admin_get[], teams, projects, log }
   const [loading, setLoading] = useState(true);
@@ -149,13 +149,7 @@ export default function ThesisMatchPanel({ department }: { department: string | 
     <div className="space-y-4" onClick={() => menu && setMenu(null)}>
       {/* الرأس: القسم، حالة الخدمة، الإعدادات */}
       <div className="flex items-center gap-2 flex-wrap">
-        {!department ? (
-          <div className="flex bg-white border border-gray-200 rounded-xl p-1">
-            {(['الكل', 'عام', 'خاص'] as const).map(d => (
-              <button key={d} onClick={() => setDept(d)} className={`px-3 py-1.5 rounded-lg text-sm ${dept === d ? 'bg-[#1a3a6b] text-white font-bold' : 'text-gray-500'}`}>{DEPT_LABEL[d]}</button>
-            ))}
-          </div>
-        ) : <b className="text-sm text-gray-700">قسم {DEPT_LABEL[department]}</b>}
+        {department && <b className="text-sm text-gray-700">قسم {DEPT_LABEL[department]}</b>}
         <span className={`text-xs rounded-full px-2.5 py-1 ${M.enabled ? 'bg-green-50 text-green-700' : 'bg-gray-100 text-gray-500'}`}>{M.enabled ? 'الخدمة مفعّلة للطلبة' : 'الخدمة غير مفعّلة'}</span>
         <span className="text-xs text-gray-500">الدورة {M.settings.round}: {fmtDate(M.settings.opens_on)} ← {fmtDate(M.settings.closes_on)}</span>
         <button onClick={() => setDrawer(true)} className="mr-auto flex items-center gap-1.5 border border-gray-200 bg-white rounded-xl px-3 py-2 text-sm"><Settings className="w-4 h-4" />الإعدادات</button>

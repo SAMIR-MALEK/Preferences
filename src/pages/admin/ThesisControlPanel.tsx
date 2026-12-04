@@ -25,8 +25,9 @@ export default function ThesisControlPanel({ department, specs, rows, isAdmin, o
   isAdmin: boolean;              // المشرف العام والإدارة: الترقيم
   onChanged: () => void;
 }) {
-  const [dept, setDept] = useState<string>(department || 'عام');
-  const deptSpecs = useMemo(() => specs.filter(s => !department ? s.department === dept : true), [specs, dept, department]);
+  // الإدارة: القسمان معا دون فصل؛ رئيس القسم: قسمه فقط
+  const depts = department ? [department] : ['عام', 'خاص'];
+  const deptSpecs = useMemo(() => specs.filter(s => !department || s.department === department), [specs, department]);
   const specIds = useMemo(() => new Set(deptSpecs.map(s => String(s.id))), [deptSpecs]);
   const titles = useMemo(() => rows.filter(r => specIds.has(r.spec_id) && ['مُرسَل', 'مقبول', 'مرفوض'].includes(r.status)), [rows, specIds]);
 
@@ -34,30 +35,25 @@ export default function ThesisControlPanel({ department, specs, rows, isAdmin, o
 
   return (
     <div className="space-y-4">
-      {!department && (
-        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-1.5 flex gap-1">
-          {(['عام', 'خاص'] as const).map(d => (
-            <button key={d} onClick={() => setDept(d)}
-              className={`flex-1 py-2 rounded-xl text-sm font-bold ${dept === d ? 'bg-[#1a3a6b] text-white' : 'text-gray-500'}`}>{DEPT_LABEL[d]}</button>
-          ))}
-        </div>
-      )}
-
       {msg && (
         <p className={`flex items-start gap-2 text-sm rounded-xl px-4 py-3 border ${msg.ok ? 'bg-green-50 border-green-200 text-green-800' : 'bg-red-50 border-red-200 text-red-700'}`}>
           {msg.ok ? <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" /> : <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />}{msg.text}
         </p>
       )}
 
-      <PrintSection dept={dept} specs={deptSpecs} titles={titles} />
-      <CommitteeSection key={dept} dept={dept} titles={titles} isAdmin={isAdmin} onChanged={onChanged} setMsg={setMsg} specs={deptSpecs} />
+      <PrintSection specs={deptSpecs} titles={titles} />
+      {depts.map(d => {
+        const ds = deptSpecs.filter(s => s.department === d);
+        const ids = new Set(ds.map(s => String(s.id)));
+        return <CommitteeSection key={d} dept={d} numbering={d === depts[depts.length - 1]} titles={titles.filter(t => ids.has(t.spec_id))} isAdmin={isAdmin} onChanged={onChanged} setMsg={setMsg} specs={ds} />;
+      })}
     </div>
   );
 }
 
 // ═══ 1. الطباعة ═════════════════════════════════════════════════════════════
 
-function PrintSection({ dept, specs, titles }: { dept: string; specs: any[]; titles: any[] }) {
+function PrintSection({ specs, titles }: { specs: any[]; titles: any[] }) {
   const [chosen, setChosen] = useState<string[]>([]);
   useEffect(() => { setChosen(specs.map(s => String(s.id))); }, [specs]);
   const toggle = (id: string) => setChosen(c => c.includes(id) ? c.filter(x => x !== id) : [...c, id]);
@@ -79,16 +75,16 @@ function PrintSection({ dept, specs, titles }: { dept: string; specs: any[]; tit
         })}
       </div>
       <div className="flex flex-wrap gap-2 pt-1">
-        <button disabled={!chosen.length} onClick={() => printTitles(dept, specs, titles, chosen, 'named')}
+        <button disabled={!chosen.length} onClick={() => printTitles(specs, titles, chosen, 'named')}
           className="flex items-center gap-1.5 bg-[#1a3a6b] text-white px-4 py-2 rounded-xl text-sm font-bold disabled:opacity-40">
           <Printer className="w-4 h-4" /> طباعة بأسماء الأساتذة
         </button>
-        <button disabled={!chosen.length} onClick={() => printTitles(dept, specs, titles, chosen, 'anonymous')}
+        <button disabled={!chosen.length} onClick={() => printTitles(specs, titles, chosen, 'anonymous')}
           className="flex items-center gap-1.5 bg-white text-[#1a3a6b] border border-[#1a3a6b]/30 px-4 py-2 rounded-xl text-sm font-bold disabled:opacity-40">
           <Printer className="w-4 h-4" /> طباعة دون أسماء
         </button>
         {numbered && (
-          <button disabled={!chosen.length} onClick={() => printTitles(dept, specs, titles, chosen, 'final')}
+          <button disabled={!chosen.length} onClick={() => printTitles(specs, titles, chosen, 'final')}
             className="flex items-center gap-1.5 bg-green-700 text-white px-4 py-2 rounded-xl text-sm font-bold disabled:opacity-40">
             <Printer className="w-4 h-4" /> القائمة النهائية بالأرقام
           </button>
@@ -104,7 +100,7 @@ const titleCells = (t: any) => isEnglishThesis(t.title_ar)
   ? `<td><b>(${EN_LABEL})</b><div dir="ltr" style="text-align:left">${esc(t.title_ar)}</div></td>`
   : `<td>${esc(t.title_ar)}</td>`;
 
-function printTitles(dept: string, specs: any[], titles: any[], chosen: string[], kind: 'named' | 'anonymous' | 'final') {
+function printTitles(specs: any[], titles: any[], chosen: string[], kind: 'named' | 'anonymous' | 'final') {
   const w = window.open('', '_blank');
   if (!w) { alert('اسمح بالنوافذ المنبثقة للطباعة'); return; }
   const pages = specs.filter(s => chosen.includes(String(s.id))).map((s, i) => {
@@ -121,7 +117,7 @@ function printTitles(dept: string, specs: any[], titles: any[], chosen: string[]
       : `<tr><td class="c">${n + 1}</td>${titleCells(t)}${kind === 'named' ? `<td>${esc(t.professor_name)}</td>` : ''}<td></td></tr>`).join('');
     const caption = kind === 'final' ? 'القائمة النهائية لعناوين مذكرات الماستر المقبولة' : 'قائمة عناوين مذكرات الماستر المعروضة على اللجنة العلمية';
     return `<section${i > 0 ? ' class="brk"' : ''}>
-      <div class="hd">الجمهورية الجزائرية الديمقراطية الشعبية<br>وزارة التعليم العالي والبحث العلمي<br>جامعة محمد البشير الإبراهيمي — برج بوعريريج<br>كلية الحقوق والعلوم السياسية — ${esc(DEPT_LABEL[dept] || '')}</div>
+      <div class="hd">الجمهورية الجزائرية الديمقراطية الشعبية<br>وزارة التعليم العالي والبحث العلمي<br>جامعة محمد البشير الإبراهيمي — برج بوعريريج<br>كلية الحقوق والعلوم السياسية — ${esc(DEPT_LABEL[s.department] || '')}</div>
       <h2>${caption}<br><span>${esc(s.name_ar)} — السنة الجامعية 2026/2027 — ${list.length} عنوانا</span></h2>
       <table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>
       <div class="sig"><span>رئيس اللجنة العلمية</span><span>رئيس القسم</span></div>
@@ -147,8 +143,8 @@ function printTitles(dept: string, specs: any[], titles: any[], chosen: string[]
 
 // ═══ 2-5. العرض على اللجنة، النتائج، القرار، الترقيم ═══════════════════════
 
-function CommitteeSection({ dept, titles, specs, isAdmin, onChanged, setMsg }: {
-  dept: string; titles: any[]; specs: any[]; isAdmin: boolean; onChanged: () => void;
+function CommitteeSection({ dept, titles, specs, isAdmin, onChanged, setMsg, numbering = true }: {
+  dept: string; titles: any[]; specs: any[]; isAdmin: boolean; onChanged: () => void; numbering?: boolean;
   setMsg: (m: { ok: boolean; text: string } | null) => void;
 }) {
   const [data, setData] = useState<any>(null);
@@ -213,7 +209,7 @@ function CommitteeSection({ dept, titles, specs, isAdmin, onChanged, setMsg }: {
     setBusy('');
   }
 
-  if (loading) return <Card icon={<Users className="w-4 h-4" />} title="العرض على اللجنة العلمية"><div className="flex justify-center py-6"><Loader2 className="w-5 h-5 animate-spin text-gray-400" /></div></Card>;
+  if (loading) return <Card icon={<Users className="w-4 h-4" />} title={`العرض على اللجنة العلمية — ${DEPT_LABEL[dept]}`}><div className="flex justify-center py-6"><Loader2 className="w-5 h-5 animate-spin text-gray-400" /></div></Card>;
 
   const saved = data?.settings || {};
   const changed = saved.mode !== mode || (mode === 'named' && saved.vote_mode !== voteMode);
@@ -223,7 +219,7 @@ function CommitteeSection({ dept, titles, specs, isAdmin, onChanged, setMsg }: {
   return (
     <>
       {/* العرض على اللجنة */}
-      <Card icon={<Users className="w-4 h-4" />} title="العرض على اللجنة العلمية">
+      <Card icon={<Users className="w-4 h-4" />} title={`العرض على اللجنة العلمية — ${DEPT_LABEL[dept]}`}>
         <p className="text-xs text-gray-500">أعضاء اللجنة: {members.length ? members.map(m => `${m.name}${m.role === 'sci_head' ? ' (الرئيس)' : ''}`).join('، ') : 'لا أحد معيَّن في الهيكل البيداغوجي'}</p>
         <div className="grid sm:grid-cols-3 gap-2">
           {([
@@ -259,7 +255,7 @@ function CommitteeSection({ dept, titles, specs, isAdmin, onChanged, setMsg }: {
       </Card>
 
       {/* نتائج اللجنة */}
-      <Card icon={<CheckCircle2 className="w-4 h-4" />} title={`نتائج اللجنة والقرار النهائي — ${sent.length} عنوانا مرسلا`}>
+      <Card icon={<CheckCircle2 className="w-4 h-4" />} title={`نتائج لجنة ${DEPT_LABEL[dept]} والقرار النهائي — ${sent.length} عنوانا مرسلا`}>
         {(data?.list_votes || []).length > 0 && (
           <div className="bg-gray-50 rounded-xl p-3 space-y-1">
             <p className="text-xs font-bold text-gray-700">الموافقة على القائمة كاملة</p>
@@ -325,7 +321,7 @@ function CommitteeSection({ dept, titles, specs, isAdmin, onChanged, setMsg }: {
       </Card>
 
       {/* الترقيم — الإدارة فقط */}
-      {isAdmin && (
+      {isAdmin && numbering && (
         <Card icon={<Hash className="w-4 h-4" />} title="الترقيم الرسمي (الكلية كلها)">
           <p className="text-xs text-gray-500">رقم واحد للكلية من 001، للعناوين المقبولة في القسمين، مرتبة حسب الأستاذ أبجديا. يُنفَّذ بعد قرار القسمين، ويمكن إعادته إن تغيّر قرار.</p>
           {!confirmNum ? (
