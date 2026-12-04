@@ -64,6 +64,7 @@ export default function StudentThesis({ student, data, onChanged }: { student: S
   const [q, setQ] = useState('');
   const [fprof, setFprof] = useState('');
   const [confirmRm, setConfirmRm] = useState<string | null>(null);
+  const [tabSel, setTabSel] = useState<'team' | 'titles' | 'reqs' | null>(null);
 
   // مشروع 1275: يرى مشروعه بدل اختيار العناوين
   if (data.project) {
@@ -91,7 +92,7 @@ export default function StudentThesis({ student, data, onChanged }: { student: S
   const pending = reqs.filter(r => r.status === 'pending');
   const pendingProfs = new Set(pending.map(r => r.prof_id));
   const pickedProfs = new Set(pick.map(id => data.titles.find((t: any) => t.id === id)?.prof_id));
-  const stage = team?.won ? 4 : sent ? 2 : ready ? 1 : 0;
+  const tab = tabSel ?? (sent ? 'reqs' : ready ? 'titles' : 'team');
 
   const profs = [...new Map((data.titles as any[]).map(t => [t.prof_id, t.prof_name])).entries()]
     .sort((a, b) => String(a[1]).localeCompare(String(b[1]), 'ar'));
@@ -151,12 +152,21 @@ export default function StudentThesis({ student, data, onChanged }: { student: S
       <p className={`text-xs rounded-xl px-4 py-2.5 border ${st.open ? 'bg-green-50 border-green-200 text-green-800' : 'bg-gray-50 border-gray-200 text-gray-600'}`}>
         {windowText(st)}
       </p>
-      <Steps stage={stage} />
+      <div className="grid grid-cols-3 gap-1 bg-white border border-gray-100 rounded-2xl shadow-sm p-1">
+        {([['team', 'فريقي', ready ? '✓' : ''], ['titles', 'العناوين', !sent && pick.length ? String(pick.length) : ''],
+           ['reqs', 'طلباتي', sent ? String(pending.length) : '']] as const).map(([k, l, b]) => (
+          <button key={k} onClick={() => { setTabSel(k); setErr(''); setOk(''); }}
+            className={`flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-sm font-bold ${tab === k ? 'bg-[#1a3a6b] text-white' : 'text-gray-500'}`}>
+            {l}{b && <span className={`text-[11px] rounded-full px-1.5 min-w-[20px] ${tab === k ? 'bg-white/20' : k === 'team' ? 'bg-green-50 text-green-700' : 'bg-gray-100'}`}>{b}</span>}
+          </button>
+        ))}
+      </div>
 
       {err && <p className="flex items-start gap-2 text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl px-4 py-3"><AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />{err}</p>}
       {ok && <p className="flex items-start gap-2 text-sm text-green-800 bg-green-50 border border-green-200 rounded-xl px-4 py-3"><CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />{ok}</p>}
 
       {/* الفريق */}
+      {tab === 'team' && <>
       <Card>
         <div className="flex items-center gap-2">
           <h3 className="flex-1 font-bold text-[#1a3a6b]">{team ? `المذكرة ${team.no}` : 'مذكرتي'}</h3>
@@ -201,9 +211,24 @@ export default function StudentThesis({ student, data, onChanged }: { student: S
         )}
         {sent && <p className="text-xs text-gray-500">الفريق مقفل بعد إرسال الطلبات.</p>}
       </Card>
+      {!ready && <p className="text-xs text-gray-500 text-center">اختيار العناوين يكون بعد اكتمال الفريق ({st.team_min} طلبة على الأقل).</p>}
+      {ready && !sent && (
+        <button onClick={() => setTabSel('titles')} className="w-full bg-green-700 text-white rounded-xl py-3 text-sm font-bold">
+          الفريق جاهز — انتقل إلى اختيار العناوين
+        </button>
+      )}
+      </>}
+
+      {/* العناوين */}
+      {tab === 'titles' && !ready && (
+        <div className="bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3 flex items-center gap-3 flex-wrap">
+          <p className="flex-1 text-sm text-amber-800 min-w-[180px]">أكمل فريقك أولا ({st.team_min} طلبة على الأقل)، ثم اختر العناوين. يمكنك الاطلاع عليها الآن.</p>
+          <button onClick={() => setTabSel('team')} className="text-sm font-bold bg-white border border-amber-300 text-amber-800 rounded-xl px-4 py-2">فريقي</button>
+        </div>
+      )}
 
       {/* الاختيار قبل الإرسال الأول */}
-      {!sent && (
+      {tab === 'titles' && ready && !sent && (
         <Card>
           <div className="flex items-center gap-2"><h3 className="flex-1 font-bold text-[#1a3a6b]">اختياراتي</h3>
             <span className={`text-xs rounded-full px-2.5 py-1 ${pick.length >= st.req_min ? 'bg-green-50 text-green-700' : 'bg-gray-100 text-gray-500'}`}>{pick.length} من {st.req_max}</span></div>
@@ -214,7 +239,7 @@ export default function StudentThesis({ student, data, onChanged }: { student: S
               <span className="flex-1 text-sm"><ThesisTitle as="span" t={t.title_ar} className="block" /><span className="block text-xs text-[#1a3a6b]">{t.prof_name}</span></span>
               <button onClick={() => setPick(p => p.filter(x => x !== id))} aria-label="إزالة" className="text-gray-400"><X className="w-4 h-4" /></button>
             </div>); })}
-          <button onClick={() => run('send', () => rpc('tm_send', { p_ids: pick }), 'أُرسلت الطلبات إلى الأساتذة.').then(d => d && setPick([]))}
+          <button onClick={() => run('send', () => rpc('tm_send', { p_ids: pick }), 'أُرسلت الطلبات إلى الأساتذة.').then(d => { if (d) { setPick([]); setTabSel('reqs'); } })}
             disabled={!ready || !st.open || pick.length < st.req_min || busy === 'send'}
             className="w-full flex items-center justify-center gap-2 bg-[#1a3a6b] text-white rounded-xl py-2.5 text-sm font-bold disabled:opacity-40">
             {busy === 'send' && <Loader2 className="w-4 h-4 animate-spin" />} إرسال {pick.length || ''} {pick.length === 1 ? 'طلب' : 'طلبات'}
@@ -224,7 +249,15 @@ export default function StudentThesis({ student, data, onChanged }: { student: S
       )}
 
       {/* الطلبات بعد الإرسال */}
-      {sent && (
+      {tab === 'reqs' && !sent && (
+        <Card>
+          <p className="text-sm text-gray-600 text-center py-4">لم ترسلوا أي طلب بعد.</p>
+          <button onClick={() => setTabSel(ready ? 'titles' : 'team')} className="w-full border border-gray-200 rounded-xl py-2.5 text-sm font-bold text-[#1a3a6b]">
+            {ready ? 'اختيار العناوين' : 'أكمل فريقك أولا'}
+          </button>
+        </Card>
+      )}
+      {tab === 'reqs' && sent && (
         <Card>
           <div className="flex items-center gap-2"><h3 className="flex-1 font-bold text-[#1a3a6b]">طلباتنا</h3>
             <span className="text-xs rounded-full px-2.5 py-1 bg-gray-100 text-gray-600">{pending.length} قائمة من {st.req_max}</span></div>
@@ -248,7 +281,7 @@ export default function StudentThesis({ student, data, onChanged }: { student: S
         </Card>
       )}
 
-      {/* العناوين */}
+      {tab === 'titles' && (
       <Card>
         <div className="flex items-center gap-2"><h3 className="flex-1 font-bold text-[#1a3a6b]">عناوين {data.level}</h3>
           <span className="text-xs text-gray-500">{data.titles.length} متاحا</span></div>
@@ -271,6 +304,7 @@ export default function StudentThesis({ student, data, onChanged }: { student: S
             if (!sent) {
               right = picked ? <button onClick={() => setPick(p => p.filter(x => x !== t.id))} className="text-xs font-bold border border-[#1a3a6b] text-[#1a3a6b] rounded-lg px-3 py-1.5">✓ مختار</button>
                 : pickedProfs.has(t.prof_id) ? <span className="text-xs text-gray-500 bg-gray-100 rounded-full px-2.5 py-1">اخترتم عنوانا لهذا الأستاذ</span>
+                : !ready ? null
                 : <button onClick={() => setPick(p => [...p, t.id])} disabled={pick.length >= st.req_max} className="text-xs font-bold bg-[#1a3a6b] text-white rounded-lg px-3 py-1.5 disabled:opacity-40">اختيار</button>;
             } else if (r) {
               right = <span className="text-xs bg-amber-50 text-amber-700 rounded-full px-2.5 py-1">طلبتموه</span>;
@@ -293,6 +327,7 @@ export default function StudentThesis({ student, data, onChanged }: { student: S
           {list.length === 0 && <p className="text-sm text-gray-400 text-center py-6">لا توجد عناوين</p>}
         </div>
       </Card>
+      )}
     </div>
   );
 }

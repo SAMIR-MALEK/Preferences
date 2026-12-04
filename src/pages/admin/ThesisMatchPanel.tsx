@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import Projects1275 from './Projects1275';
-import { Loader2, AlertCircle, CheckCircle2, Power, Search, Minus, Plus } from 'lucide-react';
+import { Loader2, AlertCircle, CheckCircle2, Power, Search, Minus, Plus, X, UserPlus } from 'lucide-react';
 
 // لوحة رئيس القسم: اختيار الطلبة للعناوين — الإعدادات، الدورات، الاستثناءات، المتابعة
 
@@ -33,11 +33,17 @@ export default function ThesisMatchPanel({ department }: { department: string | 
   const [round, setRound] = useState({ opens: '', closes: '' });
   const [confirmSwitch, setConfirmSwitch] = useState(false);
   const [q, setQ] = useState('');
+  const [teams, setTeams] = useState<any[]>([]);
+  const [tq, setTq] = useState('');
+  const [tAll, setTAll] = useState(false);
+  const [joinFor, setJoinFor] = useState<string | null>(null);     // معرّف الطالب أو «team:رقم»
+  const [rmFor, setRmFor] = useState<string | null>(null);
 
   async function load() {
     try {
-      const d = await rpc('tm_admin_get', { p_dept: dept });
+      const [d, tl] = await Promise.all([rpc('tm_admin_get', { p_dept: dept }), rpc('tm_admin_teams', { p_dept: dept })]);
       setData(d);
+      setTeams(tl || []);
       setForm({ ...d.settings, opens_on: d.settings.opens_on || '', closes_on: d.settings.closes_on || '' });
     } catch (e: any) { setMsg({ ok: false, text: e.message }); }
     setLoading(false);
@@ -174,6 +180,60 @@ export default function ThesisMatchPanel({ department }: { department: string | 
         {(data.late || []).length === 0 && <p className="text-sm text-gray-400">لا أحد.</p>}
       </Card>
 
+      {/* الفرق: تعديل استثنائي من رئيس القسم، حتى بعد الإقفال */}
+      <Card title={`الفرق (${teams.length})`}>
+        <p className="text-xs text-gray-500">تعديل استثنائي: إضافة طالب أو إخراجه، حتى بعد إرسال الطلبات أو قبول العنوان. كل تعديل يُسجَّل.</p>
+        <div className="flex gap-2 flex-wrap">
+          <div className="relative flex-1 min-w-[180px]">
+            <Search className="w-4 h-4 text-gray-400 absolute right-3 top-1/2 -translate-y-1/2" />
+            <input value={tq} onChange={e => setTq(e.target.value)} placeholder="بحث بالاسم أو رقم المذكرة" className="w-full border border-gray-200 rounded-xl pr-9 pl-3 py-2 text-sm" />
+          </div>
+          <div className="flex bg-gray-50 border border-gray-200 rounded-xl p-0.5">
+            {[[false, 'الناقصة'], [true, 'الكل']].map(([v, l]) => (
+              <button key={String(v)} onClick={() => setTAll(v as boolean)} className={`px-3 py-1.5 rounded-lg text-xs font-bold ${tAll === v ? 'bg-white shadow-sm text-[#1a3a6b]' : 'text-gray-500'}`}>{l as string}</button>
+            ))}
+          </div>
+        </div>
+        <div className="max-h-[420px] overflow-y-auto divide-y divide-gray-50">
+          {teams.filter(t => (tAll || !t.ready) && (!tq.trim() || String(t.no) === tq.trim() || (t.members || []).some((m: any) => m.name.includes(tq.trim()))))
+            .slice(0, 150).map(t => (
+            <div key={t.id} className="py-2.5 space-y-1.5">
+              <div className="flex items-center gap-2 flex-wrap">
+                <b className="text-sm">المذكرة {t.no}</b>
+                <span className="text-[11px] text-gray-400">{t.level}</span>
+                <span className={`text-[11px] rounded-full px-2 py-0.5 ${t.won ? 'bg-green-50 text-green-700' : t.sent ? 'bg-blue-50 text-blue-700' : t.ready ? 'bg-gray-100 text-gray-600' : 'bg-amber-50 text-amber-700'}`}>
+                  {t.won ? 'لها عنوان' : t.sent ? 'أرسلت طلبات' : t.ready ? 'مكتملة' : 'ناقصة'}</span>
+              </div>
+              {t.won && <p className="text-xs text-green-800">{t.won}</p>}
+              <div className="flex flex-wrap gap-1.5">
+                {(t.members || []).map((m: any) => (
+                  <span key={m.id} className="flex items-center gap-1 bg-gray-50 border border-gray-200 rounded-full pr-3 pl-1 py-0.5 text-xs">
+                    {m.name}
+                    {rmFor === m.id
+                      ? <span className="flex items-center gap-1 mr-1">
+                          <button onClick={() => act('rm', () => rpc('tm_admin_team_leave', { p_dept: dept, p_student: m.id }),
+                            t.n === 1 ? `أُخرج ${m.name} وحُذفت المذكرة ${t.no}${t.won ? ' وتحرر عنوانها' : ''}.` : `أُخرج ${m.name} من المذكرة ${t.no}.`).then(() => setRmFor(null))}
+                            className="text-red-600 font-bold">{t.n === 1 ? 'إخراج وحذف المذكرة؟' : 'إخراج؟'}</button>
+                          <button onClick={() => setRmFor(null)} className="text-gray-400">لا</button>
+                        </span>
+                      : <button onClick={() => setRmFor(m.id)} disabled={!!busy} aria-label="إخراج" className="text-gray-400 px-0.5"><X className="w-3.5 h-3.5" /></button>}
+                  </span>
+                ))}
+                {t.n < s.team_max && (
+                  <button onClick={() => setJoinFor(joinFor === 'team:' + t.id ? null : 'team:' + t.id)} disabled={!!busy}
+                    className="flex items-center gap-1 border border-dashed border-gray-300 rounded-full px-2.5 py-0.5 text-xs text-gray-500"><UserPlus className="w-3.5 h-3.5" />إضافة طالب</button>
+                )}
+              </div>
+              {joinFor === 'team:' + t.id && (
+                <StudentPicker dept={dept} exclude={null} label={`إضافة طالب إلى المذكرة ${t.no}:`} onCancel={() => setJoinFor(null)}
+                  onPick={w => act('join', () => rpc('tm_admin_team_join', { p_dept: dept, p_student: w.id, p_with: t.members[0].id }), `أُضيف ${w.name} إلى المذكرة ${t.no}.`).then(() => setJoinFor(null))} />
+              )}
+            </div>
+          ))}
+          {teams.filter(t => tAll || !t.ready).length === 0 && <p className="text-sm text-gray-400 py-2">{tAll ? 'لا فرق بعد.' : 'لا فرق ناقصة.'}</p>}
+        </div>
+      </Card>
+
       {/* طلبة بلا فريق */}
       <Card title={`طلبة بلا فريق (${st.no_team})`}>
         <p className="text-xs text-gray-500">لا يطلب الطالب إلا بفريق، أو بإذن مذكرة فردية.</p>
@@ -185,11 +245,18 @@ export default function ThesisMatchPanel({ department }: { department: string | 
           {alone.slice(0, 200).map((a: any) => (
             <div key={a.id} className="flex items-center gap-2 py-2">
               <span className="flex-1 text-sm">{a.name}<span className="block text-[11px] text-gray-400">{a.level}</span></span>
+              <button onClick={() => setJoinFor(joinFor === a.id ? null : a.id)} disabled={!!busy}
+                className="flex items-center gap-1 text-xs border border-gray-200 rounded-lg px-2.5 py-1.5 font-semibold"><UserPlus className="w-3.5 h-3.5" />ضمّ إلى فريق</button>
               {a.solo
                 ? <button onClick={() => act('solo' + a.id, () => rpc('tm_admin_solo', { p_dept: dept, p_student: a.id, p_on: false }), `أُلغي إذن ${a.name}.`)} className="text-xs bg-green-50 text-green-700 rounded-full px-2.5 py-1">مذكرة فردية ✓ (إلغاء)</button>
                 : <button onClick={() => act('solo' + a.id, () => rpc('tm_admin_solo', { p_dept: dept, p_student: a.id, p_on: true }), `سُمح لـ${a.name} بمذكرة فردية.`)} disabled={!!busy} className="text-xs border border-gray-200 rounded-lg px-2.5 py-1.5 font-semibold">السماح بمذكرة فردية</button>}
             </div>
           ))}
+          {joinFor && alone.some(a => a.id === joinFor) && (
+            <StudentPicker dept={dept} exclude={joinFor} label={`ضمّ ${alone.find(a => a.id === joinFor)?.name} إلى فريق الطالب:`}
+              onCancel={() => setJoinFor(null)}
+              onPick={w => act('join', () => rpc('tm_admin_team_join', { p_dept: dept, p_student: joinFor, p_with: w.id }), `ضُمّ الطالب إلى فريق ${w.name}.`).then(() => setJoinFor(null))} />
+          )}
           {alone.length > 200 && <p className="text-xs text-gray-400 py-2">ابحث بالاسم لعرض البقية ({alone.length}).</p>}
           {alone.length === 0 && <p className="text-sm text-gray-400 py-2">لا أحد.</p>}
         </div>
@@ -207,6 +274,43 @@ export default function ThesisMatchPanel({ department }: { department: string | 
         ))}
         {(data.stuck || []).length === 0 && <p className="text-sm text-gray-400">لا شيء.</p>}
       </Card>
+    </div>
+  );
+}
+
+// بحث عن طالب من القسم (ماستر 2) لاختياره
+function StudentPicker({ dept, exclude, label, onPick, onCancel }: {
+  dept: string; exclude: string | null; label: string; onPick: (s: any) => void; onCancel: () => void;
+}) {
+  const [q, setQ] = useState('');
+  const [res, setRes] = useState<any[]>([]);
+  const [loading, setLoading] = useState(false);
+  useEffect(() => {
+    if (q.trim().length < 2) { setRes([]); return; }
+    const t = setTimeout(async () => {
+      setLoading(true);
+      try { setRes(((await rpc<any[]>('tm_admin_students', { p_dept: dept, p_q: q.trim() })) || []).filter(x => x.id !== exclude)); }
+      catch { setRes([]); }
+      setLoading(false);
+    }, 300);
+    return () => clearTimeout(t);
+  }, [q, dept, exclude]);
+  return (
+    <div className="bg-gray-50 border border-gray-200 rounded-xl p-3 space-y-2">
+      <div className="flex items-center gap-2"><b className="flex-1 text-xs">{label}</b>
+        <button onClick={onCancel} aria-label="إغلاق" className="text-gray-400"><X className="w-4 h-4" /></button></div>
+      <input value={q} onChange={e => setQ(e.target.value)} autoFocus placeholder="اسم الطالب أو رقم تسجيله" className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white" />
+      {loading && <Loader2 className="w-4 h-4 animate-spin text-gray-400" />}
+      <div className="divide-y divide-gray-100 max-h-56 overflow-y-auto">
+        {res.map(r => (
+          <button key={r.id} onClick={() => onPick(r)} disabled={!!r.project}
+            className="w-full text-right py-2 text-sm flex items-center gap-2 disabled:opacity-40">
+            <span className="flex-1">{r.name}<span className="block text-[11px] text-gray-400">{r.level}{r.mat ? ` — ${r.mat}` : ''}</span></span>
+            <span className="text-[11px] text-gray-500">{r.project ? `مشروع ${r.project}` : r.team ? `المذكرة ${r.team}` : 'بلا فريق'}</span>
+          </button>
+        ))}
+        {q.trim().length >= 2 && !loading && res.length === 0 && <p className="text-xs text-gray-400 py-2">لا نتائج.</p>}
+      </div>
     </div>
   );
 }
