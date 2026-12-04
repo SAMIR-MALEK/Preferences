@@ -36,6 +36,9 @@ export default function ThesisMatchPanel({ department }: { department: string | 
   const [teams, setTeams] = useState<any[]>([]);
   const [tq, setTq] = useState('');
   const [tAll, setTAll] = useState(false);
+  const [tSpec, setTSpec] = useState('');
+  const [aSpec, setASpec] = useState('');
+  const [aSt, setASt] = useState<'all' | 'none' | 'solo'>('all');
   const [joinFor, setJoinFor] = useState<string | null>(null);     // معرّف الطالب أو «team:رقم»
   const [rmFor, setRmFor] = useState<string | null>(null);
   // تأكيد قبل كل قرار: يظهر شريط «تأكيد / تراجع» في مكان الزر
@@ -74,7 +77,15 @@ export default function ThesisMatchPanel({ department }: { department: string | 
   const s = data.settings, st = data.stats;
   const changed = FIELDS.some(([k]) => Number(form[k]) !== Number(s[k])) || (form.opens_on || null) !== (s.opens_on || null) || (form.closes_on || null) !== (s.closes_on || null);
   const formOk = form.team_min <= form.team_max && form.req_min <= form.req_max && (!form.opens_on || !form.closes_on || form.opens_on <= form.closes_on);
-  const alone: any[] = (data.alone || []).filter((a: any) => !q.trim() || a.name.includes(q.trim()) || (a.bac && String(a.bac).includes(q.trim())));
+  const aloneAll: any[] = data.alone || [];
+  const alone: any[] = aloneAll.filter((a: any) => (!aSpec || a.level === aSpec)
+    && (aSt === 'all' || (aSt === 'solo' ? a.solo : !a.solo))
+    && (!q.trim() || a.name.includes(q.trim()) || (a.bac && String(a.bac).includes(q.trim()))));
+  const specCount = (list: any[]) => [...list.reduce((m, x) => m.set(x.level, (m.get(x.level) || 0) + 1), new Map<string, number>()).entries()]
+    .sort((a, b) => String(a[0]).localeCompare(String(b[0]), 'ar'));
+  const shortSpec = (l: string) => String(l || '').replace(/^ماستر 2\s*/, '');
+  const teamsShown = teams.filter(t => (tAll || !t.ready) && (!tSpec || t.level === tSpec)
+    && (!tq.trim() || String(t.no) === tq.trim() || (t.members || []).some((m: any) => m.name.includes(tq.trim()))));
 
   return (
     <div className="space-y-4">
@@ -207,6 +218,10 @@ export default function ThesisMatchPanel({ department }: { department: string | 
             <Search className="w-4 h-4 text-gray-400 absolute right-3 top-1/2 -translate-y-1/2" />
             <input value={tq} onChange={e => setTq(e.target.value)} placeholder="بحث بالاسم أو رقم المذكرة" className="w-full border border-gray-200 rounded-xl pr-9 pl-3 py-2 text-sm" />
           </div>
+          <select value={tSpec} onChange={e => setTSpec(e.target.value)} className="border border-gray-200 rounded-xl px-3 py-2 text-sm bg-white max-w-full">
+            <option value="">كل التخصصات</option>
+            {specCount(teams.filter(t => tAll || !t.ready)).map(([l, n]) => <option key={l} value={l}>{shortSpec(l)} ({n})</option>)}
+          </select>
           <div className="flex bg-gray-50 border border-gray-200 rounded-xl p-0.5">
             {[[false, 'الناقصة'], [true, 'الكل']].map(([v, l]) => (
               <button key={String(v)} onClick={() => setTAll(v as boolean)} className={`px-3 py-1.5 rounded-lg text-xs font-bold ${tAll === v ? 'bg-white shadow-sm text-[#1a3a6b]' : 'text-gray-500'}`}>{l as string}</button>
@@ -214,8 +229,7 @@ export default function ThesisMatchPanel({ department }: { department: string | 
           </div>
         </div>
         <div className="max-h-[420px] overflow-y-auto divide-y divide-gray-50">
-          {teams.filter(t => (tAll || !t.ready) && (!tq.trim() || String(t.no) === tq.trim() || (t.members || []).some((m: any) => m.name.includes(tq.trim()))))
-            .slice(0, 150).map(t => (
+          {teamsShown.slice(0, 150).map(t => (
             <div key={t.id} className="py-2.5 space-y-1.5">
               <div className="flex items-center gap-2 flex-wrap">
                 <b className="text-sm">المذكرة {t.no}</b>
@@ -244,24 +258,38 @@ export default function ThesisMatchPanel({ department }: { department: string | 
                 )}
               </div>
               {joinFor === 'team:' + t.id && (
-                <StudentPicker dept={dept} exclude={null} label={`إضافة طالب إلى المذكرة ${t.no}:`} onCancel={() => setJoinFor(null)}
+                <StudentPicker dept={dept} exclude={null} level={t.level} label={`إضافة طالب إلى المذكرة ${t.no}:`} onCancel={() => setJoinFor(null)}
                   onPick={w => ask('join:' + t.id, `إضافة ${w.name}${w.team ? ` (في المذكرة ${w.team})` : ''} إلى المذكرة ${t.no}؟`,
                     () => act('join', () => rpc('tm_admin_team_join', { p_dept: dept, p_student: w.id, p_with: t.members[0].id }), `أُضيف ${w.name} إلى المذكرة ${t.no}.`).then(() => setJoinFor(null)))} />
               )}
               {confirmBar('join:' + t.id)}
             </div>
           ))}
-          {teams.filter(t => tAll || !t.ready).length === 0 && <p className="text-sm text-gray-400 py-2">{tAll ? 'لا فرق بعد.' : 'لا فرق ناقصة.'}</p>}
+          {teamsShown.length === 0 && <p className="text-sm text-gray-400 py-2">{tq.trim() || tSpec ? 'لا نتائج.' : tAll ? 'لا فرق بعد.' : 'لا فرق ناقصة.'}</p>}
         </div>
       </Card>
 
       {/* طلبة بلا فريق */}
       <Card title={`طلبة بلا فريق (${st.no_team})`}>
         <p className="text-xs text-gray-500">لا يطلب الطالب إلا بفريق، أو بإذن مذكرة فردية.</p>
-        <div className="relative">
-          <Search className="w-4 h-4 text-gray-400 absolute right-3 top-1/2 -translate-y-1/2" />
-          <input value={q} onChange={e => setQ(e.target.value)} placeholder="بحث بالاسم أو رقم البكالوريا" className="w-full border border-gray-200 rounded-xl pr-9 pl-3 py-2 text-sm" />
+        <div className="flex gap-2 flex-wrap">
+          <div className="relative flex-1 min-w-[180px]">
+            <Search className="w-4 h-4 text-gray-400 absolute right-3 top-1/2 -translate-y-1/2" />
+            <input value={q} onChange={e => setQ(e.target.value)} placeholder="بحث بالاسم أو رقم البكالوريا" className="w-full border border-gray-200 rounded-xl pr-9 pl-3 py-2 text-sm" />
+          </div>
+          <select value={aSpec} onChange={e => setASpec(e.target.value)} className="border border-gray-200 rounded-xl px-3 py-2 text-sm bg-white max-w-full">
+            <option value="">كل التخصصات</option>
+            {specCount(aloneAll).map(([l, n]) => <option key={l} value={l}>{shortSpec(l)} ({n})</option>)}
+          </select>
+          <div className="flex bg-gray-50 border border-gray-200 rounded-xl p-0.5">
+            {([['all', 'الكل'], ['none', 'بلا إذن'], ['solo', 'مذكرة فردية']] as const).map(([v, l]) => (
+              <button key={v} onClick={() => setASt(v)} className={`px-3 py-1.5 rounded-lg text-xs font-bold ${aSt === v ? 'bg-white shadow-sm text-[#1a3a6b]' : 'text-gray-500'}`}>{l}</button>
+            ))}
+          </div>
         </div>
+        {(aSpec || aSt !== 'all' || q.trim()) && (
+          <p className="text-xs text-gray-600">{alone.length === 1 ? 'طالب واحد' : alone.length === 2 ? 'طالبان' : alone.length >= 3 && alone.length <= 10 ? `${alone.length} طلبة` : `${alone.length} طالبا`}{aSpec ? ` في ${shortSpec(aSpec)}` : ''}{aSt === 'solo' ? ' بمذكرة فردية' : aSt === 'none' ? ' بلا إذن' : ''}</p>
+        )}
         <div className="max-h-[360px] overflow-y-auto divide-y divide-gray-50">
           {alone.slice(0, 200).map((a: any) => (
             <div key={a.id} className="flex items-center gap-2 py-2 flex-wrap">
@@ -274,7 +302,7 @@ export default function ThesisMatchPanel({ department }: { department: string | 
               {confirmBar('solo' + a.id)}
               {joinFor === a.id && (
                 <div className="basis-full w-full">
-                  <StudentPicker dept={dept} exclude={a.id} label={`ضمّ ${a.name} إلى فريق الطالب:`}
+                  <StudentPicker dept={dept} exclude={a.id} level={a.level} label={`ضمّ ${a.name} إلى فريق الطالب:`}
                     onCancel={() => setJoinFor(null)}
                     onPick={w => ask('join:' + a.id, `ضمّ ${a.name} إلى فريق ${w.name}${w.team ? ` (المذكرة ${w.team})` : ' (فريق جديد)'}؟`,
                       () => act('join', () => rpc('tm_admin_team_join', { p_dept: dept, p_student: a.id, p_with: w.id }), `ضُمّ ${a.name} إلى فريق ${w.name}.`).then(() => setJoinFor(null)))} />
@@ -305,8 +333,8 @@ export default function ThesisMatchPanel({ department }: { department: string | 
 }
 
 // بحث عن طالب من القسم (ماستر 2) لاختياره
-function StudentPicker({ dept, exclude, label, onPick, onCancel }: {
-  dept: string; exclude: string | null; label: string; onPick: (s: any) => void; onCancel: () => void;
+function StudentPicker({ dept, exclude, level, label, onPick, onCancel }: {
+  dept: string; exclude: string | null; level: string; label: string; onPick: (s: any) => void; onCancel: () => void;
 }) {
   const [q, setQ] = useState('');
   const [res, setRes] = useState<any[]>([]);
@@ -315,15 +343,15 @@ function StudentPicker({ dept, exclude, label, onPick, onCancel }: {
     if (q.trim().length < 2) { setRes([]); return; }
     const t = setTimeout(async () => {
       setLoading(true);
-      try { setRes(((await rpc<any[]>('tm_admin_students', { p_dept: dept, p_q: q.trim() })) || []).filter(x => x.id !== exclude)); }
+      try { setRes(((await rpc<any[]>('tm_admin_students', { p_dept: dept, p_q: q.trim() })) || []).filter(x => x.id !== exclude && x.level === level)); }
       catch { setRes([]); }
       setLoading(false);
     }, 300);
     return () => clearTimeout(t);
-  }, [q, dept, exclude]);
+  }, [q, dept, exclude, level]);
   return (
     <div className="bg-gray-50 border border-gray-200 rounded-xl p-3 space-y-2">
-      <div className="flex items-center gap-2"><b className="flex-1 text-xs">{label}</b>
+      <div className="flex items-center gap-2"><b className="flex-1 text-xs">{label}<span className="block font-normal text-gray-500">طلبة {level} فقط</span></b>
         <button onClick={onCancel} aria-label="إغلاق" className="text-gray-400"><X className="w-4 h-4" /></button></div>
       <input value={q} onChange={e => setQ(e.target.value)} autoFocus placeholder="الاسم أو رقم التسجيل أو رقم البكالوريا" className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white" />
       {loading && <Loader2 className="w-4 h-4 animate-spin text-gray-400" />}
