@@ -38,6 +38,17 @@ export default function ThesisMatchPanel({ department }: { department: string | 
   const [tAll, setTAll] = useState(false);
   const [joinFor, setJoinFor] = useState<string | null>(null);     // معرّف الطالب أو «team:رقم»
   const [rmFor, setRmFor] = useState<string | null>(null);
+  // تأكيد قبل كل قرار: يظهر شريط «تأكيد / تراجع» في مكان الزر
+  const [pend, setPend] = useState<{ id: string; text: string; go: () => Promise<any> } | null>(null);
+  const ask = (id: string, text: string, go: () => Promise<any>) => { setMsg(null); setPend({ id, text, go }); };
+  const confirmBar = (id: string) => pend?.id === id && (
+    <div className="basis-full w-full flex items-center gap-2 flex-wrap bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+      <span className="flex-1 min-w-[160px] text-sm text-amber-900">{pend.text}</span>
+      <button onClick={async () => { const p = pend; setPend(null); await p.go(); }} disabled={!!busy}
+        className="flex items-center gap-1.5 bg-[#1a3a6b] text-white px-4 py-1.5 rounded-lg text-sm font-bold">{busy && <Loader2 className="w-4 h-4 animate-spin" />}تأكيد</button>
+      <button onClick={() => setPend(null)} className="text-sm text-gray-500 px-2">تراجع</button>
+    </div>
+  );
 
   async function load() {
     try {
@@ -121,7 +132,13 @@ export default function ThesisMatchPanel({ department }: { department: string | 
             <input type="date" value={form.closes_on} onChange={e => setForm((f: any) => ({ ...f, closes_on: e.target.value }))} className="block w-full mt-1 border border-gray-200 rounded-xl px-3 py-2 text-sm" /></label>
         </div>
         {!formOk && <p className="text-xs text-red-600">تحقق من القيم: الأدنى لا يتجاوز الأقصى، والبداية قبل النهاية.</p>}
-        <button onClick={() => act('set', () => rpc('tm_admin_set', { p_dept: dept, p: { ...Object.fromEntries(FIELDS.map(([k]) => [k, Number(form[k])])), opens_on: form.opens_on || '', closes_on: form.closes_on || '' } }), 'حُفظت الإعدادات.')}
+        {confirmBar('set')}
+        <button onClick={() => ask('set', 'حفظ التغييرات: ' + [
+            ...FIELDS.filter(([k]) => Number(form[k]) !== Number(s[k])).map(([k, l]) => `${l}: ${s[k]} ← ${form[k]}`),
+            ...((form.opens_on || null) !== (s.opens_on || null) ? [`بداية الدورة: ${fmtDate(s.opens_on)} ← ${fmtDate(form.opens_on || null)}`] : []),
+            ...((form.closes_on || null) !== (s.closes_on || null) ? [`آخر يوم: ${fmtDate(s.closes_on)} ← ${fmtDate(form.closes_on || null)}`] : []),
+          ].join('، ') + '؟',
+          () => act('set', () => rpc('tm_admin_set', { p_dept: dept, p: { ...Object.fromEntries(FIELDS.map(([k]) => [k, Number(form[k])])), opens_on: form.opens_on || '', closes_on: form.closes_on || '' } }), 'حُفظت الإعدادات.'))}
           disabled={!changed || !formOk || busy === 'set'}
           className="flex items-center gap-1.5 bg-[#1a3a6b] text-white px-5 py-2 rounded-xl text-sm font-bold disabled:opacity-40">
           {busy === 'set' && <Loader2 className="w-4 h-4 animate-spin" />} حفظ
@@ -145,7 +162,9 @@ export default function ThesisMatchPanel({ department }: { department: string | 
           <label className="text-xs font-semibold text-gray-600">آخر يوم فيها
             <input type="date" value={round.closes} onChange={e => setRound(r => ({ ...r, closes: e.target.value }))} className="block w-full mt-1 border border-gray-200 rounded-xl px-3 py-2 text-sm" /></label>
         </div>
-        <button onClick={() => act('round', () => rpc('tm_admin_round', { p_dept: dept, p_opens: round.opens, p_closes: round.closes }), `فُتحت الدورة ${s.round + 1}.`).then(() => setRound({ opens: '', closes: '' }))}
+        {confirmBar('round')}
+        <button onClick={() => ask('round', `فتح الدورة ${s.round + 1} من ${fmtDate(round.opens)} إلى ${fmtDate(round.closes)}؟ لا تراجع عن فتح دورة.`,
+          () => act('round', () => rpc('tm_admin_round', { p_dept: dept, p_opens: round.opens, p_closes: round.closes }), `فُتحت الدورة ${s.round + 1}.`).then(() => setRound({ opens: '', closes: '' })))}
           disabled={!round.opens || !round.closes || round.closes < round.opens || busy === 'round'}
           className="flex items-center gap-1.5 bg-[#1a3a6b] text-white px-5 py-2 rounded-xl text-sm font-bold disabled:opacity-40">
           {busy === 'round' && <Loader2 className="w-4 h-4 animate-spin" />} فتح الدورة {s.round + 1}
@@ -226,8 +245,10 @@ export default function ThesisMatchPanel({ department }: { department: string | 
               </div>
               {joinFor === 'team:' + t.id && (
                 <StudentPicker dept={dept} exclude={null} label={`إضافة طالب إلى المذكرة ${t.no}:`} onCancel={() => setJoinFor(null)}
-                  onPick={w => act('join', () => rpc('tm_admin_team_join', { p_dept: dept, p_student: w.id, p_with: t.members[0].id }), `أُضيف ${w.name} إلى المذكرة ${t.no}.`).then(() => setJoinFor(null))} />
+                  onPick={w => ask('join:' + t.id, `إضافة ${w.name}${w.team ? ` (في المذكرة ${w.team})` : ''} إلى المذكرة ${t.no}؟`,
+                    () => act('join', () => rpc('tm_admin_team_join', { p_dept: dept, p_student: w.id, p_with: t.members[0].id }), `أُضيف ${w.name} إلى المذكرة ${t.no}.`).then(() => setJoinFor(null)))} />
               )}
+              {confirmBar('join:' + t.id)}
             </div>
           ))}
           {teams.filter(t => tAll || !t.ready).length === 0 && <p className="text-sm text-gray-400 py-2">{tAll ? 'لا فرق بعد.' : 'لا فرق ناقصة.'}</p>}
@@ -243,20 +264,25 @@ export default function ThesisMatchPanel({ department }: { department: string | 
         </div>
         <div className="max-h-[360px] overflow-y-auto divide-y divide-gray-50">
           {alone.slice(0, 200).map((a: any) => (
-            <div key={a.id} className="flex items-center gap-2 py-2">
+            <div key={a.id} className="flex items-center gap-2 py-2 flex-wrap">
               <span className="flex-1 text-sm">{a.name}<span className="block text-[11px] text-gray-400">{a.level}</span></span>
               <button onClick={() => setJoinFor(joinFor === a.id ? null : a.id)} disabled={!!busy}
                 className="flex items-center gap-1 text-xs border border-gray-200 rounded-lg px-2.5 py-1.5 font-semibold"><UserPlus className="w-3.5 h-3.5" />ضمّ إلى فريق</button>
               {a.solo
-                ? <button onClick={() => act('solo' + a.id, () => rpc('tm_admin_solo', { p_dept: dept, p_student: a.id, p_on: false }), `أُلغي إذن ${a.name}.`)} className="text-xs bg-green-50 text-green-700 rounded-full px-2.5 py-1">مذكرة فردية ✓ (إلغاء)</button>
-                : <button onClick={() => act('solo' + a.id, () => rpc('tm_admin_solo', { p_dept: dept, p_student: a.id, p_on: true }), `سُمح لـ${a.name} بمذكرة فردية.`)} disabled={!!busy} className="text-xs border border-gray-200 rounded-lg px-2.5 py-1.5 font-semibold">السماح بمذكرة فردية</button>}
+                ? <button onClick={() => ask('solo' + a.id, `إلغاء إذن المذكرة الفردية لـ${a.name}؟`, () => act('solo' + a.id, () => rpc('tm_admin_solo', { p_dept: dept, p_student: a.id, p_on: false }), `أُلغي إذن ${a.name}.`))} disabled={!!busy} className="text-xs bg-green-50 text-green-700 rounded-full px-2.5 py-1">مذكرة فردية ✓ (إلغاء)</button>
+                : <button onClick={() => ask('solo' + a.id, `السماح لـ${a.name} بمذكرة فردية؟`, () => act('solo' + a.id, () => rpc('tm_admin_solo', { p_dept: dept, p_student: a.id, p_on: true }), `سُمح لـ${a.name} بمذكرة فردية.`))} disabled={!!busy} className="text-xs border border-gray-200 rounded-lg px-2.5 py-1.5 font-semibold">السماح بمذكرة فردية</button>}
+              {confirmBar('solo' + a.id)}
+              {joinFor === a.id && (
+                <div className="basis-full w-full">
+                  <StudentPicker dept={dept} exclude={a.id} label={`ضمّ ${a.name} إلى فريق الطالب:`}
+                    onCancel={() => setJoinFor(null)}
+                    onPick={w => ask('join:' + a.id, `ضمّ ${a.name} إلى فريق ${w.name}${w.team ? ` (المذكرة ${w.team})` : ' (فريق جديد)'}؟`,
+                      () => act('join', () => rpc('tm_admin_team_join', { p_dept: dept, p_student: a.id, p_with: w.id }), `ضُمّ ${a.name} إلى فريق ${w.name}.`).then(() => setJoinFor(null)))} />
+                </div>
+              )}
+              {confirmBar('join:' + a.id)}
             </div>
           ))}
-          {joinFor && alone.some(a => a.id === joinFor) && (
-            <StudentPicker dept={dept} exclude={joinFor} label={`ضمّ ${alone.find(a => a.id === joinFor)?.name} إلى فريق الطالب:`}
-              onCancel={() => setJoinFor(null)}
-              onPick={w => act('join', () => rpc('tm_admin_team_join', { p_dept: dept, p_student: joinFor, p_with: w.id }), `ضُمّ الطالب إلى فريق ${w.name}.`).then(() => setJoinFor(null))} />
-          )}
           {alone.length > 200 && <p className="text-xs text-gray-400 py-2">ابحث بالاسم لعرض البقية ({alone.length}).</p>}
           {alone.length === 0 && <p className="text-sm text-gray-400 py-2">لا أحد.</p>}
         </div>
