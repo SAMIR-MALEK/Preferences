@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../../hooks/useAuth';
 import { supabase } from '../../lib/supabase';
+import CommitteeMeetingCard from '../../components/CommitteeMeetingCard';
 import { DEPARTMENT_LEVEL_CODES } from '../../types';
 import { useReadOnlyGuard } from '../../lib/readOnlyGuard';
 import ChangePasswordModal from '../../components/ChangePasswordModal';
@@ -342,6 +343,7 @@ export default function AdminDashboard() {
 
       {/* Main */}
       <main ref={mainRef} className="flex-1 overflow-y-auto bg-[#eef1f7] p-5 pt-20 lg:pt-5">
+        {tab === 'dashboard' && isDeptHead && department && <CommitteeMeetingCard depts={[department]} />}
         {tab === 'dashboard'  && (isStaff
           ? <AdminHome stats={stats} setTab={setTab} staff />
           : <AdminHomeNow setTab={setTab} department={isDeptHead ? (department || null) : null}

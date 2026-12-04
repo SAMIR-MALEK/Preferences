@@ -3,6 +3,7 @@ import { useState, useEffect, useRef, type ReactNode } from 'react';
 import AssignmentResults from './AssignmentResults';
 import { useAuth } from '../../hooks/useAuth';
 import { supabase } from '../../lib/supabase';
+import CommitteeMeetingCard from '../../components/CommitteeMeetingCard';
 import { ThesisTitle, isEnglishThesis } from '../../components/ThesisTitle';
 import { toArabicNum, toArabicFixed } from '../../lib/utils';
 import { Search, Home, User, Clock, FileText, Award, Download, Printer, Lock, Unlock, Shield, GraduationCap, CheckCircle, BookOpen, Users, LogOut, Bell, ChevronRight, ScrollText, Plus, Trash2, Edit2, Send, X, AlertCircle, ChevronDown, ArrowUp, ArrowDown } from 'lucide-react';
@@ -343,6 +344,28 @@ export default function ProfessorDashboard() {
       .then(({ data, error }) => { if (!error && data && data[0]) setMyRole(data[0] as any); });
   }, [prof?.id]);
 
+  // أقسام اللجان العلمية التي ينتمي إليها (رئيسها، عضو، أو رئيس القسم بصفته أمانتها) — لتذكير الاجتماع
+  const [committeeDepts, setCommitteeDepts] = useState<string[]>([]);
+  useEffect(() => {
+    if (!prof?.id) return;
+    supabase.from('professor_roles')
+      .select('role, speciality')
+      .eq('professor_id', prof.id)
+      .in('role', ['sci_head', 'sci_member', 'dept_head'])
+      .then(async ({ data, error }) => {
+        if (error || !data) return;
+        const specs = data.map((r: any) => String(r.speciality ?? ''));
+        const direct = specs.filter(d => d === 'عام' || d === 'خاص');
+        const ids = specs.filter(d => d && d !== 'عام' && d !== 'خاص');   // منصب مسجّل على تخصص: قسمه من التخصص
+        let viaLevel: string[] = [];
+        if (ids.length) {
+          const { data: lv } = await supabase.from('levels').select('department').in('id', ids);
+          viaLevel = (lv || []).map((l: any) => l.department).filter((d: any) => d === 'عام' || d === 'خاص');
+        }
+        setCommitteeDepts([...direct, ...viaLevel]);
+      });
+  }, [prof?.id]);
+
   // نتائج متابعة الحضور: تظهر للأستاذ فقط إن سمحت الإدارة
   useEffect(() => {
     if (!prof?.id) return;
@@ -475,6 +498,7 @@ export default function ProfessorDashboard() {
             <span className="font-bold">{roleTitle(myRole.role, myRole.speciality)}</span>
           </div>
         )}
+        <CommitteeMeetingCard depts={committeeDepts} />
         {!resultsPublished && profileComplete && (
           <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 mb-4 flex items-start gap-3">
             <span className="text-2xl flex-shrink-0">⏳</span>
