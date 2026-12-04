@@ -74,7 +74,7 @@ export default function ThesisMatchPanel({ department }: { department: string | 
   const s = data.settings, st = data.stats;
   const changed = FIELDS.some(([k]) => Number(form[k]) !== Number(s[k])) || (form.opens_on || null) !== (s.opens_on || null) || (form.closes_on || null) !== (s.closes_on || null);
   const formOk = form.team_min <= form.team_max && form.req_min <= form.req_max && (!form.opens_on || !form.closes_on || form.opens_on <= form.closes_on);
-  const alone: any[] = (data.alone || []).filter((a: any) => !q.trim() || a.name.includes(q.trim()));
+  const alone: any[] = (data.alone || []).filter((a: any) => !q.trim() || a.name.includes(q.trim()) || (a.bac && String(a.bac).includes(q.trim())));
 
   return (
     <div className="space-y-4">
@@ -260,12 +260,12 @@ export default function ThesisMatchPanel({ department }: { department: string | 
         <p className="text-xs text-gray-500">لا يطلب الطالب إلا بفريق، أو بإذن مذكرة فردية.</p>
         <div className="relative">
           <Search className="w-4 h-4 text-gray-400 absolute right-3 top-1/2 -translate-y-1/2" />
-          <input value={q} onChange={e => setQ(e.target.value)} placeholder="بحث بالاسم" className="w-full border border-gray-200 rounded-xl pr-9 pl-3 py-2 text-sm" />
+          <input value={q} onChange={e => setQ(e.target.value)} placeholder="بحث بالاسم أو رقم البكالوريا" className="w-full border border-gray-200 rounded-xl pr-9 pl-3 py-2 text-sm" />
         </div>
         <div className="max-h-[360px] overflow-y-auto divide-y divide-gray-50">
           {alone.slice(0, 200).map((a: any) => (
             <div key={a.id} className="flex items-center gap-2 py-2 flex-wrap">
-              <span className="flex-1 text-sm">{a.name}<span className="block text-[11px] text-gray-400">{a.level}</span></span>
+              <span className="flex-1 text-sm">{a.name}<span className="block text-[11px] text-gray-400">{a.level}{a.bac ? <> — <span dir="ltr">{a.bac}</span></> : null}</span></span>
               <button onClick={() => setJoinFor(joinFor === a.id ? null : a.id)} disabled={!!busy}
                 className="flex items-center gap-1 text-xs border border-gray-200 rounded-lg px-2.5 py-1.5 font-semibold"><UserPlus className="w-3.5 h-3.5" />ضمّ إلى فريق</button>
               {a.solo
@@ -283,7 +283,7 @@ export default function ThesisMatchPanel({ department }: { department: string | 
               {confirmBar('join:' + a.id)}
             </div>
           ))}
-          {alone.length > 200 && <p className="text-xs text-gray-400 py-2">ابحث بالاسم لعرض البقية ({alone.length}).</p>}
+          {alone.length > 200 && <p className="text-xs text-gray-400 py-2">ابحث بالاسم أو رقم البكالوريا لعرض البقية ({alone.length}).</p>}
           {alone.length === 0 && <p className="text-sm text-gray-400 py-2">لا أحد.</p>}
         </div>
       </Card>
@@ -325,13 +325,13 @@ function StudentPicker({ dept, exclude, label, onPick, onCancel }: {
     <div className="bg-gray-50 border border-gray-200 rounded-xl p-3 space-y-2">
       <div className="flex items-center gap-2"><b className="flex-1 text-xs">{label}</b>
         <button onClick={onCancel} aria-label="إغلاق" className="text-gray-400"><X className="w-4 h-4" /></button></div>
-      <input value={q} onChange={e => setQ(e.target.value)} autoFocus placeholder="اسم الطالب أو رقم تسجيله" className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white" />
+      <input value={q} onChange={e => setQ(e.target.value)} autoFocus placeholder="الاسم أو رقم التسجيل أو رقم البكالوريا" className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white" />
       {loading && <Loader2 className="w-4 h-4 animate-spin text-gray-400" />}
       <div className="divide-y divide-gray-100 max-h-56 overflow-y-auto">
         {res.map(r => (
           <button key={r.id} onClick={() => onPick(r)} disabled={!!r.project}
             className="w-full text-right py-2 text-sm flex items-center gap-2 disabled:opacity-40">
-            <span className="flex-1">{r.name}<span className="block text-[11px] text-gray-400">{r.level}{r.mat ? ` — ${r.mat}` : ''}</span></span>
+            <span className="flex-1">{r.name}<span className="block text-[11px] text-gray-400">{r.level}{r.bac ? <> — بكالوريا <span dir="ltr">{r.bac}</span></> : null}</span></span>
             <span className="text-[11px] text-gray-500">{r.project ? `مشروع ${r.project}` : r.team ? `المذكرة ${r.team}` : 'بلا فريق'}</span>
           </button>
         ))}
