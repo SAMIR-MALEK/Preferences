@@ -257,7 +257,10 @@ export default function AdminThesisPage() {
     const { data: ap } = await supabase
       .from('professors').select('id, last_name, first_name, username')
       .in('rank', RANKS).order('last_name');
-    setAllProfs((ap ?? []).filter((p: any) => !p.username?.toUpperCase().startsWith('V')));
+    // المعفيون (استيداع) لا يُحسبون ضمن من لم يرسل
+    const { data: ex } = await supabase.rpc('thesis_exempt_ids');
+    const exempt = new Set<string>(((ex as string[]) || []).map(String));
+    setAllProfs((ap ?? []).filter((p: any) => !p.username?.toUpperCase().startsWith('V') && !exempt.has(p.id)));
 
     setLoading(false);
   }
