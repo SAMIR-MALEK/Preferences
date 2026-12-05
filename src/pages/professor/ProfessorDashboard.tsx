@@ -89,7 +89,7 @@ function ProfNavbar({
     { tab: 's2' as ProfTab, label: 'الرغبات — السداسي 2', desc: 'تسجيل وتعديل رغباتك', icon: '📝', disabled: !profileComplete },
     { tab: 'card' as ProfTab, label: 'بطاقة الرغبات', desc: 'طباعة البطاقة الموحدة', icon: '🪪', disabled: !profileComplete },
     ...(makeupOpen
-      ? [{ tab: 'makeup' as ProfTab, label: 'طلب حصة تعويضية', desc: 'تعويض حصة غائبة عن الجدول', icon: '🔄', disabled: !profileComplete }]
+      ? [{ tab: 'makeup' as ProfTab, label: 'برمجة حصة', desc: 'تعويضية، إضافية، تجمع، أو عن بعد', icon: '🔄', disabled: !profileComplete }]
       : []),
   ];
 
