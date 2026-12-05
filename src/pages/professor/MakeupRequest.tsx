@@ -43,6 +43,7 @@ export default function MakeupRequest() {
   const [loading, setLoading] = useState(true);
   const [remotes, setRemotes] = useState<any[]>([]);
   const [rmConfirm, setRmConfirm] = useState<string | null>(null);
+  const [mkConfirm, setMkConfirm] = useState<string | null>(null);
   async function loadRemotes() {
     const { data } = await supabase.rpc('rs_prof_list');
     setRemotes((data as any[]) || []);
@@ -316,23 +317,23 @@ export default function MakeupRequest() {
                         </span>
                         <span className="flex items-center gap-1">
                           <MapPin className="w-3 h-3" />
-                          {req.room?.name} ({req.room?.code})
+                          {req.room ? `${req.room.name}${req.room.code ? ` (${req.room.code})` : ''}` : 'القاعة يحددها رئيس القسم'}
                         </span>
                       </div>
                       {req.notes && (
-                        <p className="text-xs text-gray-500 bg-gray-50 rounded-lg px-3 py-2 mt-1">
-                          ملاحظة رئيس القسم: {req.notes}
+                        <p className="text-xs text-gray-500 bg-gray-50 rounded-lg px-3 py-2 mt-1 whitespace-pre-line">
+                          ملاحظات: {req.notes}
                         </p>
                       )}
                     </div>
-                    {req.status === 'pending' && (
-                      <button
-                        onClick={() => cancelRequest(req.id)}
+                    {req.status === 'pending' && (mkConfirm === req.id
+                      ? <span className="flex items-center gap-2 text-xs"><button onClick={() => { setMkConfirm(null); cancelRequest(req.id); }} className="text-red-600 font-bold">تأكيد إلغاء الطلب</button><button onClick={() => setMkConfirm(null)} className="text-gray-500">لا</button></span>
+                      : <button
+                        onClick={() => setMkConfirm(req.id)}
                         className="flex items-center gap-1 text-xs text-red-500 hover:text-red-700 bg-red-50 hover:bg-red-100 px-3 py-1.5 rounded-lg transition-colors flex-shrink-0">
                         <Trash2 className="w-3 h-3" />
                         إلغاء
-                      </button>
-                    )}
+                      </button>)}
                   </div>
                 </div>
               );

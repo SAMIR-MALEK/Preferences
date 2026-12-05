@@ -373,6 +373,35 @@ function RemoteLiveBanner({ student }: { student: Student }) {
   );
 }
 
+// ─── الحصص المبرمجة القادمة (تعويضية، إضافية، تجمع) — مؤقتا في فضاء الطالب ──────
+
+function UpcomingSessions({ levelId, section, groupe }: { levelId: string; section: number; groupe: number }) {
+  const [list, setList] = useState<any[]>([]);
+  useEffect(() => {
+    const d = new Date(), e = new Date(); e.setDate(e.getDate() + 7);
+    const f = (x: Date) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
+    supabase.rpc('tt_week_sessions', { p_level: levelId, p_section: section, p_group: groupe, p_from: f(d), p_to: f(e) })
+      .then(({ data }) => setList(((data as any)?.makeup) || []));
+  }, [levelId, section, groupe]);
+  if (!list.length) return null;
+  const LBL: Record<string, string> = { 'تعويضية': 'حصة تعويضية', 'إضافية': 'حصة إضافية', 'تجمع': 'تجمع' };
+  return (
+    <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 mb-4 space-y-2">
+      <p className="text-sm font-bold text-amber-900">حصص مبرمجة خلال الأيام القادمة</p>
+      {list.map((m: any) => (
+        <div key={m.id} className="bg-white rounded-lg px-3 py-2 border border-amber-100">
+          <p className="text-[11px] font-black text-amber-700">{LBL[m.kind] || m.kind}</p>
+          <p className="font-bold text-gray-800 text-sm">{m.module}</p>
+          <p className="text-xs text-gray-500">
+            {new Date(m.date + 'T12:00:00').toLocaleDateString('ar-DZ', { weekday: 'long', day: 'numeric', month: 'long' })} — {m.start_time}–{m.end_time}
+            {m.room ? ` — ${m.room}` : ''}{m.prof ? ` — أ. ${m.prof}` : ''}
+          </p>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 // ─── Group Change Request ─────────────────────────────────────────────────────
 
 function GroupChangePanel({ student, onSuccess }: { student: Student; onSuccess: () => void }) {
@@ -527,6 +556,7 @@ export default function StudentPage() {
   });
   const [schedule, setSchedule] = useState<ScheduleEntry[]>([]);
   const [loadingSchedule, setLoadingSchedule] = useState(false);
+  const [levelId, setLevelId] = useState('');
   const [activeTab, setActiveTab] = useState<'schedule' | 'info' | 'requests' | 'absences' | 'moodle' | 'rep' | 'thesis' | 'disc'>('schedule');
   const rep = useRep(student);
   const thesis = useThesis(student);
@@ -571,6 +601,7 @@ export default function StudentPage() {
     console.log('level found:', levelData, 'for specialite:', student.specialite);
     if (!levelData) { setLoadingSchedule(false); return; }
     const levelId = levelData.id;
+    setLevelId(levelId);
 
     // 2. Find assignments for this student's section/group
     const { data: assignmentsData } = await supabase
@@ -804,7 +835,10 @@ export default function StudentPage() {
                   <p className="text-sm">جارٍ تحميل التوقيت...</p>
                 </div>
               ) : (
-                <ScheduleView schedule={schedule} />
+                <>
+                  {levelId && student.section ? <UpcomingSessions levelId={levelId} section={student.section} groupe={student.groupe ?? 0} /> : null}
+                  <ScheduleView schedule={schedule} />
+                </>
               )
             )}
 

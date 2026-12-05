@@ -52,6 +52,7 @@ export default function AddMakeupForm({ department, onCancel, onSaved, onSavedRe
   const [notes, setNotes] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [ask, setAsk] = useState<{ publish: boolean } | null>(null);   // تأكيد قبل الحفظ/الإرسال
 
   useEffect(() => {
     (async () => {
@@ -184,10 +185,53 @@ export default function AddMakeupForm({ department, onCancel, onSaved, onSavedRe
   }, [date, slotId, rooms, slots]);
 
   const roomBusy = busyRooms.find(b => b.room.id === roomId);
+  useEffect(() => { setAsk(null); }, [assId, date, slotId, roomId, rTime, rLink, sessKind, gatherSel, forceOk]);
+
+  // ما الذي ينقص بالضبط
+  function missing(): string {
+    if (!levelId) return 'اختر المستوى';
+    if (!kind) return 'اختر: محاضرة أم أعمال موجهة';
+    if (sessKind === 'تجمع') {
+      if (!gatherMod) return 'اختر المقياس';
+      if (!gatherSel.length) return kind === 'lecture' ? 'اختر مجموعة واحدة على الأقل' : 'اختر فوجا واحدا على الأقل';
+    } else {
+      if (!sec || (kind === 'td' && !grp)) return kind === 'lecture' ? 'اختر المجموعة' : 'اختر الفوج';
+      if (!assId) return 'اختر المقياس';
+    }
+    if (!date) return 'اختر التاريخ';
+    if (profId && date < minProfDate()) return 'التاريخ يجب أن يكون بعد 48 ساعة على الأقل';
+    if (remote) {
+      if (!rTime) return 'اختر الساعة';
+      if (!rLink.trim()) return 'أدخل رابط الحصة';
+      if (!/^https?:\/\/\S+$/i.test(rLink.trim())) return 'الرابط غير صحيح: يجب أن يبدأ بـ https://';
+    } else {
+      if (!slotId) return 'اختر الساعة';
+      if (!roomId && !profId) return 'اختر القاعة';
+      if (roomBusy && (profId || !forceOk)) return profId ? 'القاعة مشغولة في هذا التوقيت، اختر قاعة شاغرة أو اتركها لرئيس القسم' : 'القاعة مشغولة: أكّد أنها متاحة فعلا في هذا التاريخ';
+    }
+    return '';
+  }
+
+  function askSave(publish: boolean) {
+    const m = missing();
+    if (m) { setErr(m); return; }
+    setErr(''); setAsk({ publish });
+  }
+
+  // ملخص الحصة في رسالة التأكيد
+  function summary(): string {
+    const a = ass.find(x => x.id === assId);
+    const kindLbl = SESSION_KINDS.find(x => x.k === sessKind)?.label || '';
+    const who = sessKind === 'تجمع'
+      ? gatherUnits.filter(u => gatherSel.includes(u.key)).map(u => u.label).join('، ')
+      : kind === 'lecture' ? `المجموعة ${pad(sec)}` : `الفوج ${pad(grp)}`;
+    const s = slots.find(x => x.id === slotId);
+    const time = remote ? rTime : s ? `${s.start_time?.slice(0, 5)}–${s.end_time?.slice(0, 5)}` : '';
+    const room = remote ? 'عن بعد' : rooms.find(r => r.id === roomId)?.name || 'القاعة يحددها رئيس القسم';
+    return `${kindLbl}: ${a?.module?.name_ar || ''} (${who})، ${date} على ${time}، ${room}`;
+  }
 
   async function saveRemote(publish: boolean) {
-    if (!assId || !date || !rTime) { setErr('أكمل كل الخانات'); return; }
-    if (!/^https?:\/\/\S+$/i.test(rLink.trim())) { setErr('الرابط غير صحيح: يجب أن يبدأ بـ https://'); return; }
     const startsAt = new Date(`${date}T${rTime}`).toISOString();
     setBusy(true); setErr('');
     const { data: rid, error } = await supabase.rpc('remote_session_save', {
@@ -202,13 +246,13 @@ export default function AddMakeupForm({ department, onCancel, onSaved, onSavedRe
   }
 
   async function save(publish: boolean) {
+    setAsk(null);
+    const m = missing();
+    if (m) { setErr(m); return; }
     if (remote) return saveRemote(publish);
-    if (sessKind === 'تجمع' && !gatherSel.length) { setErr('اختر فوجا أو مجموعة واحدة على الأقل'); return; }
-    if (!assId || !date || !slotId || !roomId) { setErr('أكمل كل الخانات'); return; }
-    if (roomBusy && (profId || !forceOk)) { setErr(profId ? 'القاعة مشغولة في هذا التوقيت، اختر قاعة شاغرة' : 'القاعة مشغولة: أكّد أنها متاحة فعلا في هذا التاريخ'); return; }
     setBusy(true); setErr('');
     const { data, error } = await supabase.rpc(profId ? 'mk_prof_request' : 'mk_admin_add', {
-      p_assignment: assId, p_date: date, p_slot: slotId, p_room: roomId, p_notes: notes,
+      p_assignment: assId, p_date: date, p_slot: slotId, p_room: roomId || null, p_notes: notes,
       ...(profId ? {} : { p_force: !!roomBusy }),
       p_kind: sessKind,
       p_groups: sessKind === 'تجمع'
@@ -329,9 +373,10 @@ export default function AddMakeupForm({ department, onCancel, onSaved, onSavedRe
             {slotOpts.map(s => <option key={s.id} value={s.id}>{s.start_time?.slice(0, 5)} – {s.end_time?.slice(0, 5)}</option>)}
           </select>
         </label>
-        <label className={`${lbl} sm:col-span-2`}><span>القاعة</span>
+        <label className={`${lbl} sm:col-span-2`}><span>{profId ? 'القاعة المقترحة (اختيارية)' : 'القاعة'}</span>
           <select value={roomId} onChange={e => { setRoomId(e.target.value); setForceOk(false); }} disabled={!date || !slotId || checking} className={sel}>
-            <option value="">{checking ? 'جارٍ التحقق...' : !date || !slotId ? 'اختر التاريخ والساعة أولا' : `اختر (${freeRooms.length} شاغرة، ${busyRooms.length} مشغولة)`}</option>
+            <option value="">{checking ? 'جارٍ التحقق...' : !date || !slotId ? 'اختر التاريخ والساعة أولا'
+              : profId ? `بلا قاعة: يحددها رئيس القسم (${freeRooms.length} شاغرة)` : `اختر (${freeRooms.length} شاغرة، ${busyRooms.length} مشغولة)`}</option>
             {freeRooms.length > 0 && (
               <optgroup label="شاغرة">
                 {freeRooms.map(r => <option key={r.id} value={r.id}>{r.name}{r.capacity ? ` — ${r.capacity} مقعد` : ''}</option>)}
@@ -344,6 +389,11 @@ export default function AddMakeupForm({ department, onCancel, onSaved, onSavedRe
             )}
           </select>
         </label>
+        {profId && date && slotId && !checking && (
+          <p className="sm:col-span-2 text-xs text-[#1a3a6b] bg-[#1a3a6b]/5 rounded-lg px-3 py-2">
+            {freeRooms.length ? 'القاعة التي تختارها اقتراح، وقد يغيّرها رئيس القسم عند الموافقة. يمكنك أيضا تركها له.' : 'لا توجد قاعة شاغرة في هذا التوقيت: أرسل الطلب دون قاعة، ويحددها رئيس القسم، أو اختر ساعة أخرى.'}
+          </p>
+        )}
         {roomBusy && !profId && (
           <div className="sm:col-span-2 bg-amber-50 border border-amber-300 rounded-xl p-3 space-y-2">
             <p className="text-sm text-amber-900"><b>تنبيه:</b> {roomBusy.room.name} مشغولة في هذا الوقت ({roomBusy.why}).</p>
@@ -364,17 +414,31 @@ export default function AddMakeupForm({ department, onCancel, onSaved, onSavedRe
 
       {err && <p className="flex items-start gap-2 text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2"><AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />{err}</p>}
 
+      {ask ? (
+        <div className="bg-amber-50 border border-amber-300 rounded-xl p-3 space-y-2">
+          <p className="text-sm text-amber-900 font-semibold">{profId ? 'تأكيد إرسال الطلب إلى رئيس القسم؟' : ask.publish ? 'تأكيد الحفظ والنشر في فيسبوك؟' : 'تأكيد الحفظ؟ تُعتمد الحصة مباشرة.'}</p>
+          <p className="text-xs text-amber-900">{summary()}</p>
+          <div className="flex gap-2">
+            <button onClick={() => save(ask.publish)} disabled={busy}
+              className="flex items-center gap-1.5 bg-green-600 text-white px-5 py-2 rounded-xl text-sm font-bold disabled:opacity-50">
+              {busy && <Loader2 className="w-4 h-4 animate-spin" />} تأكيد
+            </button>
+            <button onClick={() => setAsk(null)} disabled={busy} className="px-4 py-2 rounded-xl text-sm text-gray-600">تعديل</button>
+          </div>
+        </div>
+      ) : (
       <div className="flex gap-2 flex-wrap">
-        <button onClick={() => save(false)} disabled={busy}
+        <button onClick={() => askSave(false)} disabled={busy}
           className="flex items-center gap-1.5 bg-green-600 text-white px-5 py-2 rounded-xl text-sm font-bold disabled:opacity-50">
           {busy && <Loader2 className="w-4 h-4 animate-spin" />} {profId ? 'إرسال الطلب' : 'حفظ'}
         </button>
-        {!profId && <button onClick={() => save(true)} disabled={busy}
+        {!profId && <button onClick={() => askSave(true)} disabled={busy}
           className="flex items-center gap-1.5 bg-[#1877F2] text-white px-5 py-2 rounded-xl text-sm font-bold disabled:opacity-50">
           حفظ ونشر في فيسبوك
         </button>}
         <button onClick={onCancel} disabled={busy} className="px-4 py-2 rounded-xl text-sm text-gray-500">إلغاء</button>
       </div>
+      )}
     </div>
   );
 }

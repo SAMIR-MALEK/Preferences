@@ -2,6 +2,18 @@ import { useState, useEffect, useRef } from 'react';
 import { supabase } from '../lib/supabase';
 
 const DAYS = ['السبت', 'الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس'];
+const WEEKDAY_AR = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+const p2 = (n: number) => String(n).padStart(2, '0');
+const ymd = (d: Date) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+const dm = (d: Date) => `${p2(d.getDate())}/${p2(d.getMonth() + 1)}`;
+const addDays = (d: Date, n: number) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+// بداية الأسبوع: السبت (الجمعة تُلحق بالأسبوع القادم)
+function weekStartOf(d: Date) { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12); const g = x.getDay(); return addDays(x, g === 6 ? 0 : g === 5 ? 1 : -(g + 1)); }
+const KIND_STYLE: Record<string, { label: string; cls: string }> = {
+  'تعويضية': { label: 'حصة تعويضية', cls: 'bg-amber-50 border-amber-300 text-amber-800' },
+  'إضافية': { label: 'حصة إضافية', cls: 'bg-teal-50 border-teal-300 text-teal-800' },
+  'تجمع': { label: 'تجمع', cls: 'bg-purple-50 border-purple-300 text-purple-800' },
+};
 
 export default function TimetablePage() {
   const [levels, setLevels] = useState<any[]>([]);
@@ -15,6 +27,11 @@ export default function TimetablePage() {
   const [loading, setLoading] = useState(false);
   const [viewMode, setViewMode] = useState<'cards' | 'classic'>('classic');
   const printRef = useRef<HTMLDivElement>(null);
+  // حصص الأسبوع المقبولة (تعويضية، إضافية، تجمع، عن بعد): تظهر في الصفحة ولا تُطبع
+  const [weekStart, setWeekStart] = useState(() => weekStartOf(new Date()));
+  const [weekMk, setWeekMk] = useState<any[]>([]);
+  const [weekRemote, setWeekRemote] = useState<any[]>([]);
+  const weekDates = DAYS.map((_, i) => addDays(weekStart, i));
 
   useEffect(() => {
     const LEVEL_ORDER = [
@@ -141,21 +158,51 @@ export default function TimetablePage() {
     if (selectedLevel && selectedSection) loadSchedule();
   }, [selectedLevel, selectedSection, selectedGroup, timeSlots]);
 
+  useEffect(() => {
+    setWeekMk([]); setWeekRemote([]);
+    if (!selectedLevel || !selectedSection) return;
+    let live = true;
+    supabase.rpc('tt_week_sessions', {
+      p_level: selectedLevel, p_section: selectedSection, p_group: selectedGroup || 0,
+      p_from: ymd(weekStart), p_to: ymd(addDays(weekStart, 5)),
+    }).then(({ data }) => {
+      if (!live || !data) return;
+      setWeekMk(((data as any).makeup || []).map((m: any) => ({
+        id: 'mk-' + m.id, extra: true, kind: m.kind || 'تعويضية', date: m.date,
+        day: WEEKDAY_AR[new Date(m.date + 'T12:00:00').getDay()],
+        start_time: m.start_time, end_time: m.end_time, slot_number: 0,
+        module_name: m.module || '—', prof_name: m.prof || '—', room: m.room || '—',
+        teaching_type: m.teaching_type, section: m.section, group: m.group,
+      })));
+      setWeekRemote((data as any).remote || []);
+    });
+    return () => { live = false; };
+  }, [selectedLevel, selectedSection, selectedGroup, weekStart]);
+
   // محاضرات عن بعد: حصة بلا وقت ولا قاعة
   const remoteRows = rows.filter((r: any) => !r.day);
 
-  const byDay = DAYS.map(day => ({
+  const buildByDay = (list: any[]) => DAYS.map(day => ({
     day,
-    slots: rows.filter((s: any) => s.day === day).sort((a: any, b: any) => a.slot_number - b.slot_number),
+    slots: list.filter((s: any) => s.day === day).sort((a: any, b: any) => String(a.start_time).localeCompare(String(b.start_time)) || a.slot_number - b.slot_number),
   })).filter(d => d.slots.length > 0);
 
   // جميع أوقات الحصص الفريدة للجدول الكلاسيكي
-  const uniqueSlots = [...new Map(
-    rows.filter((r: any) => r.start_time).map((r: any) => [
+  const buildSlots = (list: any[]) => [...new Map(
+    list.filter((r: any) => r.start_time).map((r: any) => [
       `${r.start_time}-${r.end_time}`,
       { start_time: r.start_time, end_time: r.end_time, slot_number: r.slot_number }
     ])
-  ).values()].sort((a, b) => a.slot_number - b.slot_number);
+  ).values()].sort((a, b) => String(a.start_time).localeCompare(String(b.start_time)));
+
+  // الطباعة: التوقيت الثابت فقط. العرض: التوقيت + حصص الأسبوع
+  const byDay = buildByDay(rows);
+  const uniqueSlots = buildSlots(rows);
+  const shown = [...rows, ...weekMk];
+  const byDayShown = buildByDay(shown);
+  const slotsShown = buildSlots(shown);
+  const thisWeek = ymd(weekStart) === ymd(weekStartOf(new Date()));
+  const weekCount = weekMk.length + weekRemote.length;
 
   const levelName = levels.find(l => l.id === selectedLevel)?.name_ar || '';
 
@@ -330,16 +377,40 @@ ${remoteRows.length ? `<div style="margin-top:16px;border:1px solid #ddd6fe;back
               </button>
             </div>
 
+            {/* الأسبوع: حصص هذا الأسبوع تظهر في التوقيت، ولا تدخل في الطباعة */}
+            <div className="bg-white rounded-2xl px-4 py-3 flex items-center justify-between gap-2 flex-wrap shadow-sm">
+              <div className="flex items-center gap-1">
+                <button onClick={() => setWeekStart(addDays(weekStart, -7))} className="px-2.5 py-1 rounded-lg bg-gray-100 text-gray-700 text-sm" aria-label="الأسبوع السابق">›</button>
+                <span className="text-sm font-bold text-[#1a3a6b] px-2">أسبوع {dm(weekStart)} – {dm(addDays(weekStart, 5))}</span>
+                <button onClick={() => setWeekStart(addDays(weekStart, 7))} className="px-2.5 py-1 rounded-lg bg-gray-100 text-gray-700 text-sm" aria-label="الأسبوع القادم">‹</button>
+                {!thisWeek && <button onClick={() => setWeekStart(weekStartOf(new Date()))} className="text-xs text-[#1a3a6b] underline mr-1">هذا الأسبوع</button>}
+              </div>
+              <span className="text-xs text-gray-500">{weekCount ? `${weekCount} حصة مبرمجة هذا الأسبوع (لا تظهر في PDF)` : 'لا حصص مبرمجة إضافية هذا الأسبوع'}</span>
+            </div>
+
             {/* عرض البطاقات */}
             {viewMode === 'cards' && (
               <div className="space-y-4">
-                {byDay.map(({ day, slots }) => (
+                {byDayShown.map(({ day, slots }) => (
                   <div key={day} className="bg-white rounded-2xl overflow-hidden shadow-sm">
-                    <div className="bg-[#1a3a6b] px-5 py-3">
+                    <div className="bg-[#1a3a6b] px-5 py-3 flex items-baseline gap-2">
                       <h3 className="text-white font-bold text-sm">{day}</h3>
+                      <span className="text-white/60 text-xs">{dm(weekDates[DAYS.indexOf(day)])}</span>
                     </div>
                     <div className="divide-y divide-gray-50">
-                      {slots.map((s: any) => (
+                      {slots.map((s: any) => s.extra ? (
+                        <div key={s.id} className={`flex items-center gap-4 px-5 py-4 border-r-4 ${KIND_STYLE[s.kind]?.cls || KIND_STYLE['تعويضية'].cls}`}>
+                          <div className="text-center min-w-[110px]">
+                            <p className="font-bold text-sm">{s.start_time} — {s.end_time}</p>
+                          </div>
+                          <div className="w-px h-10 bg-gray-200" />
+                          <div className="flex-1 min-w-0">
+                            <p className="text-[11px] font-black">{KIND_STYLE[s.kind]?.label || s.kind} — {dm(new Date(s.date + 'T12:00:00'))}</p>
+                            <p className="font-bold text-gray-800 text-sm leading-tight">{s.module_name}</p>
+                            <p className="text-xs text-gray-600 mt-0.5">{s.teaching_type === 'محاضرة' ? 'محاضرة' : 'أعمال موجهة'}{s.room !== '—' ? ` • [ ${s.room} ]` : ''}{s.prof_name !== '—' ? ` • أ. ${s.prof_name}` : ''}</p>
+                          </div>
+                        </div>
+                      ) : (
                         <div key={s.id} className="flex items-center gap-4 px-5 py-4">
                           <div className="text-center min-w-[110px]">
                             <p className="text-[#1a3a6b] font-bold text-sm">{s.start_time} — {s.end_time}</p>
@@ -373,13 +444,13 @@ ${remoteRows.length ? `<div style="margin-top:16px;border:1px solid #ddd6fe;back
                     <thead>
                       <tr className="bg-[#1a3a6b] text-white">
                         <th className="border border-[#1a3a6b]/30 px-3 py-3 text-center font-bold" style={{ width: '110px' }}>الوقت</th>
-                        {DAYS.map(day => (
-                          <th key={day} className="border border-[#1a3a6b]/30 px-3 py-3 text-center font-bold">{day}</th>
+                        {DAYS.map((day, i) => (
+                          <th key={day} className="border border-[#1a3a6b]/30 px-3 py-3 text-center font-bold">{day}<span className="block text-[10px] font-normal text-white/60">{dm(weekDates[i])}</span></th>
                         ))}
                       </tr>
                     </thead>
                     <tbody>
-                      {uniqueSlots.map((slot, idx) => (
+                      {slotsShown.map((slot, idx) => (
                         <tr key={idx} className={idx % 2 === 0 ? 'bg-white' : 'bg-gray-50/50'}>
                           <td className="border border-gray-200 px-2 py-3 text-center font-bold text-[#1a3a6b] whitespace-nowrap bg-slate-50" style={{ width: '110px' }}>
                             <p className="text-xs">{slot.start_time}</p>
@@ -387,11 +458,21 @@ ${remoteRows.length ? `<div style="margin-top:16px;border:1px solid #ddd6fe;back
                           </td>
                           {DAYS.map(day => {
                             const entry = rows.find((r: any) => r.day === day && r.start_time === slot.start_time && r.end_time === slot.end_time);
-                            if (!entry) return (
+                            const extras = weekMk.filter((r: any) => r.day === day && r.start_time === slot.start_time && r.end_time === slot.end_time);
+                            if (!entry && !extras.length) return (
                               <td key={day} className="border border-gray-200 px-2 py-3 text-center text-gray-200">—</td>
                             );
                             return (
                               <td key={day} className="border border-gray-200 px-2 py-2 text-center align-top">
+                                {extras.map((x: any) => (
+                                  <div key={x.id} className={`border rounded-lg px-1.5 py-1 mb-1 ${KIND_STYLE[x.kind]?.cls || KIND_STYLE['تعويضية'].cls}`}>
+                                    <p className="text-[9px] font-black">{KIND_STYLE[x.kind]?.label || x.kind}</p>
+                                    <p className="font-bold text-gray-800 leading-tight text-[11px]">{x.module_name}</p>
+                                    {x.room !== '—' && <p className="text-[10px] font-bold">[ {x.room} ]</p>}
+                                    {x.prof_name !== '—' && <p className="text-gray-500 text-[10px] leading-tight">أ. {x.prof_name}</p>}
+                                  </div>
+                                ))}
+                                {entry && <>
                                 <p className="font-bold text-gray-800 leading-tight text-[11px] mb-1">{entry.module_name}</p>
                                 <p style={{color:'#b45309',fontWeight:'bold',fontSize:'11px',marginBottom:'2px',display:'block'}}>[ {entry.room} ]</p>
                                 {entry.prof_name !== '—' && (
@@ -400,6 +481,7 @@ ${remoteRows.length ? `<div style="margin-top:16px;border:1px solid #ddd6fe;back
                                 <span className={`inline-block mt-1 px-1.5 py-0.5 rounded-full text-[9px] font-medium ${entry.teaching_type === 'محاضرة' ? 'bg-blue-50 text-blue-600' : 'bg-teal-50 text-teal-600'}`}>
                                   {entry.teaching_type === 'محاضرة' ? 'محاضرة' : 'أعمال موجهة'}
                                 </span>
+                                </>}
                               </td>
                             );
                           })}
@@ -408,6 +490,28 @@ ${remoteRows.length ? `<div style="margin-top:16px;border:1px solid #ddd6fe;back
                     </tbody>
                   </table>
                 </div>
+              </div>
+            )}
+
+            {weekRemote.length > 0 && (
+              <div className="bg-indigo-50 border border-indigo-200 rounded-2xl p-4 space-y-2">
+                <h3 className="font-bold text-indigo-800 text-sm">حصص عن بعد هذا الأسبوع</h3>
+                {weekRemote.map((r: any) => {
+                  const d = new Date(r.starts_at);
+                  const lec = r.teaching_type === 'محاضرة' || r.teaching_type === 'lecture';
+                  return (
+                    <div key={r.id} className="bg-white rounded-xl px-3 py-2 border border-indigo-100 space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="font-bold text-sm text-gray-800 min-w-0">{r.module}</p>
+                        <span className="text-xs px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 font-bold shrink-0">عن بعد</span>
+                      </div>
+                      <p className="text-xs text-gray-500">
+                        {WEEKDAY_AR[d.getDay()]} {dm(d)} على {p2(d.getHours())}:{p2(d.getMinutes())} • {lec ? 'محاضرة' : `أعمال موجهة — ف${p2(r.group)}`}{r.prof ? ` • أ. ${r.prof}` : ''}
+                      </p>
+                      <a href={r.link} target="_blank" rel="noopener noreferrer" dir="ltr" className="block text-xs text-blue-600 underline break-all text-left">{r.link}</a>
+                    </div>
+                  );
+                })}
               </div>
             )}
 

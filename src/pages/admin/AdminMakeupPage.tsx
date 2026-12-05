@@ -27,6 +27,14 @@ export default function AdminMakeupPage() {
   const [reviewingId, setReviewingId] = useState<string | null>(null);
   const [notes, setNotes] = useState('');
   const [openNoteId, setOpenNoteId] = useState<string | null>(null);
+  // المراجعة: القاعة (يختارها رئيس القسم أو يغيّرها) والتأكيد قبل القرار
+  const [rvRoom, setRvRoom] = useState('');
+  const [rvFree, setRvFree] = useState<any[]>([]);
+  const [rvBusy, setRvBusy] = useState<{ room: any; why: string }[]>([]);
+  const [rvForce, setRvForce] = useState(false);
+  const [rvChecking, setRvChecking] = useState(false);
+  const [rvAsk, setRvAsk] = useState<{ action: 'approved' | 'rejected'; publish: boolean } | null>(null);
+  const [rvErr, setRvErr] = useState('');
 
   const isDeptHead = user?.admin?.role === 'dept_head';
   const department = user?.admin?.department; // 'عام' | 'خاص'
@@ -47,7 +55,7 @@ export default function AdminMakeupPage() {
       .from('makeup_requests')
       .select(`
         id, status, requested_date, notes, created_at, reviewed_at,
-        assignment_id, fb_post_id, created_by_admin, kind, group_list,
+        assignment_id, fb_post_id, created_by_admin, kind, group_list, room_id, time_slot_id,
         time_slot:time_slots ( day, start_time, end_time ),
         room:rooms ( name, code, capacity ),
         professor:professors ( last_name, first_name )
@@ -95,29 +103,61 @@ export default function AdminMakeupPage() {
     return list;
   }
 
-  async function review(id: string, action: 'approved' | 'rejected', publish = false) {
-    setReviewingId(id);
-    const { data: adminData } = await supabase
-      .from('admins')
-      .select('id')
-      .eq('user_id', user?.id)
-      .maybeSingle();
+  // فتح المراجعة: القاعات الشاغرة والمشغولة في تاريخ الحصة وساعتها
+  async function openReview(req: any) {
+    setOpenNoteId(req.id); setNotes(''); setRvAsk(null); setRvErr(''); setRvForce(false);
+    setRvRoom(''); setRvFree([]); setRvBusy([]); setRvChecking(true);
+    const { data: rooms } = await supabase.from('rooms').select('id, name, code, capacity').eq('is_active', true).order('name');
+    const { data: ts } = await supabase.from('time_slots').select('id, day, start_time, end_time');
+    const norm = (d: any) => String(d || '').trim().replace('إ', 'ا').toLowerCase();
+    const cur = (ts || []).find((x: any) => x.id === req.time_slot_id);
+    const sameIds = cur ? (ts || []).filter((x: any) => norm(x.day) === norm(cur.day) && x.start_time === cur.start_time && x.end_time === cur.end_time).map((x: any) => x.id) : [req.time_slot_id];
+    const { data: b1 } = await supabase.from('makeup_requests')
+      .select('id, room_id, status, assignment:assignments ( module:modules ( name_ar ) )')
+      .in('time_slot_id', sameIds).eq('requested_date', req.requested_date).in('status', ['pending', 'approved']).neq('id', req.id);
+    const { data: b2 } = await supabase.from('schedules')
+      .select('room_id, custom_module, assignment:assignments ( module:modules ( name_ar ) )')
+      .in('time_slot_id', sameIds).eq('academic_year', ACADEMIC_YEAR);
+    const one = (x: any) => (Array.isArray(x) ? x[0] : x);
+    const why = new Map<string, string>();
+    for (const b of (b2 as any[]) || []) {
+      const m = b.custom_module || one(one(b.assignment)?.module)?.name_ar || '';
+      why.set(b.room_id, `حصة في التوقيت${m ? `: ${m}` : ''}`);
+    }
+    for (const b of (b1 as any[]) || []) {
+      const m = one(one(b.assignment)?.module)?.name_ar || '';
+      why.set(b.room_id, `${b.status === 'pending' ? 'طلب آخر قيد المراجعة' : 'حصة مبرمجة'}${m ? `: ${m}` : ''}`);
+    }
+    const all = (rooms as any[]) || [];
+    setRvFree(all.filter(r => !why.has(r.id)));
+    setRvBusy(all.filter(r => why.has(r.id)).map(r => ({ room: r, why: why.get(r.id)! })));
+    setRvRoom(req.room_id || '');
+    setRvChecking(false);
+  }
 
-    await supabase
-      .from('makeup_requests')
-      .update({
-        status: action,
-        reviewed_by: adminData?.id,
-        reviewed_at: new Date().toISOString(),
-        notes: notes.trim() || null,
-      })
-      .eq('id', id);
-
+  async function review(req: any, action: 'approved' | 'rejected', publish = false) {
+    const id = req.id;
+    setReviewingId(id); setRvErr('');
+    const roomBusy = rvBusy.some(b => b.room.id === rvRoom);
+    const { error } = await supabase.rpc('mk_review', {
+      p_id: id, p_ok: action === 'approved', p_room: action === 'approved' ? rvRoom || null : null,
+      p_note: notes.trim() || null, p_force: action === 'approved' && roomBusy && rvForce,
+    });
+    setReviewingId(null); setRvAsk(null);
+    if (error) { setRvErr(error.message); return; }
     setNotes('');
     setOpenNoteId(null);
-    setReviewingId(null);
     const list = await load();
     if (publish) setFbReq(list.find((r: any) => r.id === id) || null);
+  }
+
+  function askReview(action: 'approved' | 'rejected', publish = false) {
+    setRvErr('');
+    if (action === 'approved') {
+      if (!rvRoom) { setRvErr('اختر القاعة قبل الموافقة'); return; }
+      if (rvBusy.some(b => b.room.id === rvRoom) && !rvForce) { setRvErr('القاعة مشغولة: اختر قاعة شاغرة أو أكّد أنها متاحة فعلا'); return; }
+    }
+    setRvAsk({ action, publish });
   }
 
   const filtered = filter === 'all' ? requests : requests.filter(r => r.status === filter);
@@ -246,13 +286,15 @@ export default function AdminMakeupPage() {
                         </span>
                         <span className="flex items-center gap-1">
                           <MapPin className="w-3 h-3" />
-                          {req.room?.name} ({req.room?.code}) — {req.room?.capacity} مقعد
+                          {req.room
+                            ? `${req.room.name}${req.room.code ? ` (${req.room.code})` : ''}${req.room.capacity ? ` — ${req.room.capacity} مقعد` : ''}${req.status === 'pending' ? ' (اقتراح الأستاذ)' : ''}`
+                            : 'لم يقترح الأستاذ قاعة'}
                         </span>
                       </div>
 
                       {/* ملاحظة موجودة */}
                       {req.notes && (
-                        <p className="text-xs text-gray-500 bg-gray-50 rounded-lg px-3 py-2">
+                        <p className="text-xs text-gray-500 bg-gray-50 rounded-lg px-3 py-2 whitespace-pre-line">
                           ملاحظة: {req.notes}
                         </p>
                       )}
@@ -267,7 +309,7 @@ export default function AdminMakeupPage() {
                     )}
                     {req.status === 'pending' && (
                       <button
-                        onClick={() => setOpenNoteId(isOpen ? null : req.id)}
+                        onClick={() => (isOpen ? setOpenNoteId(null) : openReview(req))}
                         className="flex items-center gap-1 text-xs text-[#1a3a6b] bg-[#1a3a6b]/10 hover:bg-[#1a3a6b]/20 px-3 py-1.5 rounded-lg transition-colors flex-shrink-0">
                         {isOpen ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
                         مراجعة
@@ -278,6 +320,32 @@ export default function AdminMakeupPage() {
                   {/* منطقة المراجعة */}
                   {req.status === 'pending' && isOpen && (
                     <div className="mt-4 border-t border-gray-100 pt-4 space-y-3">
+                        <label className="block text-xs font-semibold text-gray-600 space-y-1">
+                          <span>القاعة {req.room_id ? '(اقترحها الأستاذ، ويمكنك تغييرها)' : '(لم يقترح الأستاذ قاعة: اخترها)'}</span>
+                          <select value={rvRoom} onChange={e => { setRvRoom(e.target.value); setRvForce(false); setRvAsk(null); }} disabled={rvChecking}
+                            className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm bg-white disabled:opacity-40">
+                            <option value="">{rvChecking ? 'جارٍ التحقق...' : `اختر (${rvFree.length} شاغرة)`}</option>
+                            {rvFree.length > 0 && (
+                              <optgroup label="شاغرة">
+                                {rvFree.map(r => <option key={r.id} value={r.id}>{r.name}{r.capacity ? ` — ${r.capacity} مقعد` : ''}{r.id === req.room_id ? ' ← اقتراح الأستاذ' : ''}</option>)}
+                              </optgroup>
+                            )}
+                            {rvBusy.length > 0 && (
+                              <optgroup label="مشغولة (للتأكد يدويا)">
+                                {rvBusy.map(b => <option key={b.room.id} value={b.room.id}>⚠ {b.room.name} — {b.why}</option>)}
+                              </optgroup>
+                            )}
+                          </select>
+                        </label>
+                      {rvBusy.find(b => b.room.id === rvRoom) && (
+                        <div className="bg-amber-50 border border-amber-300 rounded-xl p-3 space-y-2">
+                          <p className="text-sm text-amber-900"><b>تنبيه:</b> القاعة مشغولة في هذا الوقت ({rvBusy.find(b => b.room.id === rvRoom)?.why}).</p>
+                          <label className="flex items-center gap-2 text-sm text-amber-900 font-semibold">
+                            <input type="checkbox" checked={rvForce} onChange={e => { setRvForce(e.target.checked); setRvAsk(null); }} />
+                            تأكدت أن القاعة متاحة فعلا في هذا التاريخ
+                          </label>
+                        </div>
+                      )}
                       <textarea
                         value={notes}
                         onChange={e => setNotes(e.target.value)}
@@ -285,25 +353,42 @@ export default function AdminMakeupPage() {
                         rows={2}
                         className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm resize-none focus:outline-none focus:border-[#1a3a6b]"
                       />
+                      {rvErr && <p className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2">{rvErr}</p>}
+                      {rvAsk ? (
+                        <div className={`rounded-xl p-3 space-y-2 border ${rvAsk.action === 'approved' ? 'bg-green-50 border-green-300' : 'bg-red-50 border-red-300'}`}>
+                          <p className="text-sm font-semibold text-gray-800">
+                            {rvAsk.action === 'approved'
+                              ? `تأكيد الموافقة${rvAsk.publish ? ' والنشر في فيسبوك' : ''}؟ الحصة في ${[...rvFree, ...rvBusy.map(b => b.room)].find(r => r.id === rvRoom)?.name || ''}، وتظهر للطلبة في التوقيت.`
+                              : 'تأكيد رفض الطلب؟ يراه الأستاذ مرفوضا في قائمة طلباته.'}
+                          </p>
+                          <div className="flex gap-2">
+                            <button onClick={() => review(req, rvAsk.action, rvAsk.publish)} disabled={reviewingId === req.id}
+                              className={`text-white px-5 py-2 rounded-xl text-xs font-bold disabled:opacity-50 ${rvAsk.action === 'approved' ? 'bg-green-600' : 'bg-red-500'}`}>
+                              تأكيد
+                            </button>
+                            <button onClick={() => setRvAsk(null)} className="text-xs text-gray-500 px-3 py-2">تراجع</button>
+                          </div>
+                        </div>
+                      ) : (
                       <div className="flex items-center gap-2 flex-wrap">
                         <button
-                          onClick={() => review(req.id, 'approved')}
-                          disabled={reviewingId === req.id}
+                          onClick={() => askReview('approved')}
+                          disabled={reviewingId === req.id || rvChecking}
                           className="flex items-center gap-1.5 bg-green-600 hover:bg-green-700 disabled:opacity-50 text-white px-5 py-2 rounded-xl text-xs font-bold transition-colors">
                           <CheckCircle className="w-3.5 h-3.5" />
                           موافقة
                         </button>
                         {canFb && (
                           <button
-                            onClick={() => review(req.id, 'approved', true)}
-                            disabled={reviewingId === req.id}
+                            onClick={() => askReview('approved', true)}
+                            disabled={reviewingId === req.id || rvChecking}
                             className="flex items-center gap-1.5 bg-[#1877F2] hover:opacity-90 disabled:opacity-50 text-white px-5 py-2 rounded-xl text-xs font-bold transition-colors">
                             <CheckCircle className="w-3.5 h-3.5" />
                             موافقة ونشر في فيسبوك
                           </button>
                         )}
                         <button
-                          onClick={() => review(req.id, 'rejected')}
+                          onClick={() => askReview('rejected')}
                           disabled={reviewingId === req.id}
                           className="flex items-center gap-1.5 bg-red-500 hover:bg-red-600 disabled:opacity-50 text-white px-5 py-2 rounded-xl text-xs font-bold transition-colors">
                           <XCircle className="w-3.5 h-3.5" />
@@ -315,6 +400,7 @@ export default function AdminMakeupPage() {
                           إلغاء
                         </button>
                       </div>
+                      )}
                     </div>
                   )}
                 </div>
