@@ -518,6 +518,8 @@ export default function ProfessorDashboard() {
             onOpenTutorat={() => setTab('tutorat')}
             absencesOpen={hasTD}
             onOpenAbsences={() => setTab('absences')}
+            makeupOpen={!isVacataire}
+            onOpenMakeup={() => setTab('makeup')}
           />
         )}
         {tab === 'home' && hasResults && resultsPublished && (
