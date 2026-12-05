@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { supabase } from '../../lib/supabase';
+import { supabase, callEdgeFunction } from '../../lib/supabase';
 import { Loader2, AlertCircle } from 'lucide-react';
 
 // رئيس القسم يبرمج حصة مقبولة مباشرة (مقاييس قسمه فقط): تعويضية، إضافية، أو تجمع
@@ -190,11 +190,13 @@ export default function AddMakeupForm({ department, onCancel, onSaved, onSavedRe
     if (!/^https?:\/\/\S+$/i.test(rLink.trim())) { setErr('الرابط غير صحيح: يجب أن يبدأ بـ https://'); return; }
     const startsAt = new Date(`${date}T${rTime}`).toISOString();
     setBusy(true); setErr('');
-    const { error } = await supabase.rpc('remote_session_save', {
+    const { data: rid, error } = await supabase.rpc('remote_session_save', {
       p_id: null, p_assignment_id: assId, p_starts_at: startsAt, p_link: rLink.trim(),
     });
     setBusy(false);
     if (error) { setErr(error.message); return; }
+    // الأستاذ: بريد إلى رئيس القسم ونيابة العمادة (لا يعطّل الطلب إن فشل)
+    if (profId && rid) callEdgeFunction('notify-session-request', { kind: 'remote', id: rid }).catch(() => {});
     const a = ass.find(x => x.id === assId);
     onSavedRemote?.({ startsAt, module: a?.module?.name_ar || '' }, publish);
   }
@@ -216,6 +218,7 @@ export default function AddMakeupForm({ department, onCancel, onSaved, onSavedRe
     });
     setBusy(false);
     if (error) { setErr(error.message); return; }
+    if (profId && data) callEdgeFunction('notify-session-request', { kind: 'makeup', id: data }).catch(() => {});
     onSaved(data as string, publish);
   }
 
