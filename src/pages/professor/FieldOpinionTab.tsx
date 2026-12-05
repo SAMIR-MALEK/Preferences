@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { Loader2, CheckCircle2, AlertCircle, ChevronDown, ChevronUp } from 'lucide-react';
 import { ThesisTitle } from '../../components/ThesisTitle';
-import { FO_ROLE, FO_DEADLINE_LABEL } from '../../components/FieldOpinionsView';
+import { FO_ROLE, FO_DEADLINE_LABEL, NotSent } from '../../components/FieldOpinionsView';
 
 // مسؤول الميدان / الشعبة / التخصص: يطّلع على عناوين المذكرات (دون أسماء) ويبدي رأيا واحدا لكل تخصص.
 
@@ -50,6 +50,8 @@ export default function FieldOpinionTab({ onChanged }: { onChanged?: () => void 
         </p>
       </div>
 
+      <NotSent list={data?.not_sent || []} />
+
       {specs.length === 0 && (
         <div className="bg-white rounded-2xl border border-gray-100 p-8 text-center text-sm text-gray-400">لا توجد عناوين معروضة عليك</div>
       )}
@@ -69,10 +71,13 @@ export default function FieldOpinionTab({ onChanged }: { onChanged?: () => void 
             {shown && (
               <div className="border-t border-gray-100 px-5 py-4 space-y-4">
                 <ol className="space-y-2">
-                  {(s.titles || []).map((t: string, i: number) => (
+                  {(s.titles || []).map((t: any, i: number) => (
                     <li key={i} className="flex gap-2 text-sm text-gray-800">
                       <span className="text-gray-400 text-xs w-6 shrink-0 pt-0.5">{i + 1}.</span>
-                      <ThesisTitle t={t} className="flex-1 min-w-0 leading-relaxed" />
+                      <div className="flex-1 min-w-0">
+                        <ThesisTitle t={t.title} className="leading-relaxed" />
+                        <p className="text-xs text-[#1a3a6b] mt-0.5">أ. {t.prof}</p>
+                      </div>
                     </li>
                   ))}
                 </ol>

@@ -2,7 +2,8 @@
 -- رأي مسؤولي الميدان والشعبة والتخصصات في عناوين المذكرات (قبل اللجنة العلمية)
 --   • مسؤول التخصص: عناوين تخصصه فقط. مسؤول الميدان ومسؤول الشعبة: كل التخصصات.
 --   • رأي واحد (نص حر) لكل تخصص، قابل للتعديل إلى غاية الأجل: الثلاثاء 08/12/2026 على 12:00.
---   • العناوين تُعرض دون أسماء الأساتذة.
+--   • العناوين تُعرض بأسماء الأساتذة، مع قائمة الأساتذة الذين لم يرسلوا عناوينهم
+--     (دون المعفيين: الأساتذة في حالة استيداع).
 --   • الآراء يراها فقط: رئيسا القسمين (كلٌّ قسمه)، نائب العميد والعميد (والمشرف العام).
 --     لا يراها أصحاب العناوين ولا بقية الأساتذة.
 -- لا يغيّر أي عنوان ولا أي جدول قائم.
@@ -19,6 +20,22 @@ create table if not exists public.thesis_field_opinions (
 );
 alter table public.thesis_field_opinions enable row level security;
 revoke all on public.thesis_field_opinions from anon, authenticated;
+
+-- الأساتذة المعفيون من اقتراح العناوين (استيداع...)
+create table if not exists public.thesis_proposal_exempt (
+  professor_id  uuid not null,
+  academic_year text not null default '2026-2027',
+  reason        text,
+  primary key (professor_id, academic_year)
+);
+alter table public.thesis_proposal_exempt enable row level security;
+revoke all on public.thesis_proposal_exempt from anon, authenticated;
+
+insert into public.thesis_proposal_exempt (professor_id, reason)
+select id, 'استيداع' from public.professors
+ where (trim(last_name) = 'عياش' and trim(first_name) = 'حمزة')
+    or (trim(last_name) = 'عطوي' and trim(first_name) = 'مريم')
+on conflict do nothing;
 
 -- الأجل
 create or replace function public.tfo_deadline() returns timestamptz language sql immutable as $$
@@ -45,14 +62,31 @@ language sql stable security definer set search_path = public as $$
    group by l.id, l.name_ar, l.department, l.speciality
 $$;
 
--- عناوين تخصص (دون أسماء)
+-- عناوين تخصص مع اسم الأستاذ
 create or replace function public.tfo_titles(p_spec text) returns jsonb
 language sql stable security definer set search_path = public as $$
-  select coalesce(jsonb_agg(p.title_ar order by p.title_ar), '[]'::jsonb)
+  select coalesce(jsonb_agg(jsonb_build_object('title', p.title_ar,
+           'prof', trim(coalesce(pr.last_name, '') || ' ' || coalesce(pr.first_name, '')))
+           order by pr.last_name, pr.first_name, p.proposal_order, p.title_ar), '[]'::jsonb)
     from thesis_proposals p
+    left join professors pr on pr.id = p.professor_id
    where coalesce(p.level_id::text, p.speciality::text) = p_spec
      and (p.academic_year = tc_year() or p.academic_year is null)
      and p.status in ('مُرسَل', 'مقبول')
+$$;
+
+-- الأساتذة الدائمون الذين لم يرسلوا أي عنوان (دون المتعاقدين والمعفيين)
+create or replace function public.tfo_not_sent() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(trim(coalesce(pr.last_name, '') || ' ' || coalesce(pr.first_name, ''))
+           order by pr.last_name, pr.first_name), '[]'::jsonb)
+    from professors pr
+   where pr.rank in ('أستاذ التعليم العالي', 'أستاذ محاضر - أ', 'أستاذ محاضر - ب', 'أستاذ مساعد - أ', 'أستاذ مساعد - ب')
+     and upper(coalesce(pr.username, '')) not like 'V%'
+     and not exists (select 1 from thesis_proposal_exempt e where e.professor_id = pr.id and e.academic_year = tc_year())
+     and not exists (select 1 from thesis_proposals p where p.professor_id = pr.id
+                       and (p.academic_year = tc_year() or p.academic_year is null)
+                       and p.status in ('مُرسَل', 'مقبول', 'مرفوض'))
 $$;
 
 -- هل لي هذا الدور على هذا التخصص؟
@@ -72,6 +106,7 @@ language sql stable security definer set search_path = public as $$
   select case when tc_me() is null then null else jsonb_build_object(
     'deadline', tfo_deadline(),
     'open', now() < tfo_deadline(),
+    'not_sent', tfo_not_sent(),
     'specs', coalesce((
       select jsonb_agg(jsonb_build_object(
                'spec_id', s.spec_id, 'spec_name', s.spec_name, 'department', s.department, 'n', s.n,
@@ -120,6 +155,7 @@ begin
   return jsonb_build_object(
     'deadline', tfo_deadline(),
     'open', now() < tfo_deadline(),
+    'not_sent', tfo_not_sent(),
     'specs', coalesce((
       select jsonb_agg(jsonb_build_object(
                'spec_id', s.spec_id, 'spec_name', s.spec_name, 'department', s.department, 'n', s.n,
@@ -143,8 +179,12 @@ begin
 end; $$;
 
 -- الصلاحيات: الدوال المساعدة للاستعمال الداخلي فقط
-revoke all on function public.tfo_specs(), public.tfo_titles(text), public.tfo_can(text, text), public.tfo_view_all() from public, anon, authenticated;
+revoke all on function public.tfo_specs(), public.tfo_titles(text), public.tfo_not_sent(), public.tfo_can(text, text), public.tfo_view_all() from public, anon, authenticated;
 revoke all on function public.tfo_my_view(), public.tfo_save(text, text, text), public.tfo_admin_view() from public, anon;
 grant execute on function public.tfo_my_view(), public.tfo_save(text, text, text), public.tfo_admin_view() to authenticated;
 
-select 'thesis_field_opinions ok' as status;
+-- للتحقق: الأستاذان المعفيان كما وُجدا في قاعدة البيانات (يجب أن يظهر اسمان)
+select 'معفى: ' || trim(pr.last_name || ' ' || pr.first_name) as status
+  from thesis_proposal_exempt e join professors pr on pr.id = e.professor_id
+union all
+select 'thesis_field_opinions ok';

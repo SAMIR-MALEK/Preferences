@@ -13,6 +13,21 @@ export const FO_ROLE: Record<string, string> = {
 export const FO_DEADLINE_LABEL = 'الثلاثاء 08 ديسمبر 2026 على 12:00';
 const DEPT: Record<string, string> = { 'عام': 'القانون العام', 'خاص': 'القانون الخاص' };
 
+// الأساتذة الذين لم يرسلوا عناوينهم (دون المتعاقدين والمعفيين)
+export function NotSent({ list }: { list: string[] }) {
+  const [open, setOpen] = useState(false);
+  if (!list.length) return null;
+  return (
+    <div className="bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3">
+      <button onClick={() => setOpen(!open)} className="w-full flex items-center justify-between gap-2 text-right">
+        <span className="text-sm font-bold text-amber-900">لم يرسلوا عناوينهم: {list.length} أستاذا</span>
+        <span className="text-xs text-amber-700">{open ? 'إخفاء' : 'عرض'}</span>
+      </button>
+      {open && <p className="text-xs text-amber-900 leading-loose mt-2">{list.join('، ')}</p>}
+    </div>
+  );
+}
+
 export default function FieldOpinionsView() {
   const [data, setData] = useState<any>(null);
   const [err, setErr] = useState('');
@@ -46,6 +61,7 @@ export default function FieldOpinionsView() {
         <span className="text-xs font-bold rounded-full px-3 py-1 bg-[#1a3a6b]/10 text-[#1a3a6b]">{done} رأيا من {all.length} منتظرا</span>
       </div>
 
+      {(data.not_sent || []).length > 0 && <div className="px-5 pt-4"><NotSent list={data.not_sent} /></div>}
       {specs.length === 0 ? (
         <p className="px-5 py-6 text-sm text-gray-400 text-center">لا توجد تخصصات بعناوين مرسلة</p>
       ) : (
