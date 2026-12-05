@@ -54,7 +54,7 @@ export default function FieldOpinionsView() {
           <div>
             <h3 className="font-bold text-gray-800 text-sm">آراء مسؤولي الميدان والشعبة والتخصصات</h3>
             <p className="text-xs text-gray-500 mt-0.5">
-              {data.open ? `مفتوح إلى غاية ${FO_DEADLINE_LABEL}` : 'انتهى أجل إبداء الرأي'} — لا يراها أصحاب العناوين.
+              {data.open ? `مفتوح إلى غاية ${FO_DEADLINE_LABEL}` : 'انتهى أجل إبداء الرأي'} 
             </p>
           </div>
         </div>
