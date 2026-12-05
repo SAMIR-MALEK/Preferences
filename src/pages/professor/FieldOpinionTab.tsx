@@ -43,7 +43,6 @@ export default function FieldOpinionTab({ onChanged }: { onChanged?: () => void 
         <h2 className="font-bold">إبداء الرأي في عناوين مذكرات الماستر</h2>
         <p className="text-xs text-gray-300 mt-1 leading-relaxed">
           اطّلع على قائمة العناوين المقترحة في كل تخصص، واكتب رأيا عاما واحدا فيها قبل عرضها على اللجنة العلمية.
-          رأيك يطّلع عليه رئيس القسم ونائب العميد والعميد فقط.
         </p>
         <p className={`text-xs font-bold mt-2 ${isOpen ? 'text-[#c9a227]' : 'text-red-300'}`}>
           {isOpen ? `آخر أجل: ${FO_DEADLINE_LABEL}` : 'انتهى أجل إبداء الرأي'}
