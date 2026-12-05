@@ -17,6 +17,8 @@ import TutoratCandidacy from './TutoratCandidacy';
 import ProfChecksMine from './ProfChecksMine';
 import TutoratReview, { type TutMode } from './TutoratReview';
 import CommitteeTitles from './CommitteeTitles';
+import FieldOpinionTab from './FieldOpinionTab';
+import FieldOpinionsView, { FO_DEADLINE_LABEL } from '../../components/FieldOpinionsView';
 import ThesisRequests from './ThesisRequests';
 import { TUT_YEAR, TUT_TITLE, tutRpc } from '../../lib/tutorat';
 import { roleTitle } from '../../lib/roles';
@@ -27,7 +29,7 @@ import jsPDF from 'jspdf';
 import XLSX from 'xlsx-js-style';
 import { unzipSync, strToU8, zipSync } from 'fflate';
 
-type ProfTab = 'home' | 'profile' | 's1' | 's2' | 'card' | 'results' | 'schedule' | 'thesis' | 'disciplinary' | 'makeup' | 'tutorat' | 'tutorat_review' | 'absences' | 'pchecks' | 'committee' | 'thesis_req';
+type ProfTab = 'home' | 'profile' | 's1' | 's2' | 'card' | 'results' | 'schedule' | 'thesis' | 'disciplinary' | 'makeup' | 'tutorat' | 'tutorat_review' | 'absences' | 'pchecks' | 'committee' | 'thesis_req' | 'field_opinion' | 'field_opinions_view';
 
 function isProfileComplete(p: any): boolean {
   if (!p) return false;
@@ -42,7 +44,7 @@ function isProfileComplete(p: any): boolean {
 // ─── Navbar Component ────────────────────────────────────────────────
 function ProfNavbar({
   tab, setTab, profileComplete, profData, isVacataire, signOut, pendingThesisCount, disciplinaryOpen, makeupOpen,
-  tutoratVisible, tutoratReview, hasTD, pcVisible, committeeOpen, tmPending
+  tutoratVisible, tutoratReview, hasTD, pcVisible, committeeOpen, tmPending, foGiver, foViewer
 }: {
   tab: ProfTab;
   setTab: (t: ProfTab) => void;
@@ -59,6 +61,8 @@ function ProfNavbar({
   pcVisible: boolean;
   committeeOpen: boolean;
   tmPending: number | null;
+  foGiver: boolean;
+  foViewer: boolean;
 }) {
   const [openMenu, setOpenMenu] = useState<string | null>(null);
   const navRef = useRef<HTMLDivElement>(null);
@@ -98,6 +102,12 @@ function ProfNavbar({
     ...(committeeOpen
       ? [{ tab: 'committee' as ProfTab, label: 'اللجنة العلمية — العناوين', desc: 'عناوين القسم المعروضة على اللجنة', icon: '⚖️', badge: null, disabled: false, active: true }]
       : []),
+    ...(foGiver
+      ? [{ tab: 'field_opinion' as ProfTab, label: 'إبداء الرأي في العناوين', desc: 'رأيك في عناوين كل تخصص', icon: '📝', badge: null, disabled: false, active: true }]
+      : []),
+    ...(foViewer
+      ? [{ tab: 'field_opinions_view' as ProfTab, label: 'آراء مسؤولي التخصصات', desc: 'الميدان، الشعبة، التخصصات', icon: '💬', badge: null, disabled: false, active: true }]
+      : []),
     { tab: null, label: 'العناوين المقبولة', desc: 'المرحلة الثانية', icon: '✅', badge: 'قريباً', disabled: true },
     tmPending != null
       ? { tab: 'thesis_req' as ProfTab, label: 'طلبات الطلبة', desc: 'الفرق التي طلبت عناوينك', icon: '🎓', badge: tmPending > 0 ? String(tmPending) : null, disabled: false, active: true }
@@ -123,7 +133,7 @@ function ProfNavbar({
   ];
 
   const isScheduleActive = ['schedule','s1','s2','card','makeup'].includes(tab);
-  const isThesisActive = tab === 'thesis' || tab === 'committee' || tab === 'thesis_req';
+  const isThesisActive = tab === 'thesis' || tab === 'committee' || tab === 'thesis_req' || tab === 'field_opinion' || tab === 'field_opinions_view';
   const isProfileActive = ['profile','disciplinary','tutorat','tutorat_review','pchecks'].includes(tab);
 
   return (
@@ -386,6 +396,20 @@ export default function ProfessorDashboard() {
     supabase.rpc('tc_member_view').then(({ data }) => setCommitteeOpen(!!data && data.mode !== 'closed'));
   }, [prof?.id]);
 
+  // رأي مسؤولي الميدان والشعبة والتخصصات في العناوين: من يبدي رأيه، ومن يطّلع على الآراء
+  const [fo, setFo] = useState<{ total: number; done: number; open: boolean } | null>(null);
+  const [foViewer, setFoViewer] = useState(false);
+  async function loadFo() {
+    const { data, error } = await supabase.rpc('tfo_my_view');
+    const specs: any[] = (!error && (data as any)?.specs) || [];
+    setFo(specs.length ? { total: specs.length, done: specs.filter(x => Object.keys(x.opinions || {}).length).length, open: !!(data as any).open } : null);
+  }
+  useEffect(() => {
+    if (!prof?.id) return;
+    loadFo();
+    supabase.rpc('tfo_admin_view').then(({ error }) => setFoViewer(!error));
+  }, [prof?.id]);
+
   // المرافقة البيداغوجية: حالة الحملة + دور الأستاذ في دراسة الملفات
   useEffect(() => {
     if (!prof?.id) return;
@@ -487,6 +511,8 @@ export default function ProfessorDashboard() {
         pcVisible={pcVisible}
         committeeOpen={committeeOpen}
         tmPending={tmPending}
+        foGiver={!!fo}
+        foViewer={foViewer}
       />
 
       {/* Content */}
@@ -499,6 +525,18 @@ export default function ProfessorDashboard() {
           </div>
         )}
         <CommitteeMeetingCard depts={committeeDepts} />
+        {fo && fo.open && tab !== 'field_opinion' && (
+          <div className="mb-4 rounded-2xl border-2 border-[#1a3a6b]/30 bg-white px-4 py-3.5 flex items-center gap-3 flex-wrap">
+            <span className="text-2xl shrink-0">📝</span>
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-bold text-[#1a3a6b]">عناوين مذكرات الماستر معروضة عليك لإبداء الرأي</p>
+              <p className="text-xs text-gray-500 mt-0.5">رأي عام واحد لكل تخصص — آخر أجل: {FO_DEADLINE_LABEL} — أبديت رأيك في {fo.done} من {fo.total}</p>
+            </div>
+            <button onClick={() => setTab('field_opinion')} className="shrink-0 bg-[#1a3a6b] text-white rounded-xl px-4 py-2 text-xs font-bold">
+              {fo.done < fo.total ? 'إبداء الرأي' : 'مراجعة رأيي'}
+            </button>
+          </div>
+        )}
         {!resultsPublished && profileComplete && (
           <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 mb-4 flex items-start gap-3">
             <span className="text-2xl flex-shrink-0">⏳</span>
@@ -578,6 +616,8 @@ export default function ProfessorDashboard() {
         {tab === 'tutorat_review' && tutReview && <TutoratReview mode={tutReview} />}
         {tab === 'committee' && committeeOpen && <CommitteeTitles />}
         {tab === 'thesis_req' && tmPending != null && <ThesisRequests />}
+        {tab === 'field_opinion' && fo && <FieldOpinionTab onChanged={loadFo} />}
+        {tab === 'field_opinions_view' && foViewer && <FieldOpinionsView />}
       </div>
     </div>
   );
