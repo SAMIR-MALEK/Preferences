@@ -14,10 +14,13 @@ export const SESSION_KINDS: { k: SessKind; label: string; hint: string }[] = [
 
 const YEAR = '2026-2027';
 const pad = (n: any) => (n == null ? '' : String(n).padStart(2, '0'));
+// الأستاذ: بعد 48 ساعة على الأقل
+const minProfDate = () => { const d = new Date(); d.setDate(d.getDate() + 2); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 
-export default function AddMakeupForm({ department, onCancel, onSaved, onSavedRemote }: {
+export default function AddMakeupForm({ department, onCancel, onSaved, onSavedRemote, profId }: {
   department: string | null;   // null = كل الأقسام (المشرف العام)
+  profId?: string;             // الأستاذ: مقاييسه فقط، وكل ما يبرمجه طلب ينتظر موافقة رئيس القسم
   onCancel: () => void;
   onSaved: (id: string, publish: boolean) => void;
   onSavedRemote?: (match: { startsAt: string; module: string }, publish: boolean) => void;
@@ -54,22 +57,29 @@ export default function AddMakeupForm({ department, onCancel, onSaved, onSavedRe
     (async () => {
       let q = supabase.from('levels').select('id, name_ar, department, display_order').eq('is_active', true).order('display_order');
       if (department) q = q.eq('department', department);
+      if (profId) {
+        const { data: mine } = await supabase.from('assignments').select('level_id')
+          .eq('academic_year', YEAR).eq('professor_id', profId).in('status', ['مؤقت', 'نهائي']);
+        q = q.in('id', [...new Set((mine || []).map((x: any) => x.level_id))].filter(Boolean) as string[]);
+      }
       const { data: lv } = await q;
       setLevels(lv || []);
       const { data: rm } = await supabase.from('rooms').select('id, name, code, capacity').eq('is_active', true).order('name');
       setRooms(rm || []);
     })();
-  }, [department]);
+  }, [department, profId]);
 
   // مقاييس المستوى وأوقاته
   useEffect(() => {
     setAss([]); setAssId(''); setSlots([]); setSlotId(''); setKind(''); setSec(''); setGrp('');
     if (!levelId) return;
     (async () => {
-      const { data: a } = await supabase.from('assignments')
+      let qa = supabase.from('assignments')
         .select('id, teaching_type, section_number, group_number, professor_id, module:modules ( name_ar )')
         .eq('academic_year', YEAR).eq('level_id', levelId).in('status', ['مؤقت', 'نهائي'])
         .not('professor_id', 'is', null);
+      if (profId) qa = qa.eq('professor_id', profId);
+      const { data: a } = await qa;
       const list = (a || []).map((x: any) => ({ ...x, module: Array.isArray(x.module) ? x.module[0] : x.module }));
       setAss(list);
       const ids = [...new Set(list.map((x: any) => x.professor_id))];
@@ -81,7 +91,7 @@ export default function AddMakeupForm({ department, onCancel, onSaved, onSavedRe
       const { data: ts } = await supabase.from('time_slots').select('id, day, start_time, end_time, slot_number').order('slot_number');
       setSlots(ts || []);
     })();
-  }, [levelId]);
+  }, [levelId, profId]);
 
   // التسلسل: المستوى ← نوع الحصة ← المجموعة (والفوج في الأعمال الموجهة) ← المقياس
   const isLec = (a: any) => a.teaching_type === 'محاضرة' || a.teaching_type === 'lecture';
@@ -193,10 +203,11 @@ export default function AddMakeupForm({ department, onCancel, onSaved, onSavedRe
     if (remote) return saveRemote(publish);
     if (sessKind === 'تجمع' && !gatherSel.length) { setErr('اختر فوجا أو مجموعة واحدة على الأقل'); return; }
     if (!assId || !date || !slotId || !roomId) { setErr('أكمل كل الخانات'); return; }
-    if (roomBusy && !forceOk) { setErr('القاعة مشغولة: أكّد أنها متاحة فعلا في هذا التاريخ'); return; }
+    if (roomBusy && (profId || !forceOk)) { setErr(profId ? 'القاعة مشغولة في هذا التوقيت، اختر قاعة شاغرة' : 'القاعة مشغولة: أكّد أنها متاحة فعلا في هذا التاريخ'); return; }
     setBusy(true); setErr('');
-    const { data, error } = await supabase.rpc('mk_admin_add', {
-      p_assignment: assId, p_date: date, p_slot: slotId, p_room: roomId, p_notes: notes, p_force: !!roomBusy,
+    const { data, error } = await supabase.rpc(profId ? 'mk_prof_request' : 'mk_admin_add', {
+      p_assignment: assId, p_date: date, p_slot: slotId, p_room: roomId, p_notes: notes,
+      ...(profId ? {} : { p_force: !!roomBusy }),
       p_kind: sessKind,
       p_groups: sessKind === 'تجمع'
         ? gatherUnits.filter(u => gatherSel.includes(u.key)).map(u => kind === 'lecture'
@@ -214,7 +225,7 @@ export default function AddMakeupForm({ department, onCancel, onSaved, onSavedRe
   return (
     <div className="bg-white rounded-2xl border-2 border-[#1a3a6b]/20 shadow-sm p-5 space-y-3">
       <p className="font-bold text-gray-800 text-sm">برمجة حصة</p>
-      <p className="text-xs text-gray-500">تُسجَّل مقبولة مباشرة، ويراها الأستاذ في قائمة حصصه.</p>
+      <p className="text-xs text-gray-500">{profId ? 'يُرسل طلبك إلى رئيس القسم، ولا تُعتمد الحصة ولا يراها الطلبة قبل موافقته.' : 'تُسجَّل مقبولة مباشرة، ويراها الأستاذ في قائمة حصصه.'}</p>
 
       <div>
         <p className="text-xs font-semibold text-gray-600 mb-1.5">نوع الحصة المبرمجة</p>
@@ -290,13 +301,13 @@ export default function AddMakeupForm({ department, onCancel, onSaved, onSavedRe
         <label className={`${lbl} sm:col-span-2`}><span>المقياس</span>
           <select value={assId} onChange={e => setAssId(e.target.value)} disabled={!groupReady} className={sel}>
             <option value="">{groupReady && !modOpts.length ? 'لا توجد مقاييس مسندة' : 'اختر'}</option>
-            {modOpts.map(a => <option key={a.id} value={a.id}>{a.module?.name_ar} — {profNames[a.professor_id] || ''}</option>)}
+            {modOpts.map(a => <option key={a.id} value={a.id}>{a.module?.name_ar}{profId ? '' : ` — ${profNames[a.professor_id] || ''}`}</option>)}
           </select>
         </label>
           </>
         )}
         <label className={lbl}><span>التاريخ</span>
-          <input type="date" value={date} min={todayStr()} onChange={e => setDate(e.target.value)} className={sel} />
+          <input type="date" value={date} min={profId ? minProfDate() : todayStr()} onChange={e => setDate(e.target.value)} className={sel} />
         </label>
         {remote ? (
           <>
@@ -323,14 +334,14 @@ export default function AddMakeupForm({ department, onCancel, onSaved, onSavedRe
                 {freeRooms.map(r => <option key={r.id} value={r.id}>{r.name}{r.capacity ? ` — ${r.capacity} مقعد` : ''}</option>)}
               </optgroup>
             )}
-            {busyRooms.length > 0 && (
+            {!profId && busyRooms.length > 0 && (
               <optgroup label="مشغولة (للتأكد يدويا)">
                 {busyRooms.map(b => <option key={b.room.id} value={b.room.id}>⚠ {b.room.name} — {b.why}</option>)}
               </optgroup>
             )}
           </select>
         </label>
-        {roomBusy && (
+        {roomBusy && !profId && (
           <div className="sm:col-span-2 bg-amber-50 border border-amber-300 rounded-xl p-3 space-y-2">
             <p className="text-sm text-amber-900"><b>تنبيه:</b> {roomBusy.room.name} مشغولة في هذا الوقت ({roomBusy.why}).</p>
             <label className="flex items-center gap-2 text-sm text-amber-900 font-semibold">
@@ -342,7 +353,7 @@ export default function AddMakeupForm({ department, onCancel, onSaved, onSavedRe
           </>
         )}
         {!remote && (
-          <label className={`${lbl} sm:col-span-2`}><span>ملاحظة (اختيارية، تظهر للأستاذ)</span>
+          <label className={`${lbl} sm:col-span-2`}><span>{profId ? 'ملاحظة لرئيس القسم (اختيارية)' : 'ملاحظة (اختيارية، تظهر للأستاذ)'}</span>
             <input value={notes} onChange={e => setNotes(e.target.value)} maxLength={300} className={sel} />
           </label>
         )}
@@ -353,12 +364,12 @@ export default function AddMakeupForm({ department, onCancel, onSaved, onSavedRe
       <div className="flex gap-2 flex-wrap">
         <button onClick={() => save(false)} disabled={busy}
           className="flex items-center gap-1.5 bg-green-600 text-white px-5 py-2 rounded-xl text-sm font-bold disabled:opacity-50">
-          {busy && <Loader2 className="w-4 h-4 animate-spin" />} حفظ
+          {busy && <Loader2 className="w-4 h-4 animate-spin" />} {profId ? 'إرسال الطلب' : 'حفظ'}
         </button>
-        <button onClick={() => save(true)} disabled={busy}
+        {!profId && <button onClick={() => save(true)} disabled={busy}
           className="flex items-center gap-1.5 bg-[#1877F2] text-white px-5 py-2 rounded-xl text-sm font-bold disabled:opacity-50">
           حفظ ونشر في فيسبوك
-        </button>
+        </button>}
         <button onClick={onCancel} disabled={busy} className="px-4 py-2 rounded-xl text-sm text-gray-500">إلغاء</button>
       </div>
     </div>

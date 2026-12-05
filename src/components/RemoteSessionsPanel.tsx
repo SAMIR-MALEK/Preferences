@@ -5,7 +5,7 @@ interface Session {
   id: string;
   starts_at: string;
   link: string;
-  status: 'scheduled' | 'done' | 'cancelled';
+  status: 'pending' | 'scheduled' | 'done' | 'cancelled' | 'rejected';
   created_by_name: string | null;
 }
 
@@ -68,8 +68,8 @@ export default function RemoteSessionsPanel({ assignmentId }: { assignmentId: st
     await load();
   }
 
-  const upcoming = sessions.filter(s => s.status === 'scheduled');
-  const past = sessions.filter(s => s.status !== 'scheduled');
+  const upcoming = sessions.filter(s => s.status === 'scheduled' || s.status === 'pending');
+  const past = sessions.filter(s => s.status !== 'scheduled' && s.status !== 'pending');
 
   return (
     <div className="mt-2 bg-white rounded-xl border border-purple-100 p-3 space-y-3" dir="rtl">
@@ -100,7 +100,8 @@ export default function RemoteSessionsPanel({ assignmentId }: { assignmentId: st
               <p className="text-xs font-bold text-gray-600">جلسات مبرمجة</p>
               {upcoming.map(s => (
                 <div key={s.id} className="bg-purple-50 border border-purple-100 rounded-lg p-2.5 space-y-1.5">
-                  <p className="text-sm font-bold text-gray-800">{fmt(s.starts_at)}</p>
+                  <p className="text-sm font-bold text-gray-800">{fmt(s.starts_at)}
+                    {s.status === 'pending' && <span className="mr-2 text-[11px] font-normal bg-amber-100 text-amber-700 rounded-full px-2 py-0.5">تنتظر موافقة رئيس القسم</span>}</p>
                   <a href={s.link} target="_blank" rel="noopener noreferrer" dir="ltr"
                     className="block text-xs text-blue-600 underline break-all text-left">{s.link}</a>
                   {confirm?.id === s.id ? (
@@ -111,7 +112,7 @@ export default function RemoteSessionsPanel({ assignmentId }: { assignmentId: st
                     </div>
                   ) : (
                     <div className="flex gap-2 flex-wrap">
-                      <button onClick={() => setConfirm({ id: s.id, status: 'done' })} className="px-3 py-1 rounded-lg bg-green-600 text-white text-xs font-bold">تمّت</button>
+                      {s.status === 'scheduled' && <button onClick={() => setConfirm({ id: s.id, status: 'done' })} className="px-3 py-1 rounded-lg bg-green-600 text-white text-xs font-bold">تمّت</button>}
                       <button onClick={() => { setEditId(s.id); setWhen(toLocalInput(s.starts_at)); setLink(s.link); setMsg(null); }} className="px-3 py-1 rounded-lg bg-white border border-gray-200 text-gray-700 text-xs">تعديل</button>
                       <button onClick={() => setConfirm({ id: s.id, status: 'cancelled' })} className="px-3 py-1 rounded-lg bg-red-50 text-red-600 text-xs">إلغاء</button>
                     </div>
@@ -125,7 +126,7 @@ export default function RemoteSessionsPanel({ assignmentId }: { assignmentId: st
               <p className="text-xs font-bold text-gray-500">السجل</p>
               {past.map(s => (
                 <p key={s.id} className="text-[11px] text-gray-500">
-                  {fmt(s.starts_at)} — {s.status === 'done' ? 'تمّت' : 'أُلغيت'}{s.created_by_name ? ` (برمجها: ${s.created_by_name})` : ''}
+                  {fmt(s.starts_at)} — {s.status === 'done' ? 'تمّت' : s.status === 'rejected' ? 'رفضها رئيس القسم' : 'أُلغيت'}{s.created_by_name ? ` (برمجها: ${s.created_by_name})` : ''}
                 </p>
               ))}
             </div>

@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../hooks/useAuth';
+import AddMakeupForm from '../admin/AddMakeupForm';
 import {
   BookOpen, Clock, MapPin, CalendarDays, CheckCircle,
   AlertCircle, XCircle, Trash2, ChevronDown, ChevronUp
@@ -40,6 +41,17 @@ export default function MakeupRequest() {
   const [success, setSuccess] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [remotes, setRemotes] = useState<any[]>([]);
+  const [rmConfirm, setRmConfirm] = useState<string | null>(null);
+  async function loadRemotes() {
+    const { data } = await supabase.rpc('rs_prof_list');
+    setRemotes((data as any[]) || []);
+  }
+  async function cancelRemote(id: string) {
+    await supabase.rpc('remote_session_status', { p_id: id, p_status: 'cancelled' });
+    setRmConfirm(null);
+    await loadRemotes();
+  }
 
   useEffect(() => { load(); }, []);
 
@@ -86,6 +98,7 @@ export default function MakeupRequest() {
 
     // طلبات الأستاذ
     await loadMyRequests(prof.id);
+    await loadRemotes();
     setLoading(false);
   }
 
@@ -208,7 +221,7 @@ export default function MakeupRequest() {
       <div className="bg-[#1a3a6b] rounded-2xl px-6 py-5 text-white">
         <div className="flex items-center gap-3 mb-1">
           <CalendarDays className="w-5 h-5 text-blue-200" />
-          <h1 className="text-base font-bold">طلب حصة تعويضية</h1>
+          <h1 className="text-base font-bold">برمجة حصة</h1>
         </div>
         <p className="text-xs text-gray-300">السنة الجامعية {ACADEMIC_YEAR}</p>
       </div>
@@ -225,125 +238,44 @@ export default function MakeupRequest() {
       <button
         onClick={() => setShowForm(v => !v)}
         className="w-full flex items-center justify-between bg-white border-2 border-[#1a3a6b]/20 hover:border-[#1a3a6b] rounded-xl px-5 py-4 text-sm font-bold text-[#1a3a6b] transition-all">
-        <span>+ طلب حصة تعويضية جديدة</span>
+        <span>+ برمجة حصة: تعويضية، إضافية، تجمع، أو عن بعد</span>
         {showForm ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
       </button>
 
-      {/* النموذج */}
-      {showForm && (
+      {/* النموذج: الأنواع الأربعة على مقاييس الأستاذ، وكلها تنتظر موافقة رئيس القسم */}
+      {showForm && professor?.id && (
+        <AddMakeupForm department={null} profId={professor.id}
+          onCancel={() => setShowForm(false)}
+          onSaved={async () => { setShowForm(false); setSuccess(true); await loadMyRequests(professor.id); setTimeout(() => setSuccess(false), 4000); }}
+          onSavedRemote={async () => { setShowForm(false); setSuccess(true); await loadRemotes(); setTimeout(() => setSuccess(false), 4000); }} />
+      )}
+
+      {/* حصصي عن بعد */}
+      {remotes.length > 0 && (
         <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-          <div className="px-5 py-4 border-b border-gray-100 bg-gray-50">
-            <h2 className="font-bold text-gray-800 text-sm">تفاصيل الطلب</h2>
-          </div>
-
-          <div className="px-5 py-5 space-y-4">
-
-            {/* المقياس */}
-            <div>
-              <label className="block text-xs font-semibold text-gray-600 mb-1.5">المقياس ونوع الحصة</label>
-              <select
-                value={assignmentId}
-                onChange={e => { setAssignmentId(e.target.value); setSlotId(''); setRoomId(''); }}
-                className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm bg-white focus:outline-none focus:border-[#1a3a6b]">
-                <option value="">— اختر المقياس —</option>
-                {assignments.map(a => (
-                  <option key={a.id} value={a.id}>
-                    {a.level?.name_ar} — {a.module?.name_ar} ({a.teaching_type})
-                    {' '}{a.teaching_type === 'أعمال موجهة'
-                      ? `— ف${a.group_number}`
-                      : `— م${a.section_number}`}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* التاريخ */}
-            <div>
-              <label className="block text-xs font-semibold text-gray-600 mb-1.5">
-                تاريخ الحصة التعويضية
-                <span className="text-gray-400 font-normal mr-1">(48 ساعة على الأقل من الآن)</span>
-              </label>
-              <div className="relative">
-                <input
-                  type="date"
-                  min={minDate}
-                  value={date}
-                  onChange={e => { setDate(e.target.value); setSlotId(''); setRoomId(''); }}
-                  className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-[#1a3a6b]"
-                />
-                {selectedDayAr && (
-                  <span className="absolute left-4 top-1/2 -translate-y-1/2 text-xs font-semibold text-[#1a3a6b] pointer-events-none">
-                    {selectedDayAr}
-                  </span>
-                )}
-              </div>
-            </div>
-
-            {/* الفترة الزمنية */}
-            {date && (
-              <div>
-                <label className="block text-xs font-semibold text-gray-600 mb-1.5">الفترة الزمنية</label>
-                <select
-                  value={slotId}
-                  onChange={e => setSlotId(e.target.value)}
-                  disabled={!assignmentId}
-                  className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm bg-white focus:outline-none focus:border-[#1a3a6b] disabled:opacity-50">
-                  <option value="">— اختر الفترة —</option>
-                  {filteredSlots.map(ts => (
-                    <option key={ts.id} value={ts.id}>
-                      {ts.start_time?.slice(0,5)} — {ts.end_time?.slice(0,5)}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            {/* القاعة */}
-            {slotId && (
-              <div>
-                <label className="block text-xs font-semibold text-gray-600 mb-1.5">
-                  القاعة المتاحة
-                  {checkingRooms && <span className="text-gray-400 font-normal mr-1">جاري التحقق...</span>}
-                </label>
-                {!checkingRooms && freeRooms.length === 0 ? (
-                  <div className="bg-red-50 border border-red-200 rounded-xl px-4 py-3 text-red-600 text-xs flex items-center gap-2">
-                    <AlertCircle className="w-4 h-4 flex-shrink-0" />
-                    لا توجد قاعات متاحة في هذا التوقيت، اختر توقيتاً آخر.
+          <div className="px-5 py-4 border-b border-gray-100"><h2 className="font-bold text-gray-800 text-sm">حصصي عن بعد</h2></div>
+          <div className="divide-y divide-gray-50">
+            {remotes.map(r => {
+              const st: Record<string, [string, string]> = {
+                pending: ['قيد المراجعة', 'bg-amber-100 text-amber-700'], scheduled: ['مقبولة', 'bg-green-100 text-green-700'],
+                rejected: ['مرفوضة', 'bg-red-100 text-red-700'], cancelled: ['ملغاة', 'bg-gray-100 text-gray-500'], done: ['تمّت', 'bg-blue-100 text-blue-700'],
+              };
+              const [lab, col] = st[r.status] || [r.status, 'bg-gray-100 text-gray-500'];
+              const lec = r.teaching_type === 'محاضرة' || r.teaching_type === 'lecture';
+              return (
+                <div key={r.id} className="px-5 py-3 flex items-start gap-3 flex-wrap">
+                  <div className="flex-1 min-w-0 space-y-1">
+                    <span className={`text-xs px-2.5 py-0.5 rounded-full font-semibold ${col}`}>{lab}</span>
+                    <p className="font-medium text-gray-800 text-sm">{r.level} — {r.module} <span className="text-gray-400 text-xs">{lec ? `م${r.section_number}` : `ف${r.group_number}`}</span></p>
+                    <p className="text-xs text-gray-500">{new Date(r.starts_at).toLocaleString('ar-DZ', { weekday: 'long', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })}</p>
+                    <a href={r.link} target="_blank" rel="noopener noreferrer" dir="ltr" className="block text-xs text-blue-600 underline break-all text-left">{r.link}</a>
                   </div>
-                ) : (
-                  <select
-                    value={roomId}
-                    onChange={e => setRoomId(e.target.value)}
-                    className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm bg-white focus:outline-none focus:border-[#1a3a6b]">
-                    <option value="">— اختر القاعة —</option>
-                    {freeRooms.map(r => (
-                      <option key={r.id} value={r.id}>
-                        {r.name} ({r.code}) — سعة {r.capacity}
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </div>
-            )}
-
-            {error && (
-              <div className="bg-red-50 border border-red-200 rounded-xl px-4 py-3 text-red-600 text-xs flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 flex-shrink-0" />
-                {error}
-              </div>
-            )}
-
-            <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 text-amber-700 text-xs flex items-start gap-2">
-              <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
-              يمكنك إلغاء الطلب قبل موافقة رئيس القسم.
-            </div>
-
-            <button
-              onClick={handleSubmit}
-              disabled={submitting || !assignmentId || !date || !slotId || !roomId}
-              className="w-full bg-[#1a3a6b] hover:bg-[#0f2347] disabled:bg-gray-300 disabled:cursor-not-allowed text-white py-3 rounded-xl font-bold text-sm transition-colors">
-              {submitting ? 'جاري الإرسال...' : 'إرسال الطلب'}
-            </button>
+                  {r.status === 'pending' && (rmConfirm === r.id
+                    ? <span className="flex items-center gap-2 text-xs"><button onClick={() => cancelRemote(r.id)} className="text-red-600 font-bold">تأكيد الإلغاء</button><button onClick={() => setRmConfirm(null)} className="text-gray-500">لا</button></span>
+                    : <button onClick={() => setRmConfirm(r.id)} className="flex items-center gap-1 text-xs text-red-500 bg-red-50 px-3 py-1.5 rounded-lg"><Trash2 className="w-3 h-3" />إلغاء</button>)}
+                </div>
+              );
+            })}
           </div>
         </div>
       )}
