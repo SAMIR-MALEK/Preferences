@@ -6,6 +6,7 @@
 --   • يراه فقط المسؤولون (الحسابات الإدارية ورئيسا القسمين) في قائمة خاصة داخل
 --     صفحة الأساتذة، ومنها تُرفع الحالة فيعود كما كان. حسابات المصالح لا تراه.
 --   • لا يُحذف أي شيء ولا تتغير أي بيانات قديمة.
+--   • إن كانت RLS غير مفعلة على جدول الأساتذة تُفعَّل مع سياسة مفتوحة تُبقي الوصول كما كان.
 -- يُنفَّذ مرة واحدة. إن ظهر خطأ فلم يتغير أي شيء: أرسل نص الخطأ.
 -- ═══════════════════════════════════════════════════════════════════════════
 
@@ -13,16 +14,10 @@
 do $$
 declare
   v_ids  uuid[];
-  v_rls  boolean;
   v_rep  text := '';
   v_n    bigint;
   r      record;
 begin
-  select relrowsecurity into v_rls from pg_class where oid = 'public.professors'::regclass;
-  if not coalesce(v_rls, false) then
-    raise exception 'توقف: الحماية RLS غير مفعلة على جدول الأساتذة — لم يتغير شيء';
-  end if;
-
   if to_regclass('public.thesis_proposal_exempt') is null then
     raise exception 'توقف: نفّذ أولا thesis_field_opinions.sql — لم يتغير شيء';
   end if;
@@ -57,19 +52,31 @@ alter table public.professors drop constraint if exists professors_leave_status_
 alter table public.professors add constraint professors_leave_status_chk
   check (leave_status is null or leave_status in ('استيداع', 'عطلة طويلة المدى'));
 
--- 2) الإخفاء الشامل: لا يُقرأ أي أستاذ في هذه الحالة من أي حساب كان
+-- 2) تفعيل RLS على جدول الأساتذة إن كان غير مفعل، مع سياسة تُبقي كل شيء كما كان
+--    (قراءة وكتابة مفتوحتان كما هو الحال الآن) — الهدف فقط أن تعمل سياسة الإخفاء أدناه
+do $$
+begin
+  if not (select relrowsecurity from pg_class where oid = 'public.professors'::regclass) then
+    alter table public.professors enable row level security;
+    drop policy if exists "professors_open_as_before" on public.professors;
+    create policy "professors_open_as_before" on public.professors
+      for all using (true) with check (true);
+  end if;
+end $$;
+
+-- 3) الإخفاء الشامل: لا يُقرأ أي أستاذ في هذه الحالة من أي حساب كان
 --    (سياسة مقيِّدة تُضاف فوق السياسات الموجودة دون المساس بها)
 drop policy if exists "hide_professors_on_leave" on public.professors;
 create policy "hide_professors_on_leave" on public.professors
   as restrictive for select using (leave_status is null);
 
--- 3) هل المستخدم الحالي مسؤول؟ (الحسابات الإدارية ورئيسا القسمين، لا حسابات المصالح)
+-- 4) هل المستخدم الحالي مسؤول؟ (الحسابات الإدارية ورئيسا القسمين، لا حسابات المصالح)
 create or replace function public.pl_is_official() returns boolean
 language sql stable security definer set search_path = public as $$
   select exists (select 1 from admins where user_id = auth.uid() and coalesce(is_active, true))
 $$;
 
--- 4) وضع الحالة أو رفعها (مع منع/إعادة تسجيل الدخول)
+-- 5) وضع الحالة أو رفعها (مع منع/إعادة تسجيل الدخول)
 create or replace function public.pl_set_leave(p_prof uuid, p_status text)
 returns void language plpgsql security definer set search_path = public as $$
 declare v_user uuid;
@@ -103,7 +110,7 @@ begin
   end if;
 end; $$;
 
--- 5) قائمة الأساتذة في هذه الحالة (للمسؤولين فقط)
+-- 6) قائمة الأساتذة في هذه الحالة (للمسؤولين فقط)
 create or replace function public.pl_list() returns jsonb
 language plpgsql stable security definer set search_path = public as $$
 begin
@@ -115,7 +122,7 @@ begin
      from professors where leave_status is not null), '[]'::jsonb);
 end; $$;
 
--- 6) هل صاحب الجلسة أستاذ في هذه الحالة؟ (لإخراجه فورا إن كانت جلسته مفتوحة)
+-- 7) هل صاحب الجلسة أستاذ في هذه الحالة؟ (لإخراجه فورا إن كانت جلسته مفتوحة)
 create or replace function public.pl_am_i_on_leave() returns boolean
 language sql stable security definer set search_path = public as $$
   select exists (select 1 from professors where user_id = auth.uid() and leave_status is not null)
@@ -124,7 +131,7 @@ $$;
 revoke all on function public.pl_is_official(), public.pl_set_leave(uuid, text), public.pl_list(), public.pl_am_i_on_leave() from public, anon;
 grant execute on function public.pl_set_leave(uuid, text), public.pl_list(), public.pl_am_i_on_leave() to authenticated;
 
--- 7) الأستاذان: عياش حمزة، عطوي مريم → استيداع
+-- 8) الأستاذان: عياش حمزة، عطوي مريم → استيداع
 update public.professors
    set leave_status = 'استيداع', leave_since = now()
  where ((trim(last_name) = 'عياش' and trim(first_name) = 'حمزة')
