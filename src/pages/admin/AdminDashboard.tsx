@@ -266,7 +266,7 @@ export default function AdminDashboard() {
             <div>
               <p className="text-white text-xs font-medium">{user?.admin?.full_name}</p>
               <p className="text-gray-500 text-[10px]">
-                {user?.admin?.role === 'super_admin' ? 'مشرف عام'
+                {user?.admin?.role === 'super_admin' ? 'مهندس رئيسي'
                   : isStaff ? (user?.admin?.service || 'مصلحة التدريس')
                   : user?.admin?.role === 'dept_head' ? `رئيس قسم القانون ${department}`
                   : 'مشرف'}
