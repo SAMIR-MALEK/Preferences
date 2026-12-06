@@ -71,7 +71,7 @@ export default function CommitteeTitles() {
         </p>
         {named && !voteOpen && (
           <p className="text-sm font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
-            {voteOver ? 'انتهى التصويت.' : 'التصويت يُفتح يوم الأربعاء 09 ديسمبر 2026 ابتداء من الساعة 10:00. العناوين الآن للاطلاع فقط.'}
+            {voteOver ? 'انتهى التصويت.' : 'المصادقة على العناوين يوم الأربعاء 09 ديسمبر 2026 أثناء انعقاد اللجنة العلمية. العناوين الآن للاطلاع فقط.'}
           </p>
         )}
         {named && voteOpen && (
