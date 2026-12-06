@@ -24,7 +24,7 @@ export default function ProfessorNotices({
   const now = Date.now();
   const vFrom = new Date('2026-12-09T10:00:00+01:00').getTime(), vTo = new Date('2026-12-10T00:00:00+01:00').getTime();
   const committeeText = now < vFrom ? 'العناوين معروضة للاطلاع. المصادقة عليها يوم الأربعاء 09 ديسمبر أثناء انعقاد اللجنة العلمية.'
-    : now < vTo ? 'التصويت مفتوح اليوم إلى غاية 23:59. الأصل الموافقة: سجّل الرفض فقط.' : 'انتهى التصويت.';
+    : now < vTo ? 'التصويت مفتوح اليوم إلى غاية 23:59.' : 'انتهى التصويت.';
 
   const cardCls =
     'flex items-center gap-4 rounded-2xl px-5 py-4 bg-white border border-gray-200 shadow-sm text-right w-full hover:shadow-md transition-shadow';

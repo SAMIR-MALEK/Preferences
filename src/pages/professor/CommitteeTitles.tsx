@@ -65,7 +65,7 @@ export default function CommitteeTitles() {
       <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 space-y-2">
         <h2 className="font-bold text-[#1a3a6b]">عناوين مذكرات الماستر — {DEPT_LABEL[data.department] || ''}</h2>
         <p className="text-sm text-gray-600">
-          {byTitle && <>الأصل الموافقة على كل العناوين. سجّل الرفض فقط على العنوان الذي لا توافق عليه، مع السبب.{nRejected > 0 && <> رفضت <b>{nRejected}</b>.</>}</>}
+          {byTitle && nRejected > 0 && <>رفضت <b>{nRejected}</b>.</>}
           {byList && <>اطّلع على القائمة ثم ضع رأيك في القائمة كاملة أسفل الصفحة.</>}
           {!named && <>للاطلاع فقط. {titles.length} عنوانا.</>}
         </p>
