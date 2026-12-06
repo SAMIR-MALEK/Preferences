@@ -44,8 +44,9 @@ export default function CommitteeTitles() {
   const named = data?.mode === 'named';
   const byTitle = named && data?.vote_mode === 'title';
   const byList = named && data?.vote_mode === 'list';
-  const votable = titles.filter(t => !t.own);
-  const done = votable.filter(t => t.my_vote).length;
+  const voteOpen = !!data?.vote_open;
+  const voteOver = !voteOpen && Date.now() >= new Date('2026-12-10T00:00:00+01:00').getTime();
+  const nRejected = titles.filter(t => t.my_vote === 'مرفوض').length;
 
   async function act(key: string, fn: () => Promise<any>, okText = '') {
     setBusy(key); setErr(''); setOk('');
@@ -64,19 +65,17 @@ export default function CommitteeTitles() {
       <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 space-y-2">
         <h2 className="font-bold text-[#1a3a6b]">عناوين مذكرات الماستر — {DEPT_LABEL[data.department] || ''}</h2>
         <p className="text-sm text-gray-600">
-          {byTitle && <>ضع رأيك في كل عنوان. <b>{done}</b> من <b>{votable.length}</b>. عناوينك لا تصوّت عليها.</>}
+          {byTitle && <>الأصل الموافقة على كل العناوين. سجّل الرفض فقط على العنوان الذي لا توافق عليه، مع السبب.{nRejected > 0 && <> رفضت <b>{nRejected}</b>.</>}</>}
           {byList && <>اطّلع على القائمة ثم ضع رأيك في القائمة كاملة أسفل الصفحة.</>}
           {!named && <>للاطلاع فقط. {titles.length} عنوانا.</>}
         </p>
-        {byTitle && (
-          <div className="flex items-center gap-3 flex-wrap pt-1">
-            <button onClick={() => act('all', async () => { const n = await rpc<number>('tc_vote_all'); return n; }, 'سُجّلت موافقتك على كل العناوين التي لم تصوّت عليها.')}
-              disabled={busy === 'all' || done === votable.length}
-              className="flex items-center gap-1.5 bg-green-700 text-white px-4 py-2 rounded-xl text-sm font-bold disabled:opacity-40">
-              {busy === 'all' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />} موافق على كل العناوين
-            </button>
-            <span className="text-[11px] text-gray-400">ما رفضته من قبل يبقى مرفوضا.</span>
-          </div>
+        {named && !voteOpen && (
+          <p className="text-sm font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+            {voteOver ? 'انتهى التصويت.' : 'التصويت يُفتح يوم الأربعاء 09 ديسمبر 2026 ابتداء من الساعة 10:00. العناوين الآن للاطلاع فقط.'}
+          </p>
+        )}
+        {named && voteOpen && (
+          <p className="text-sm font-semibold text-green-800 bg-green-50 border border-green-200 rounded-xl px-3 py-2">التصويت مفتوح اليوم إلى غاية 23:59.</p>
         )}
       </div>
 
@@ -100,7 +99,7 @@ export default function CommitteeTitles() {
           <p className="px-4 py-2.5 bg-gray-50 text-sm font-bold text-gray-700">{sname} <span className="font-normal text-gray-400">({list.length})</span></p>
           <div className="divide-y divide-gray-50">
             {list.map((t, i) => (
-              <div key={t.id} className={`px-4 py-3 space-y-1.5 ${t.my_vote === 'مرفوض' ? 'bg-red-50/60' : t.my_vote === 'موافق' ? 'bg-green-50/40' : ''}`}>
+              <div key={t.id} className={`px-4 py-3 space-y-1.5 ${t.my_vote === 'مرفوض' ? 'bg-red-50/60' : ''}`}>
                 <div className="flex gap-3">
                   <span className="text-xs text-gray-400 tabular-nums pt-0.5">{i + 1}</span>
                   <div className="flex-1 min-w-0">
@@ -110,23 +109,22 @@ export default function CommitteeTitles() {
                   </div>
                 </div>
 
-                {byTitle && !t.own && (
+                {byTitle && !t.own && !voteOpen && t.my_vote === 'مرفوض' && (
+                  <p className="pr-6 text-[11px] text-red-700 font-semibold">رفضته{t.my_note ? `: «${t.my_note}»` : ''}</p>
+                )}
+                {byTitle && !t.own && voteOpen && (
                   rejecting === t.id ? (
                     <div className="flex gap-2 flex-wrap pr-6">
-                      <input autoFocus value={note} onChange={e => setNote(e.target.value)} maxLength={300} placeholder="سبب الرفض أو الملاحظة (اختياري)"
+                      <input autoFocus value={note} onChange={e => setNote(e.target.value)} maxLength={300} placeholder="سبب الرفض"
                         className="flex-1 min-w-[180px] border border-gray-200 rounded-lg px-3 py-1.5 text-xs" />
                       <button onClick={() => { vote(t.id, 'مرفوض', note); setRejecting(null); }} className="bg-red-600 text-white px-3 py-1.5 rounded-lg text-xs font-bold">تأكيد الرفض</button>
                       <button onClick={() => setRejecting(null)} className="px-3 py-1.5 rounded-lg text-xs border border-gray-200">تراجع</button>
                     </div>
                   ) : (
                     <div className="flex items-center gap-2 pr-6 flex-wrap">
-                      <button onClick={() => vote(t.id, t.my_vote === 'موافق' ? null : 'موافق')} disabled={busy === t.id}
-                        className={`flex items-center gap-1 px-3 py-1 rounded-lg text-xs font-bold border ${t.my_vote === 'موافق' ? 'bg-green-700 text-white border-green-700' : 'bg-white text-green-700 border-green-200'}`}>
-                        <Check className="w-3.5 h-3.5" /> موافق
-                      </button>
                       <button onClick={() => t.my_vote === 'مرفوض' ? vote(t.id, null) : (setNote(''), setRejecting(t.id))} disabled={busy === t.id}
                         className={`flex items-center gap-1 px-3 py-1 rounded-lg text-xs font-bold border ${t.my_vote === 'مرفوض' ? 'bg-red-600 text-white border-red-600' : 'bg-white text-red-600 border-red-200'}`}>
-                        <X className="w-3.5 h-3.5" /> مرفوض
+                        <X className="w-3.5 h-3.5" /> {t.my_vote === 'مرفوض' ? 'مرفوض — إلغاء الرفض' : 'رفض'}
                       </button>
                       {busy === t.id && <Loader2 className="w-4 h-4 animate-spin text-gray-400" />}
                       {t.my_note && <span className="text-[11px] text-gray-600">«{t.my_note}»</span>}
@@ -140,7 +138,7 @@ export default function CommitteeTitles() {
       ))}
       {groups.length === 0 && <p className="text-center text-gray-400 py-8 text-sm">لا توجد عناوين</p>}
 
-      {byList && <ListVote mine={data.my_list_vote} onSave={(v, n) => act('list', () => rpc('tc_list_vote', { p_vote: v, p_note: n }), v ? 'سُجّل رأيك في القائمة.' : 'أُلغي رأيك.')} busy={busy === 'list'} total={titles.length} />}
+      {byList && voteOpen && <ListVote mine={data.my_list_vote} onSave={(v, n) => act('list', () => rpc('tc_list_vote', { p_vote: v, p_note: n }), v ? 'سُجّل رأيك في القائمة.' : 'أُلغي رأيك.')} busy={busy === 'list'} total={titles.length} />}
     </div>
   );
 }
