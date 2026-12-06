@@ -23,7 +23,7 @@ export default function ProfessorNotices({
   // اللجنة العلمية: التصويت يوم الأربعاء 09/12/2026 من 10:00 إلى 23:59
   const now = Date.now();
   const vFrom = new Date('2026-12-09T10:00:00+01:00').getTime(), vTo = new Date('2026-12-10T00:00:00+01:00').getTime();
-  const committeeText = now < vFrom ? 'العناوين معروضة للاطلاع. التصويت يوم الأربعاء 09 ديسمبر ابتداء من 10:00.'
+  const committeeText = now < vFrom ? 'العناوين معروضة للاطلاع. المصادقة عليها يوم الأربعاء 09 ديسمبر أثناء انعقاد اللجنة العلمية.'
     : now < vTo ? 'التصويت مفتوح اليوم إلى غاية 23:59. الأصل الموافقة: سجّل الرفض فقط.' : 'انتهى التصويت.';
 
   const cardCls =
