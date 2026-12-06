@@ -487,8 +487,11 @@ export default function ProfessorDashboard() {
   // رسالتا الإشعار: اقتراحات المذكرات + الترشح للمجلس التأديبي (للأساتذة الدائمين فقط)
   const proposalsOpen = (settings?.proposals_open === true || thesisUnlocked) && !isVacataire;
   const disciplinaryOpen = settings?.disciplinary_open === true && !isVacataire;
-  const tutoratOpen = tutCamp?.open_now === true && !isVacataire;
-  const tutoratVisible = !isVacataire && !!tutCamp?.created_at;
+  // المرافقة البيداغوجية مؤجلة (قرار نائب العميد): مخفية عن كل الأساتذة. لإرجاعها: TUTORAT_HIDDEN = false
+  const TUTORAT_HIDDEN = true;
+  const tutoratOpen = !TUTORAT_HIDDEN && tutCamp?.open_now === true && !isVacataire;
+  const tutoratVisible = !TUTORAT_HIDDEN && !isVacataire && !!tutCamp?.created_at;
+  const tutoratReview = TUTORAT_HIDDEN ? null : tutReview;
   const disciplinaryExpired = settings?.disciplinary_deadline
     ? new Date() > new Date(settings.disciplinary_deadline)
     : false;
@@ -506,7 +509,7 @@ export default function ProfessorDashboard() {
         disciplinaryOpen={disciplinaryOpen}
         makeupOpen={true}
         tutoratVisible={tutoratVisible}
-        tutoratReview={tutReview}
+        tutoratReview={tutoratReview}
         hasTD={hasTD}
         pcVisible={pcVisible}
         committeeOpen={committeeOpen}
@@ -614,8 +617,8 @@ export default function ProfessorDashboard() {
         {tab === 'thesis' && profData && !isVacataire && <ThesisProposalsTab prof={profData} />}
         {tab === 'disciplinary' && profData && disciplinaryOpen && <DisciplinaryNomination />}
         {tab === 'makeup' && profData && <MakeupRequest />}
-        {tab === 'tutorat' && profData && !isVacataire && <TutoratCandidacy prof={profData} />}
-        {tab === 'tutorat_review' && tutReview && <TutoratReview mode={tutReview} />}
+        {tab === 'tutorat' && profData && tutoratVisible && <TutoratCandidacy prof={profData} />}
+        {tab === 'tutorat_review' && tutoratReview && <TutoratReview mode={tutoratReview} />}
         {tab === 'committee' && committeeOpen && <CommitteeTitles />}
         {tab === 'thesis_req' && tmPending != null && <ThesisRequests />}
         {tab === 'field_opinion' && fo && <FieldOpinionTab onChanged={loadFo} />}
