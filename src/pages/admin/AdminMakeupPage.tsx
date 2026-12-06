@@ -32,6 +32,8 @@ export default function AdminMakeupPage() {
   const [rvFree, setRvFree] = useState<any[]>([]);
   const [rvBusy, setRvBusy] = useState<{ room: any; why: string }[]>([]);
   const [rvForce, setRvForce] = useState(false);
+  const [rvClash, setRvClash] = useState<{ start: string; end: string; why: string } | null>(null);
+  const [rvClashOk, setRvClashOk] = useState(false);
   const [rvChecking, setRvChecking] = useState(false);
   const [rvAsk, setRvAsk] = useState<{ action: 'approved' | 'rejected'; publish: boolean } | null>(null);
   const [rvErr, setRvErr] = useState('');
@@ -106,7 +108,14 @@ export default function AdminMakeupPage() {
   // فتح المراجعة: القاعات الشاغرة والمشغولة في تاريخ الحصة وساعتها
   async function openReview(req: any) {
     setOpenNoteId(req.id); setNotes(''); setRvAsk(null); setRvErr(''); setRvForce(false);
-    setRvRoom(''); setRvFree([]); setRvBusy([]); setRvChecking(true);
+    setRvRoom(''); setRvFree([]); setRvBusy([]); setRvChecking(true); setRvClash(null); setRvClashOk(false);
+    // تعارض مع وقت الطلبة أو الأستاذ
+    const { data: bt } = await supabase.rpc('sess_busy', {
+      p_assignment: req.assignment_id, p_groups: req.kind === 'تجمع' ? req.group_list : null,
+      p_date: req.requested_date, p_exclude: req.id,
+    });
+    const st = String(req.time_slot?.start_time || '').slice(0, 5), en = String(req.time_slot?.end_time || '').slice(0, 5);
+    setRvClash(((bt as any[]) || []).find(b => st && en && b.start < en && st < b.end) || null);
     const { data: rooms } = await supabase.from('rooms').select('id, name, code, capacity').eq('is_active', true).order('name');
     const { data: ts } = await supabase.from('time_slots').select('id, day, start_time, end_time');
     const norm = (d: any) => String(d || '').trim().replace('إ', 'ا').toLowerCase();
@@ -155,6 +164,7 @@ export default function AdminMakeupPage() {
     setRvErr('');
     if (action === 'approved') {
       if (!rvRoom) { setRvErr('اختر القاعة قبل الموافقة'); return; }
+      if (rvClash && !rvClashOk) { setRvErr('الوقت متعارض مع حصة أخرى: أكّد أنها لن تُقدَّم، أو ارفض الطلب'); return; }
       if (rvBusy.some(b => b.room.id === rvRoom) && !rvForce) { setRvErr('القاعة مشغولة: اختر قاعة شاغرة أو أكّد أنها متاحة فعلا'); return; }
     }
     setRvAsk({ action, publish });
@@ -343,6 +353,15 @@ export default function AdminMakeupPage() {
                           <label className="flex items-center gap-2 text-sm text-amber-900 font-semibold">
                             <input type="checkbox" checked={rvForce} onChange={e => { setRvForce(e.target.checked); setRvAsk(null); }} />
                             تأكدت أن القاعة متاحة فعلا في هذا التاريخ
+                          </label>
+                        </div>
+                      )}
+                      {rvClash && (
+                        <div className="bg-red-50 border border-red-300 rounded-xl p-3 space-y-2">
+                          <p className="text-sm text-red-800"><b>تعارض:</b> {rvClash.why} ({rvClash.start}–{rvClash.end}).</p>
+                          <label className="flex items-center gap-2 text-sm text-red-800 font-semibold">
+                            <input type="checkbox" checked={rvClashOk} onChange={e => { setRvClashOk(e.target.checked); setRvAsk(null); }} />
+                            تأكدت أن الحصة الأخرى لن تُقدَّم في هذا التاريخ
                           </label>
                         </div>
                       )}

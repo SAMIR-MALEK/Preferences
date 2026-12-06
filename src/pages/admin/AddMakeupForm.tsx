@@ -53,6 +53,10 @@ export default function AddMakeupForm({ department, onCancel, onSaved, onSavedRe
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [ask, setAsk] = useState<{ publish: boolean } | null>(null);   // تأكيد قبل الحفظ/الإرسال
+  // أوقات الطلبة والأستاذ المشغولة في التاريخ المختار (التوقيت + الحصص المبرمجة + عن بعد)
+  const [busyTimes, setBusyTimes] = useState<{ start: string; end: string; why: string }[]>([]);
+  const [busyLoaded, setBusyLoaded] = useState(false);
+  const [clashOk, setClashOk] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -138,6 +142,25 @@ export default function AddMakeupForm({ department, onCancel, onSaved, onSavedRe
   void secOpts; void grpOpts;
   const groupReady = kind === 'lecture' ? !!sec : !!sec && !!grp;
 
+  // الطلبة المعنيون بالتجمع
+  const groupsPayload = sessKind === 'تجمع'
+    ? gatherUnits.filter(u => gatherSel.includes(u.key)).map(u => kind === 'lecture'
+      ? { section: u.a.section_number } : { section: u.a.section_number, group: u.a.group_number })
+    : null;
+  const groupsKey = JSON.stringify(groupsPayload);
+  useEffect(() => {
+    setBusyTimes([]); setBusyLoaded(false); setClashOk(false);
+    if (!assId || !date) return;
+    let live = true;
+    supabase.rpc('sess_busy', { p_assignment: assId, p_groups: groupsPayload, p_date: date, p_exclude: null })
+      .then(({ data }) => { if (live) { setBusyTimes((data as any[]) || []); setBusyLoaded(true); } });
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [assId, date, groupsKey]);
+  const clashOf = (st?: string, en?: string) =>
+    st && en ? busyTimes.find(b => b.start < en.slice(0, 5) && st.slice(0, 5) < b.end) : undefined;
+  const addMin = (t: string, m: number) => { const [h, mi] = t.split(':').map(Number); const x = h * 60 + mi + m; return `${String(Math.floor(x / 60) % 24).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}`; };
+
   // الأوقات: أوقات المستوى في يوم التاريخ المختار (الأيام محفوظة بالعربية أو بالإنجليزية)
   const slotOpts = useMemo(() => {
     if (!date) return [];
@@ -185,7 +208,12 @@ export default function AddMakeupForm({ department, onCancel, onSaved, onSavedRe
   }, [date, slotId, rooms, slots]);
 
   const roomBusy = busyRooms.find(b => b.room.id === roomId);
-  useEffect(() => { setAsk(null); }, [assId, date, slotId, roomId, rTime, rLink, sessKind, gatherSel, forceOk]);
+  // التعارض مع وقت الطلبة أو الأستاذ
+  const curSlot = slots.find(x => x.id === slotId);
+  const clash = remote ? (rTime ? clashOf(rTime, addMin(rTime, 90)) : undefined) : clashOf(curSlot?.start_time, curSlot?.end_time);
+  const slotChoices = slotOpts.map(s => ({ s, c: clashOf(s.start_time, s.end_time) })).filter(x => !profId || !x.c);
+  useEffect(() => { setClashOk(false); }, [slotId, rTime]);
+  useEffect(() => { setAsk(null); }, [assId, date, slotId, roomId, rTime, rLink, sessKind, gatherSel, forceOk, clashOk]);
 
   // ما الذي ينقص بالضبط
   function missing(): string {
@@ -200,12 +228,15 @@ export default function AddMakeupForm({ department, onCancel, onSaved, onSavedRe
     }
     if (!date) return 'اختر التاريخ';
     if (profId && date < minProfDate()) return 'التاريخ يجب أن يكون بعد 48 ساعة على الأقل';
+    if (!busyLoaded) return 'جارٍ التحقق من توقيت الطلبة...';
     if (remote) {
       if (!rTime) return 'اختر الساعة';
+      if (clash && (profId || !clashOk)) return profId ? `لا يمكن برمجة الحصة في هذا الوقت. ${clash.why}` : 'الوقت متعارض: أكّد أن الحصة الأخرى لن تُقدَّم';
       if (!rLink.trim()) return 'أدخل رابط الحصة';
       if (!/^https?:\/\/\S+$/i.test(rLink.trim())) return 'الرابط غير صحيح: يجب أن يبدأ بـ https://';
     } else {
       if (!slotId) return 'اختر الساعة';
+      if (clash && (profId || !clashOk)) return profId ? `لا يمكن برمجة الحصة في هذا الوقت. ${clash.why}` : 'الوقت متعارض: أكّد أن الحصة الأخرى لن تُقدَّم';
       if (!roomId && !profId) return 'اختر القاعة';
       if (roomBusy && (profId || !forceOk)) return profId ? 'القاعة مشغولة في هذا التوقيت، اختر قاعة شاغرة أو اتركها لرئيس القسم' : 'القاعة مشغولة: أكّد أنها متاحة فعلا في هذا التاريخ';
     }
@@ -255,10 +286,7 @@ export default function AddMakeupForm({ department, onCancel, onSaved, onSavedRe
       p_assignment: assId, p_date: date, p_slot: slotId, p_room: roomId || null, p_notes: notes,
       ...(profId ? {} : { p_force: !!roomBusy }),
       p_kind: sessKind,
-      p_groups: sessKind === 'تجمع'
-        ? gatherUnits.filter(u => gatherSel.includes(u.key)).map(u => kind === 'lecture'
-          ? { section: u.a.section_number } : { section: u.a.section_number, group: u.a.group_number })
-        : null,
+      p_groups: groupsPayload,
     });
     setBusy(false);
     if (error) { setErr(error.message); return; }
@@ -368,11 +396,15 @@ export default function AddMakeupForm({ department, onCancel, onSaved, onSavedRe
         ) : (
           <>
         <label className={lbl}><span>الساعة</span>
-          <select value={slotId} onChange={e => setSlotId(e.target.value)} disabled={!levelId || !date} className={sel}>
-            <option value="">{!date ? 'اختر التاريخ أولا' : slotOpts.length ? 'اختر' : 'لا توجد أوقات في هذا اليوم'}</option>
-            {slotOpts.map(s => <option key={s.id} value={s.id}>{s.start_time?.slice(0, 5)} – {s.end_time?.slice(0, 5)}</option>)}
+          <select value={slotId} onChange={e => setSlotId(e.target.value)} disabled={!assId || !date || !busyLoaded} className={sel}>
+            <option value="">{!assId ? 'اختر المقياس أولا' : !date ? 'اختر التاريخ أولا' : !busyLoaded ? 'جارٍ التحقق...'
+              : slotChoices.length ? 'اختر' : profId && slotOpts.length ? 'لا يوجد وقت متاح في هذا اليوم: اختر يوما آخر' : 'لا توجد أوقات في هذا اليوم'}</option>
+            {slotChoices.map(({ s, c }) => <option key={s.id} value={s.id}>{c ? '⚠ ' : ''}{s.start_time?.slice(0, 5)} – {s.end_time?.slice(0, 5)}{c ? ' — متعارض' : ''}</option>)}
           </select>
         </label>
+        {profId && date && busyLoaded && slotOpts.length > slotChoices.length && slotChoices.length > 0 && (
+          <p className="text-xs text-gray-500 self-end pb-2">تظهر فقط الأوقات التي لا يدرس فيها الطلبة ولا تدرّس فيها.</p>
+        )}
         <label className={`${lbl} sm:col-span-2`}><span>{profId ? 'القاعة المقترحة (اختيارية)' : 'القاعة'}</span>
           <select value={roomId} onChange={e => { setRoomId(e.target.value); setForceOk(false); }} disabled={!date || !slotId || checking} className={sel}>
             <option value="">{checking ? 'جارٍ التحقق...' : !date || !slotId ? 'اختر التاريخ والساعة أولا'
@@ -404,6 +436,17 @@ export default function AddMakeupForm({ department, onCancel, onSaved, onSavedRe
           </div>
         )}
           </>
+        )}
+        {clash && (
+          <div className="sm:col-span-2 bg-red-50 border border-red-300 rounded-xl p-3 space-y-2">
+            <p className="text-sm text-red-800"><b>تعارض:</b> {clash.why} ({clash.start}–{clash.end}).</p>
+            {profId
+              ? <p className="text-xs text-red-700">اختر وقتا آخر.</p>
+              : <label className="flex items-center gap-2 text-sm text-red-800 font-semibold">
+                  <input type="checkbox" checked={clashOk} onChange={e => setClashOk(e.target.checked)} />
+                  تأكدت أن الحصة الأخرى لن تُقدَّم في هذا التاريخ (غياب الأستاذ...)
+                </label>}
+          </div>
         )}
         {!remote && (
           <label className={`${lbl} sm:col-span-2`}><span>{profId ? 'ملاحظة لرئيس القسم (اختيارية)' : 'ملاحظة (اختيارية، تظهر للأستاذ)'}</span>
