@@ -504,7 +504,7 @@ export default function ProfessorDashboard() {
         signOut={signOut}
         pendingThesisCount={pendingThesisCount}
         disciplinaryOpen={disciplinaryOpen}
-        makeupOpen={!isVacataire}
+        makeupOpen={true}
         tutoratVisible={tutoratVisible}
         tutoratReview={tutReview}
         hasTD={hasTD}
@@ -558,7 +558,7 @@ export default function ProfessorDashboard() {
             onOpenTutorat={() => setTab('tutorat')}
             absencesOpen={hasTD}
             onOpenAbsences={() => setTab('absences')}
-            makeupOpen={!isVacataire}
+            makeupOpen={true}
             onOpenMakeup={() => setTab('makeup')}
           />
         )}
