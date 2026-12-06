@@ -548,8 +548,10 @@ export default function ProfessorDashboard() {
         )}
         {profileComplete && (tab === 'schedule' || tab === 'home') && (
           <ProfessorNotices
-            proposalsOpen={proposalsOpen}
-            nominationOpen={disciplinaryOpen && !disciplinaryExpired}
+            proposalsOpen={false}
+            nominationOpen={false}
+            committeeOpen={committeeOpen}
+            onOpenCommittee={() => setTab('committee')}
             onOpenProposals={() => setTab('thesis')}
             onOpenNomination={() => setTab('disciplinary')}
             tutoratOpen={tutoratOpen}

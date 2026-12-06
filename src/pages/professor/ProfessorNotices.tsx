@@ -1,4 +1,4 @@
-import { FileText, Shield, HeartHandshake, CheckCircle, CalendarPlus } from 'lucide-react';
+import { FileText, Shield, HeartHandshake, CheckCircle, CalendarPlus, Gavel } from 'lucide-react';
 
 interface Props {
   proposalsOpen: boolean;
@@ -11,19 +11,37 @@ interface Props {
   onOpenAbsences?: () => void;
   makeupOpen?: boolean;
   onOpenMakeup?: () => void;
+  committeeOpen?: boolean;
+  onOpenCommittee?: () => void;
 }
 
 export default function ProfessorNotices({
   proposalsOpen, nominationOpen, onOpenProposals, onOpenNomination, tutoratOpen, onOpenTutorat,
-  absencesOpen, onOpenAbsences, makeupOpen, onOpenMakeup,
+  absencesOpen, onOpenAbsences, makeupOpen, onOpenMakeup, committeeOpen, onOpenCommittee,
 }: Props) {
-  if (!proposalsOpen && !nominationOpen && !tutoratOpen && !absencesOpen && !makeupOpen) return null;
+  if (!proposalsOpen && !nominationOpen && !tutoratOpen && !absencesOpen && !makeupOpen && !committeeOpen) return null;
+  // اللجنة العلمية: التصويت يوم الأربعاء 09/12/2026 من 10:00 إلى 23:59
+  const now = Date.now();
+  const vFrom = new Date('2026-12-09T10:00:00+01:00').getTime(), vTo = new Date('2026-12-10T00:00:00+01:00').getTime();
+  const committeeText = now < vFrom ? 'العناوين معروضة للاطلاع. التصويت يوم الأربعاء 09 ديسمبر ابتداء من 10:00.'
+    : now < vTo ? 'التصويت مفتوح اليوم إلى غاية 23:59. الأصل الموافقة: سجّل الرفض فقط.' : 'انتهى التصويت.';
 
   const cardCls =
     'flex items-center gap-4 rounded-2xl px-5 py-4 bg-white border border-gray-200 shadow-sm text-right w-full hover:shadow-md transition-shadow';
 
   return (
     <div className="flex flex-col gap-3 mb-4" dir="rtl">
+      {committeeOpen && onOpenCommittee && (
+        <button onClick={onOpenCommittee} className={cardCls}
+                style={{ borderRightWidth: 4, borderRightColor: '#1a3a6b' }}>
+          <Gavel className="w-6 h-6 flex-shrink-0 text-[#1a3a6b]" />
+          <div className="flex-1">
+            <p className="font-bold text-sm text-gray-800">اللجنة العلمية — العناوين</p>
+            <p className="text-xs text-gray-500 mt-0.5">{committeeText}</p>
+          </div>
+        </button>
+      )}
+
       {absencesOpen && onOpenAbsences && (
         <button onClick={onOpenAbsences} className={cardCls}
                 style={{ borderRightWidth: 4, borderRightColor: '#dc2626' }}>
