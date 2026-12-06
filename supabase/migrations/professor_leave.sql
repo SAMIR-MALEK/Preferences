@@ -8,6 +8,7 @@
 --   • لا يُحذف أي شيء ولا تتغير أي بيانات قديمة.
 --   • إن كانت RLS غير مفعلة على جدول الأساتذة تُفعَّل مع سياسة مفتوحة تُبقي الوصول كما كان.
 -- يُنفَّذ مرة واحدة. إن ظهر خطأ فلم يتغير أي شيء: أرسل نص الخطأ.
+-- يحذف قبل ذلك نهائيا رغبات عطوي مريم (5) ويرفع مقعد عياش حمزة في مجلس الكلية (قرار 06/12/2026).
 -- ═══════════════════════════════════════════════════════════════════════════
 
 -- 0) شروط الأمان قبل أي تغيير
@@ -29,7 +30,19 @@ begin
     raise exception 'توقف: لم يُعثر على الأستاذين (عياش حمزة، عطوي مريم) بالضبط — وُجد %', coalesce(array_length(v_ids, 1), 0);
   end if;
 
-  -- هل لهما بيانات في جداول أخرى؟ (إن وُجدت قد تظهر أسطر بلا اسم في بعض الصفحات)
+  -- قرار الإدارة (06/12/2026): حذف رغبات عطوي مريم نهائيا، ورفع عياش حمزة من مقعد مجلس الكلية (يصبح شاغرا).
+  -- يتم داخل هذه الكتلة: إن توقف الفحص بعده يُلغى الحذف أيضا ولا يتغير شيء.
+  delete from public.wishes w using public.professors p
+   where p.id = w.professor_id and trim(p.last_name) = 'عطوي' and trim(p.first_name) = 'مريم';
+  get diagnostics v_n = row_count;
+  raise notice 'حُذفت % رغبة لعطوي مريم', v_n;
+  delete from public.professor_roles pr using public.professors p
+   where p.id = pr.professor_id and pr.role = 'council_member'
+     and trim(p.last_name) = 'عياش' and trim(p.first_name) = 'حمزة';
+  get diagnostics v_n = row_count;
+  raise notice 'رُفع عياش حمزة من % مقعد في المجلس', v_n;
+
+  -- هل لهما بيانات أخرى في جداول أخرى؟ (إن وُجدت قد تظهر أسطر بلا اسم في بعض الصفحات)
   for r in
     select c.table_name from information_schema.columns c
       join information_schema.tables t on t.table_schema = c.table_schema and t.table_name = c.table_name
