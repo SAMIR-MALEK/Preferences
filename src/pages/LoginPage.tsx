@@ -7,7 +7,15 @@ export default function LoginPage() {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(() => {
+    try {
+      if (sessionStorage.getItem('account_blocked') === '1') {
+        sessionStorage.removeItem('account_blocked');
+        return 'هذا الحساب موقوف حاليا. للاستفسار اتصل بإدارة الكلية.';
+      }
+    } catch { /* */ }
+    return '';
+  });
   const [loading, setLoading] = useState(false);
 
   async function handleSubmit(e: React.FormEvent) {

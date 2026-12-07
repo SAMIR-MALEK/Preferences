@@ -62,6 +62,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return;
       }
 
+      // أستاذ في حالة استيداع / عطلة طويلة المدى وجلسته ما زالت مفتوحة → يُخرَج فورا
+      const { data: onLeave } = await supabase.rpc('pl_am_i_on_leave');
+      if (onLeave === true) {
+        try { sessionStorage.setItem('account_blocked', '1'); } catch { /* */ }
+        await supabase.auth.signOut();
+      }
+
       setUser(null);
       setLoading(false);
     } catch {
@@ -95,7 +102,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       const email = username.includes('@') ? username : `${username}@wishes.univ-bbm.dz`;
       const { error } = await supabase.auth.signInWithPassword({ email, password });
-      if (error) return { error: 'اسم المستخدم أو كلمة المرور غير صحيحة' };
+      if (error) {
+        if ((error as any).code === 'user_banned' || /banned/i.test(error.message || '')) {
+          return { error: 'هذا الحساب موقوف حاليا. للاستفسار اتصل بإدارة الكلية.' };
+        }
+        return { error: 'اسم المستخدم أو كلمة المرور غير صحيحة' };
+      }
       return { error: null };
     } catch {
       return { error: 'خطأ في الاتصال بالخادم' };
