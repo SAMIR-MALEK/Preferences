@@ -20,11 +20,9 @@ export default function ProfessorNotices({
   absencesOpen, onOpenAbsences, makeupOpen, onOpenMakeup, committeeOpen, onOpenCommittee,
 }: Props) {
   if (!proposalsOpen && !nominationOpen && !tutoratOpen && !absencesOpen && !makeupOpen && !committeeOpen) return null;
-  // اللجنة العلمية: التصويت يوم الأربعاء 09/12/2026 من 10:00 إلى 23:59
-  const now = Date.now();
-  const vFrom = new Date('2026-12-09T10:00:00+01:00').getTime(), vTo = new Date('2026-12-10T00:00:00+01:00').getTime();
-  const committeeText = now < vFrom ? 'العناوين معروضة للاطلاع. المصادقة عليها يوم الأربعاء 09 ديسمبر أثناء انعقاد اللجنة العلمية.'
-    : now < vTo ? 'التصويت مفتوح اليوم إلى غاية 23:59.' : 'انتهى التصويت.';
+  // اللجنة العلمية: المصادقة يوم الأربعاء 09/12/2026 ابتداء من 10:00، والغلق يدوي من لوحة التحكم
+  const committeeText = Date.now() < new Date('2026-12-09T10:00:00+01:00').getTime()
+    ? 'العناوين معروضة للاطلاع. المصادقة عليها يوم الأربعاء 09 ديسمبر أثناء انعقاد اللجنة العلمية.' : '';
 
   const cardCls =
     'flex items-center gap-4 rounded-2xl px-5 py-4 bg-white border border-gray-200 shadow-sm text-right w-full hover:shadow-md transition-shadow';
@@ -37,7 +35,7 @@ export default function ProfessorNotices({
           <Gavel className="w-6 h-6 flex-shrink-0 text-[#1a3a6b]" />
           <div className="flex-1">
             <p className="font-bold text-sm text-gray-800">اللجنة العلمية — العناوين</p>
-            <p className="text-xs text-gray-500 mt-0.5">{committeeText}</p>
+            {committeeText && <p className="text-xs text-gray-500 mt-0.5">{committeeText}</p>}
           </div>
         </button>
       )}
