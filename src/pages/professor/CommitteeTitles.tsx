@@ -45,7 +45,6 @@ export default function CommitteeTitles() {
   const byTitle = named && data?.vote_mode === 'title';
   const byList = named && data?.vote_mode === 'list';
   const voteOpen = !!data?.vote_open;
-  const voteOver = !voteOpen && Date.now() >= new Date('2026-12-10T00:00:00+01:00').getTime();
   const nRejected = titles.filter(t => t.my_vote === 'مرفوض').length;
 
   async function act(key: string, fn: () => Promise<any>, okText = '') {
@@ -71,11 +70,8 @@ export default function CommitteeTitles() {
         </p>
         {named && !voteOpen && (
           <p className="text-sm font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
-            {voteOver ? 'انتهى التصويت.' : 'المصادقة على العناوين يوم الأربعاء 09 ديسمبر 2026 أثناء انعقاد اللجنة العلمية. العناوين الآن للاطلاع فقط.'}
+            المصادقة على العناوين يوم الأربعاء 09 ديسمبر 2026 أثناء انعقاد اللجنة العلمية. العناوين الآن للاطلاع فقط.
           </p>
-        )}
-        {named && voteOpen && (
-          <p className="text-sm font-semibold text-green-800 bg-green-50 border border-green-200 rounded-xl px-3 py-2">التصويت مفتوح اليوم إلى غاية 23:59.</p>
         )}
       </div>
 
