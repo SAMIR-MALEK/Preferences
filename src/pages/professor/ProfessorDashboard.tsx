@@ -103,7 +103,7 @@ function ProfNavbar({
       ? [{ tab: 'committee' as ProfTab, label: 'اللجنة العلمية — العناوين', desc: 'عناوين القسم المعروضة على اللجنة', icon: '⚖️', badge: null, disabled: false, active: true }]
       : []),
     ...(foGiver
-      ? [{ tab: 'field_opinion' as ProfTab, label: 'إبداء الرأي في العناوين', desc: 'رأيك في عناوين كل تخصص', icon: '📝', badge: null, disabled: false, active: true }]
+      ? [{ tab: 'field_opinion' as ProfTab, label: 'دراسة العناوين', desc: 'تحضيرا لمحضر دراسة العناوين', icon: '📝', badge: null, disabled: false, active: true }]
       : []),
     ...(foViewer
       ? [{ tab: 'field_opinions_view' as ProfTab, label: 'آراء مسؤولي التخصصات', desc: 'الميدان، الشعبة، التخصصات', icon: '💬', badge: null, disabled: false, active: true }]
@@ -532,11 +532,11 @@ export default function ProfessorDashboard() {
           <div className="mb-4 rounded-2xl border-2 border-[#1a3a6b]/30 bg-white px-4 py-3.5 flex items-center gap-3 flex-wrap">
             <span className="text-2xl shrink-0">📝</span>
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-bold text-[#1a3a6b]">عناوين مذكرات الماستر معروضة عليك لإبداء الرأي</p>
-              <p className="text-xs text-gray-500 mt-0.5">رأي عام واحد لكل تخصص — آخر أجل: {FO_DEADLINE_LABEL} — أبديت رأيك في {fo.done} من {fo.total}</p>
+              <p className="text-sm font-bold text-[#1a3a6b]">عناوين مذكرات الماستر معروضة عليك تحضيرا لإعداد محضر دراسة العناوين</p>
+              <p className="text-xs text-gray-500 mt-0.5">آخر أجل: {FO_DEADLINE_LABEL}</p>
             </div>
             <button onClick={() => setTab('field_opinion')} className="shrink-0 bg-[#1a3a6b] text-white rounded-xl px-4 py-2 text-xs font-bold">
-              {fo.done < fo.total ? 'إبداء الرأي' : 'مراجعة رأيي'}
+              عرض العناوين
             </button>
           </div>
         )}
@@ -1783,6 +1783,7 @@ function ThesisProposalsTab({ prof }: any) {
   const [error, setError] = useState('');
   // تخصصات فتح فيها رئيس القسم أو نائب العميد التعديل لهذا الأستاذ
   const [unlockedIds, setUnlockedIds] = useState<Set<string>>(new Set());
+  const [deadlineOver, setDeadlineOver] = useState(false);
 
   const ACADEMIC_YEAR = '2026-2027';
 
@@ -1810,6 +1811,11 @@ function ThesisProposalsTab({ prof }: any) {
     }
     setUnlockedIds(unlocked);
 
+    // تخصصات فيها عناوين لهذا الأستاذ: تبقى ظاهرة للاطلاع بعد الموعد
+    const { data: mineRows } = await supabase.from('thesis_proposals').select('speciality')
+      .eq('professor_id', prof?.id).eq('academic_year', ACADEMIC_YEAR);
+    const mine = new Set((mineRows || []).map((r: any) => String(r.speciality)));
+
     // جلب كل ماستر 2 المفعّل — الأستاذ يرى كل التخصصات المفتوحة
     const { data: levelsData } = await supabase
       .from('levels')
@@ -1822,16 +1828,19 @@ function ThesisProposalsTab({ prof }: any) {
         const name = (l.name_ar || '').trim();
         const isMaster2 = name.includes('ماستر 2') || name.includes('Master 2') || name.includes('master 2');
         // مفتوح للجميع، أو مفتوح لهذا الأستاذ بالذات بسماح من الإدارة (ولو بعد الموعد)
-        return isMaster2 && ((l.thesis_enabled === true && !deadlinePassed) || unlocked.has(String(l.id)));
+        return isMaster2 && ((l.thesis_enabled === true && !deadlinePassed) || unlocked.has(String(l.id)) || mine.has(String(l.id)));
       })
       .map((l: any) => ({
         id: l.id,
+        // بعد الموعد (أو تخصص غير مفعّل): للاطلاع فقط، إلا بسماح من الإدارة
+        readOnly: !((l.thesis_enabled === true && !deadlinePassed) || unlocked.has(String(l.id))),
         label: l.name_ar,
         min: l.thesis_min ?? 1,
         max: l.thesis_max,   // null = لا حد أقصى
         color: '#1a3a6b',    // لون موحّد للمنصة
       }));
     setSpecialities(specs);
+    setDeadlineOver(deadlinePassed);
 
     // جلب المقترحات
     const { data } = await supabase
@@ -1958,7 +1967,9 @@ function ThesisProposalsTab({ prof }: any) {
   }
 
   // تحقق من اكتمال الحد الأدنى في كل التخصصات
-  const allMinMet = specialities.length > 0 && specialities.every(spec => {
+  const editableSpecs = specialities.filter((s: any) => !s.readOnly);
+  const closed = specialities.length > 0 && editableSpecs.length === 0;   // انتهى الأجل: للاطلاع فقط
+  const allMinMet = editableSpecs.length > 0 && editableSpecs.every(spec => {
     const l = bySpec(spec.id);
     // الحد الأدنى من العناوين الصالحة، ولا يبقى أي عنوان غير صالح قبل الإرسال
     return l.filter(p => isValidTitle(p.title_ar)).length >= spec.min && l.every(p => isValidTitle(p.title_ar));
@@ -2031,7 +2042,12 @@ function ThesisProposalsTab({ prof }: any) {
 
       {specialities.length === 0 && !loading && (
         <div className="bg-amber-50 border border-amber-200 rounded-xl p-5 text-center text-amber-700 text-sm">
-          لم يتم تفعيل أي تخصص بعد — يرجى مراجعة الإدارة
+          {deadlineOver ? 'انتهى أجل اقتراح العناوين.' : 'لم يتم تفعيل أي تخصص بعد — يرجى مراجعة الإدارة'}
+        </div>
+      )}
+      {closed && (
+        <div className="bg-gray-50 border border-gray-200 rounded-xl p-4 text-center text-gray-600 text-sm">
+          انتهى أجل اقتراح العناوين. عناوينك معروضة للاطلاع فقط.
         </div>
       )}
 
@@ -2045,7 +2061,7 @@ function ThesisProposalsTab({ prof }: any) {
           // canAdd: لا يمكن الإضافة إذا أُرسلت العناوين أو اكتمل العدد الأقصى — إلا بسماح من الإدارة
           const specUnlocked = unlockedIds.has(String(spec.id));
           const specSubmitted = list.length > 0 && !list.some(p => p.status === 'مقترح');
-          const canAdd = (!specSubmitted || specUnlocked) && !atMax;
+          const canAdd = !spec.readOnly && (!specSubmitted || specUnlocked) && !atMax;
 
           return (
             <div key={spec.id} className="rounded-2xl overflow-hidden border border-[#1a3a6b]/20 shadow-sm">
@@ -2120,6 +2136,10 @@ function ThesisProposalsTab({ prof }: any) {
                       <Plus className="w-4 h-4" />
                       <span>إضافة عنوان</span>
                     </button>
+                  ) : spec.readOnly ? (
+                    <span className="flex-shrink-0 flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-medium bg-gray-100 text-gray-500">
+                      <Lock className="w-3.5 h-3.5" /> للاطلاع فقط
+                    </span>
                   ) : specSubmitted && !specUnlocked ? (
                     <span className="flex-shrink-0 flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-medium bg-green-50 text-green-700 border border-green-200">
                       <Lock className="w-3.5 h-3.5" /> تم الإرسال
@@ -2136,7 +2156,7 @@ function ThesisProposalsTab({ prof }: any) {
               {list.length > 0 ? (
                 <div className="bg-white divide-y divide-gray-100">
                   {list.map((p, i) => {
-                    const canEdit = p.status === 'مقترح';
+                    const canEdit = p.status === 'مقترح' && !spec.readOnly;
                     return (
                       <div key={p.id} className="px-6 py-5">
                         {/* سطر أول: الرقم + الحالة + أزرار */}
@@ -2249,7 +2269,7 @@ function ThesisProposalsTab({ prof }: any) {
       )}
 
       {/* Submit button */}
-      <div className={`rounded-2xl border shadow-sm p-4 ${
+      {!closed && <div className={`rounded-2xl border shadow-sm p-4 ${
         alreadySubmitted
           ? 'bg-green-50 border-green-200'
           : 'bg-white border-gray-100'
@@ -2297,10 +2317,10 @@ function ThesisProposalsTab({ prof }: any) {
             </button>
           </div>
         )}
-      </div>
+      </div>}
 
       {/* Info */}
-      {!alreadySubmitted && (
+      {!alreadySubmitted && !closed && (
         <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 flex items-start gap-2 text-xs text-amber-800">
           <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5 text-amber-500" />
           <span>الترتيب مهم — سيؤخذ بعين الاعتبار عند الانتقاء. رتّب عناوينك حسب الأولوية قبل الإرسال النهائي.</span>

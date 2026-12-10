@@ -1,8 +1,27 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabase';
-import { Loader2, CheckCircle2, AlertCircle, ChevronDown, ChevronUp } from 'lucide-react';
+import { Loader2, CheckCircle2, AlertCircle, ChevronDown, ChevronUp, Printer } from 'lucide-react';
 import { ThesisTitle } from '../../components/ThesisTitle';
 import { FO_ROLE, FO_DEADLINE_LABEL, NotSent } from '../../components/FieldOpinionsView';
+
+// طباعة قائمة عناوين تخصص (تحضيرا لمحضر دراسة العناوين)
+function printSpec(s: any) {
+  const esc = (x: any) => String(x ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' } as any)[c]);
+  const rows = (s.titles || []).map((t: any, i: number) =>
+    `<tr><td class="n">${i + 1}</td><td>${esc(t.title)}</td><td class="p">${esc(t.prof)}</td><td class="d"></td></tr>`).join('');
+  const w = window.open('', '_blank');
+  if (!w) return;
+  w.document.write(`<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>${esc(s.spec_name)}</title>
+<style>body{font-family:'Amiri','Traditional Arabic',serif;margin:24px;color:#000}h1{font-size:17px;text-align:center;margin:0 0 4px}
+h2{font-size:14px;text-align:center;margin:0 0 14px;font-weight:normal}table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{border:1px solid #000;padding:5px 7px;vertical-align:top}th{background:#eee}.n{width:28px;text-align:center}.p{width:24%}.d{width:16%}
+@media print{button{display:none}}</style></head><body>
+<h1>قائمة عناوين مذكرات الماستر المقترحة — ${esc(s.spec_name)}</h1>
+<h2>الموسم الجامعي 2026-2027 — ${(s.titles || []).length} عنوانا</h2>
+<table><thead><tr><th>#</th><th>العنوان</th><th>الأستاذ</th><th>رأي فريق التكوين</th></tr></thead><tbody>${rows}</tbody></table>
+<script>window.onload=()=>window.print()</script></body></html>`);
+  w.document.close();
+}
 
 // مسؤول الميدان / الشعبة / التخصص: يطّلع على عناوين المذكرات (دون أسماء) ويبدي رأيا واحدا لكل تخصص.
 
@@ -40,9 +59,9 @@ export default function FieldOpinionTab({ onChanged }: { onChanged?: () => void 
   return (
     <div className="space-y-4">
       <div className="bg-[#1a3a6b] rounded-2xl px-5 py-4 text-white">
-        <h2 className="font-bold">إبداء الرأي في عناوين مذكرات الماستر</h2>
+        <h2 className="font-bold">دراسة عناوين مذكرات الماستر</h2>
         <p className="text-xs text-gray-300 mt-1 leading-relaxed">
-          اطّلع على قائمة العناوين المقترحة في كل تخصص، واكتب رأيا عاما واحدا فيها قبل عرضها على اللجنة العلمية.
+          عناوين مذكرات الماستر لكل تخصص، تحضيرا لإعداد محضر دراسة العناوين. يمكنك طباعة قائمة كل تخصص وتدوين ملاحظاتك.
         </p>
         <p className={`text-xs font-bold mt-2 ${isOpen ? 'text-[#c9a227]' : 'text-red-300'}`}>
           {isOpen ? `آخر أجل: ${FO_DEADLINE_LABEL}` : 'انتهى أجل إبداء الرأي'}
@@ -69,6 +88,9 @@ export default function FieldOpinionTab({ onChanged }: { onChanged?: () => void 
 
             {shown && (
               <div className="border-t border-gray-100 px-5 py-4 space-y-4">
+                <button onClick={() => printSpec(s)} className="flex items-center gap-1.5 text-xs font-bold text-[#1a3a6b] border border-[#1a3a6b]/30 rounded-lg px-3 py-1.5">
+                  <Printer className="w-3.5 h-3.5" /> طباعة قائمة عناوين التخصص
+                </button>
                 <ol className="space-y-2">
                   {(s.titles || []).map((t: any, i: number) => (
                     <li key={i} className="flex gap-2 text-sm text-gray-800">
