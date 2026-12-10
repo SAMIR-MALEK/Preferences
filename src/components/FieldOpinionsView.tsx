@@ -10,7 +10,7 @@ export const FO_ROLE: Record<string, string> = {
   branch_head: 'مسؤول شعبة الحقوق',
   spec_head: 'مسؤول التخصص',
 };
-export const FO_DEADLINE_LABEL = 'الثلاثاء 08 ديسمبر 2026 على 12:00';
+export const FO_DEADLINE_LABEL = 'الثلاثاء 15 ديسمبر 2026 على 12:00';
 const DEPT: Record<string, string> = { 'عام': 'القانون العام', 'خاص': 'القانون الخاص' };
 
 // الأساتذة الذين لم يرسلوا عناوينهم (دون المتعاقدين والمعفيين)
