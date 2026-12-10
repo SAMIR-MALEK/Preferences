@@ -393,7 +393,8 @@ export default function ProfessorDashboard() {
   // اللجنة العلمية: يظهر التبويب حين يفتح رئيس القسم العرض
   useEffect(() => {
     if (!prof?.id) return;
-    supabase.rpc('tc_member_view').then(({ data }) => setCommitteeOpen(!!data && data.mode !== 'closed'));
+    // اللجنة العلمية: تظهر العناوين بعد تأكيد محضر دراسة عناوين تخصص على الأقل
+    supabase.rpc('pv_committee_view').then(({ data }) => setCommitteeOpen(!!data && ((data as any).specs || []).length > 0));
   }, [prof?.id]);
 
   // رأي مسؤولي الميدان والشعبة والتخصصات في العناوين: من يبدي رأيه، ومن يطّلع على الآراء

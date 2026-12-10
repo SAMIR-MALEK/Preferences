@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import FieldOpinionsView from '../../components/FieldOpinionsView';
+import PvDeptSection from '../../components/PvDeptSection';
 import { supabase } from '../../lib/supabase';
 import { ThesisTitle, isEnglishThesis, EN_LABEL } from '../../components/ThesisTitle';
 import { Printer, Users, CheckCircle2, AlertCircle, Loader2, Hash, Eye, EyeOff, Lock } from 'lucide-react';
@@ -211,7 +212,7 @@ function CommitteeSection({ dept, titles, specs, isAdmin, onChanged, setMsg, num
     setBusy('');
   }
 
-  if (loading) return <Card icon={<Users className="w-4 h-4" />} title={`العرض على اللجنة العلمية — ${DEPT_LABEL[dept]}`}><div className="flex justify-center py-6"><Loader2 className="w-5 h-5 animate-spin text-gray-400" /></div></Card>;
+  if (loading) return <Card icon={<Users className="w-4 h-4" />} title={`المذكرات — ${DEPT_LABEL[dept]}`}><div className="flex justify-center py-6"><Loader2 className="w-5 h-5 animate-spin text-gray-400" /></div></Card>;
 
   const saved = data?.settings || {};
   const changed = saved.mode !== mode || (mode === 'named' && saved.vote_mode !== voteMode);
@@ -220,107 +221,8 @@ function CommitteeSection({ dept, titles, specs, isAdmin, onChanged, setMsg, num
 
   return (
     <>
-      {/* العرض على اللجنة */}
-      <Card icon={<Users className="w-4 h-4" />} title={`العرض على اللجنة العلمية — ${DEPT_LABEL[dept]}`}>
-        <p className="text-xs text-gray-500">أعضاء اللجنة: {members.length ? members.map(m => `${m.name}${m.role === 'sci_head' ? ' (الرئيس)' : ''}`).join('، ') : 'لا أحد معيَّن في الهيكل البيداغوجي'}</p>
-        <div className="grid sm:grid-cols-3 gap-2">
-          {([
-            ['closed', 'مغلق', 'لا يرى الأعضاء شيئا', <Lock key="l" className="w-4 h-4" />],
-            ['named', 'بأسماء الأساتذة، مع الموافقة', 'الأعضاء يوافقون أو يرفضون', <Eye key="e" className="w-4 h-4" />],
-            ['anonymous', 'دون أسماء، للاطلاع فقط', 'قراءة فقط، دون تصويت', <EyeOff key="o" className="w-4 h-4" />],
-          ] as const).map(([k, l, d, icon]) => (
-            <button key={k} onClick={() => setMode(k as Mode)}
-              className={`text-right rounded-xl p-3 border ${mode === k ? 'border-[#1a3a6b] bg-[#1a3a6b]/5 ring-2 ring-[#1a3a6b]/15' : 'border-gray-200 bg-white'}`}>
-              <p className="text-sm font-bold text-gray-800 flex items-center gap-1.5">{icon}{l}</p>
-              <p className="text-[11px] text-gray-500 mt-0.5">{d}</p>
-            </button>
-          ))}
-        </div>
-        {mode === 'named' && (
-          <div>
-            <p className="text-xs font-semibold text-gray-600 mb-1.5">طريقة الموافقة</p>
-            <div className="flex gap-2">
-              {([['title', 'بالعنوان (مع زر «موافق على الكل»)'], ['list', 'على القائمة كاملة']] as const).map(([k, l]) => (
-                <button key={k} onClick={() => setVoteMode(k)}
-                  className={`flex-1 py-2 rounded-xl text-xs font-bold border ${voteMode === k ? 'bg-[#1a3a6b] text-white border-[#1a3a6b]' : 'bg-white text-gray-600 border-gray-200'}`}>{l}</button>
-              ))}
-            </div>
-          </div>
-        )}
-        <div className="flex items-center gap-3 flex-wrap">
-          <button onClick={saveMode} disabled={!changed || busy === 'mode'}
-            className="flex items-center gap-1.5 bg-[#1a3a6b] text-white px-5 py-2 rounded-xl text-sm font-bold disabled:opacity-40">
-            {busy === 'mode' && <Loader2 className="w-4 h-4 animate-spin" />} حفظ
-          </button>
-          <span className="text-xs text-gray-500">الحالة الآن: <b>{saved.mode === 'named' ? `بالأسماء، الموافقة ${saved.vote_mode === 'list' ? 'على القائمة' : 'بالعنوان'}` : saved.mode === 'anonymous' ? 'دون أسماء للاطلاع' : 'مغلق'}</b></span>
-        </div>
-      </Card>
-
-      {/* نتائج اللجنة */}
-      <Card icon={<CheckCircle2 className="w-4 h-4" />} title={`نتائج لجنة ${DEPT_LABEL[dept]} والقرار النهائي — ${sent.length} عنوانا مرسلا`}>
-        {(data?.list_votes || []).length > 0 && (
-          <div className="bg-gray-50 rounded-xl p-3 space-y-1">
-            <p className="text-xs font-bold text-gray-700">الموافقة على القائمة كاملة</p>
-            {data.list_votes.map((v: any) => (
-              <p key={v.member_id} className="text-xs"><b className={v.vote === 'موافق' ? 'text-green-700' : 'text-red-700'}>{v.vote}</b> — {memberName(v.member_id)}{v.note ? `: ${v.note}` : ''}</p>
-            ))}
-          </div>
-        )}
-
-        {sent.length > 0 && (
-          <>
-            <div className="flex items-center gap-2 flex-wrap">
-              <div className="flex bg-gray-100 rounded-lg p-1 text-xs">
-                <button onClick={() => setOnlyIssues(true)} className={`px-3 py-1.5 rounded-md font-semibold ${onlyIssues ? 'bg-white shadow text-red-600' : 'text-gray-500'}`}>فيها رفض أو ملاحظة ({issues.length})</button>
-                <button onClick={() => setOnlyIssues(false)} className={`px-3 py-1.5 rounded-md font-semibold ${!onlyIssues ? 'bg-white shadow text-[#1a3a6b]' : 'text-gray-500'}`}>كل العناوين</button>
-              </div>
-              <button onClick={() => setRejected(issues.filter(t => (votesBy.get(t.id) || []).some(v => v.vote === 'مرفوض')).map(t => t.id))}
-                className="text-xs font-semibold text-red-700 border border-red-200 rounded-lg px-3 py-1.5">تحديد كل عنوان رفضه عضو</button>
-              {rejected.length > 0 && <button onClick={() => setRejected([])} className="text-xs text-gray-500 underline">إلغاء التحديد</button>}
-            </div>
-            <div className="border border-gray-100 rounded-xl divide-y divide-gray-50 max-h-[420px] overflow-y-auto">
-              {shown.length === 0 && <p className="text-sm text-gray-400 text-center py-6">لا شيء</p>}
-              {shown.map(t => {
-                const vs = votesBy.get(t.id) || [];
-                const yes = vs.filter(v => v.vote === 'موافق').length;
-                const no = vs.filter(v => v.vote === 'مرفوض');
-                const on = rejected.includes(t.id);
-                return (
-                  <label key={t.id} className={`flex items-start gap-3 px-3 py-2.5 cursor-pointer ${on ? 'bg-red-50' : ''}`}>
-                    <input type="checkbox" className="mt-1" checked={on} onChange={() => setRejected(r => on ? r.filter(x => x !== t.id) : [...r, t.id])} />
-                    <div className="flex-1 min-w-0">
-                      <ThesisTitle t={t.title_ar} className="text-sm text-gray-800" />
-                      <p className="text-[11px] text-gray-500">{specName(t.spec_id)} — {t.professor_name}</p>
-                      {no.map(v => <p key={v.member_id} className="text-[11px] text-red-700">✗ {memberName(v.member_id)}{v.note ? `: ${v.note}` : ''}</p>)}
-                      {vs.filter(v => v.vote === 'موافق' && v.note).map(v => <p key={v.member_id} className="text-[11px] text-gray-600">✓ {memberName(v.member_id)}: {v.note}</p>)}
-                    </div>
-                    <span className="text-xs tabular-nums shrink-0"><b className="text-green-700">{yes}</b> / <b className="text-red-700">{no.length}</b></span>
-                  </label>
-                );
-              })}
-            </div>
-            <p className="text-[11px] text-gray-400">ضع علامة على العناوين التي تقرر رفضها؛ كل العناوين الأخرى تُقبل.</p>
-            {!confirmFinal ? (
-              <button onClick={() => setConfirmFinal(true)} className="bg-green-700 text-white px-5 py-2.5 rounded-xl text-sm font-bold">قبول العناوين</button>
-            ) : (
-              <div className="bg-amber-50 border border-amber-300 rounded-xl p-3 space-y-2">
-                <p className="text-sm text-amber-900">سيُقبل <b>{sent.length - rejected.length}</b> عنوانا ويُرفض <b>{rejected.length}</b>، ويراه الأساتذة في عناوينهم، ويُغلق العرض على اللجنة. تأكيد؟</p>
-                <div className="flex gap-2">
-                  <button onClick={finalize} disabled={busy === 'final'} className="flex items-center gap-1.5 bg-green-700 text-white px-4 py-2 rounded-lg text-sm font-bold disabled:opacity-50">
-                    {busy === 'final' && <Loader2 className="w-4 h-4 animate-spin" />} تأكيد القرار
-                  </button>
-                  <button onClick={() => setConfirmFinal(false)} className="px-4 py-2 rounded-lg text-sm border border-gray-300 bg-white">تراجع</button>
-                </div>
-              </div>
-            )}
-          </>
-        )}
-        {decided.length > 0 && (
-          <p className="text-xs text-gray-600">تقرّر: <b className="text-green-700">{accepted.length}</b> مقبولا، <b className="text-red-700">{decided.length - accepted.length}</b> مرفوضا.
-            {sent.length > 0 && ' (والعناوين المرسلة بعد القرار تنتظر قرارا جديدا.)'}</p>
-        )}
-        {sent.length === 0 && decided.length === 0 && <p className="text-sm text-gray-400 text-center py-4">لا توجد عناوين مرسلة</p>}
-      </Card>
+      {/* محاضر دراسة العناوين ← مصادقة اللجنة العلمية ← قرار رئيس القسم */}
+      <PvDeptSection dept={dept} onChanged={onChanged} setMsg={setMsg} />
 
       {/* الترقيم — الإدارة فقط */}
       {isAdmin && numbering && (
