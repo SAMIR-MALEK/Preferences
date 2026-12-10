@@ -3,6 +3,8 @@ import { supabase } from '../../lib/supabase';
 import { Loader2, CheckCircle2, AlertCircle, ChevronDown, ChevronUp, Printer } from 'lucide-react';
 import { ThesisTitle } from '../../components/ThesisTitle';
 import { FO_ROLE, FO_DEADLINE_LABEL, NotSent } from '../../components/FieldOpinionsView';
+import PvPanel from './PvPanel';
+import { PV_STATUS } from '../../lib/pvPdf';
 
 // طباعة قائمة عناوين تخصص (تحضيرا لمحضر دراسة العناوين)
 function printSpec(s: any) {
@@ -33,9 +35,14 @@ export default function FieldOpinionTab({ onChanged }: { onChanged?: () => void 
   const [saving, setSaving] = useState<string | null>(null);
   const [msg, setMsg] = useState<Record<string, { ok: boolean; text: string }>>({});
 
+  const [pv, setPv] = useState<{ open: boolean; specs: Record<string, any> }>({ open: false, specs: {} });
+
   async function load() {
-    const { data } = await supabase.rpc('tfo_my_view');
+    const [{ data }, { data: pvd }] = await Promise.all([supabase.rpc('tfo_my_view'), supabase.rpc('pv_view')]);
     setData(data);
+    const m: Record<string, any> = {};
+    for (const x of (pvd as any)?.specs || []) m[x.spec_id] = x;
+    setPv({ open: !!(pvd as any)?.open, specs: m });
     const d: Record<string, string> = {};
     for (const s of (data as any)?.specs || []) for (const r of s.roles || []) d[`${s.spec_id}|${r}`] = s.opinions?.[r] || '';
     setDrafts(d);
@@ -61,7 +68,7 @@ export default function FieldOpinionTab({ onChanged }: { onChanged?: () => void 
       <div className="bg-[#1a3a6b] rounded-2xl px-5 py-4 text-white">
         <h2 className="font-bold">دراسة عناوين مذكرات الماستر</h2>
         <p className="text-xs text-gray-300 mt-1 leading-relaxed">
-          عناوين مذكرات الماستر لكل تخصص، تحضيرا لإعداد محضر دراسة العناوين. يمكنك طباعة قائمة كل تخصص وتدوين ملاحظاتك.
+          لكل تخصص: مسؤول التخصص يسجّل نتيجة دراسة فريق التكوين لكل عنوان، ويرفع المحضر الممضى، ثم يرسله. يؤكده مسؤول الشعبة، أو مسؤول الميدان، فتُعرض العناوين المقبولة على اللجنة العلمية.
         </p>
         <p className={`text-xs font-bold mt-2 ${isOpen ? 'text-[#c9a227]' : 'text-red-300'}`}>
           {isOpen ? `آخر أجل: ${FO_DEADLINE_LABEL}` : 'انتهى أجل إبداء الرأي'}
@@ -81,7 +88,7 @@ export default function FieldOpinionTab({ onChanged }: { onChanged?: () => void 
             <button onClick={() => setOpen(shown ? null : s.spec_id)} className="w-full px-5 py-4 flex items-center justify-between gap-3 text-right">
               <div className="min-w-0">
                 <p className="font-bold text-gray-800 text-sm">{s.spec_name}</p>
-                <p className="text-xs text-gray-500 mt-0.5">{s.n} عنوانا — {Object.keys(s.opinions || {}).length ? <span className="text-green-700 font-semibold">أبديت رأيك</span> : <span className="text-amber-700 font-semibold">لم تُبدِ رأيك بعد</span>}</p>
+                <p className="text-xs text-gray-500 mt-0.5">{s.n} عنوانا — {(() => { const st = pv.specs[s.spec_id]?.pv?.status || 'draft'; return <span className={`font-semibold rounded px-1.5 ${PV_STATUS[st]?.cls}`}>{PV_STATUS[st]?.label}</span>; })()}</p>
               </div>
               {shown ? <ChevronUp className="w-4 h-4 text-gray-400 shrink-0" /> : <ChevronDown className="w-4 h-4 text-gray-400 shrink-0" />}
             </button>
@@ -91,7 +98,7 @@ export default function FieldOpinionTab({ onChanged }: { onChanged?: () => void 
                 <button onClick={() => printSpec(s)} className="flex items-center gap-1.5 text-xs font-bold text-[#1a3a6b] border border-[#1a3a6b]/30 rounded-lg px-3 py-1.5">
                   <Printer className="w-3.5 h-3.5" /> طباعة قائمة عناوين التخصص
                 </button>
-                <ol className="space-y-2">
+                {pv.specs[s.spec_id] ? <PvPanel s={pv.specs[s.spec_id]} open={pv.open} reload={load} /> : <ol className="space-y-2">
                   {(s.titles || []).map((t: any, i: number) => (
                     <li key={i} className="flex gap-2 text-sm text-gray-800">
                       <span className="text-gray-400 text-xs w-6 shrink-0 pt-0.5">{i + 1}.</span>
@@ -101,14 +108,14 @@ export default function FieldOpinionTab({ onChanged }: { onChanged?: () => void 
                       </div>
                     </li>
                   ))}
-                </ol>
+                </ol>}
 
                 {(s.roles || []).map((r: string) => {
                   const k = `${s.spec_id}|${r}`;
                   const m = msg[k];
                   return (
                     <div key={r} className="space-y-2 border-t border-gray-100 pt-3">
-                      <label className="block text-xs font-semibold text-gray-600">رأيك بصفتك {FO_ROLE[r] || r} في عناوين هذا التخصص</label>
+                      <label className="block text-xs font-semibold text-gray-600">ملاحظة عامة بصفتك {FO_ROLE[r] || r} (اختيارية)</label>
                       <textarea value={drafts[k] || ''} disabled={!isOpen} rows={5} maxLength={4000}
                         onChange={e => setDrafts(d => ({ ...d, [k]: e.target.value }))}
                         placeholder="ملاحظاتك العامة: التوافق مع التخصص، التكرار، الصياغة، الحداثة..."
