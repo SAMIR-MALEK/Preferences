@@ -2,7 +2,8 @@ import { CalendarClock } from 'lucide-react';
 
 // تذكير أعضاء اللجنة العلمية (ورئيس القسم، أمانة اللجنة) بموعد اجتماعها.
 // يظهر حتى نهاية يوم الاجتماع ثم يختفي وحده.
-const MEETING = { date: '2026-12-16', time: '11:30', day: 'الأربعاء 16 ديسمبر 2026', extra: true };
+const MEETING = { date: '2026-12-16', day: 'الأربعاء 16 ديسمبر 2026', extra: true };
+const TIME: Record<string, string> = { 'عام': '10:00', 'خاص': '11:30' };   // ساعة كل قسم
 const DEPT: Record<string, string> = { 'عام': 'قسم القانون العام', 'خاص': 'قسم القانون الخاص' };
 
 function daysLeft(): number {
@@ -22,7 +23,7 @@ export default function CommitteeMeetingCard({ depts }: { depts: string[] }) {
       <CalendarClock className="w-6 h-6 text-[#b45309] shrink-0 mt-0.5" />
       <div className="flex-1 min-w-0">
         <p className="text-sm font-bold text-[#7c2d12]">
-          تذكير: تنعقد اللجنة العلمية {list.map(d => `ل${DEPT[d]}`).join(' و')}{MEETING.extra ? ' في دورة استثنائية' : ''} يوم {MEETING.day} على الساعة {MEETING.time}.
+          تذكير: تنعقد اللجنة العلمية {MEETING.extra ? 'في دورة استثنائية ' : ''}يوم {MEETING.day}: {list.map(d => `${DEPT[d]} على الساعة ${TIME[d]}`).join('، و')}.
         </p>
       </div>
       <span className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold ${n === 0 ? 'bg-[#b45309] text-white' : 'bg-white border border-[#c9a227] text-[#7c2d12]'}`}>
