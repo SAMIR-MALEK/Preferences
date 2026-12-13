@@ -7,19 +7,28 @@ import PvPanel from './PvPanel';
 import { PV_STATUS } from '../../lib/pvPdf';
 
 // طباعة قائمة عناوين تخصص (تحضيرا لمحضر دراسة العناوين)
-function printSpec(s: any) {
+// pvTitles: العناوين مع قرار الفريق المحفوظ (مقبول ما لم يُغيَّر)
+function printSpec(s: any, pvTitles?: any[]) {
   const esc = (x: any) => String(x ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' } as any)[c]);
-  const rows = (s.titles || []).map((t: any, i: number) =>
-    `<tr><td class="n">${i + 1}</td><td>${esc(t.title)}</td><td class="p">${esc(t.prof)}</td><td class="d"></td></tr>`).join('');
+  const titles: any[] = pvTitles?.length ? pvTitles : (s.titles || []);
+  const opinion = (t: any) => {
+    if (t.decision === 'rejected')
+      return `<b>مرفوض</b>${t.reason ? `<br>السبب: ${esc(t.reason)}` : ''}`;
+    if (t.decision === 'modified')
+      return `<b>مقبول بتعديل</b><br>الصيغة الجديدة: ${esc(t.new_title)}${t.reason ? `<br>ملاحظة: ${esc(t.reason)}` : ''}`;
+    return 'مقبول';
+  };
+  const rows = titles.map((t: any, i: number) =>
+    `<tr><td class="n">${i + 1}</td><td>${esc(t.title)}</td><td class="p">${esc(t.prof)}</td><td class="d">${opinion(t)}</td></tr>`).join('');
   const w = window.open('', '_blank');
   if (!w) return;
   w.document.write(`<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>${esc(s.spec_name)}</title>
 <style>body{font-family:'Amiri','Traditional Arabic',serif;margin:24px;color:#000}h1{font-size:17px;text-align:center;margin:0 0 4px}
 h2{font-size:14px;text-align:center;margin:0 0 14px;font-weight:normal}table{width:100%;border-collapse:collapse;font-size:13px}
-th,td{border:1px solid #000;padding:5px 7px;vertical-align:top}th{background:#eee}.n{width:28px;text-align:center}.p{width:24%}.d{width:16%}
+th,td{border:1px solid #000;padding:5px 7px;vertical-align:top}th{background:#eee}.n{width:28px;text-align:center}.p{width:18%}.d{width:30%}
 @media print{button{display:none}}</style></head><body>
 <h1>قائمة عناوين مذكرات الماستر المقترحة — ${esc(s.spec_name)}</h1>
-<h2>الموسم الجامعي 2026-2027 — ${(s.titles || []).length} عنوانا</h2>
+<h2>الموسم الجامعي 2026-2027 — ${titles.length} عنوانا</h2>
 <table><thead><tr><th>#</th><th>العنوان</th><th>الأستاذ</th><th>رأي فريق التكوين</th></tr></thead><tbody>${rows}</tbody></table>
 <script>window.onload=()=>window.print()</script></body></html>`);
   w.document.close();
@@ -95,7 +104,7 @@ export default function FieldOpinionTab({ onChanged }: { onChanged?: () => void 
 
             {shown && (
               <div className="border-t border-gray-100 px-5 py-4 space-y-4">
-                <button onClick={() => printSpec(s)} className="flex items-center gap-1.5 text-xs font-bold text-[#1a3a6b] border border-[#1a3a6b]/30 rounded-lg px-3 py-1.5">
+                <button onClick={() => printSpec(s, pv.specs[s.spec_id]?.titles)} className="flex items-center gap-1.5 text-xs font-bold text-[#1a3a6b] border border-[#1a3a6b]/30 rounded-lg px-3 py-1.5">
                   <Printer className="w-3.5 h-3.5" /> طباعة قائمة عناوين التخصص
                 </button>
                 {pv.specs[s.spec_id] ? <PvPanel s={pv.specs[s.spec_id]} open={pv.open} reload={load} /> : <ol className="space-y-2">
