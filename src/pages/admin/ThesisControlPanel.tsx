@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import FieldOpinionsView from '../../components/FieldOpinionsView';
 import PvDeptSection from '../../components/PvDeptSection';
+import PvFieldCard from '../../components/PvFieldCard';
 import { supabase } from '../../lib/supabase';
 import { ThesisTitle, isEnglishThesis, EN_LABEL } from '../../components/ThesisTitle';
 import { Printer, Users, CheckCircle2, AlertCircle, Loader2, Hash, Eye, EyeOff, Lock } from 'lucide-react';
@@ -44,6 +45,7 @@ export default function ThesisControlPanel({ department, specs, rows, isAdmin, o
       )}
 
       <FieldOpinionsView />
+      <PvFieldCard />
       <PrintSection specs={deptSpecs} titles={titles} />
       {depts.map(d => {
         const ds = deptSpecs.filter(s => s.department === d);

@@ -1,12 +1,10 @@
 import { useState } from 'react';
 import { supabase } from '../../lib/supabase';
-import { Loader2, FileText, Upload, Send, CheckCircle2, AlertCircle } from 'lucide-react';
+import { Loader2, Send, CheckCircle2, AlertCircle } from 'lucide-react';
 import { ThesisTitle } from '../../components/ThesisTitle';
-import { PV_STATUS, PV_ROLE, openPvPdf, uploadPvPdf } from '../../lib/pvPdf';
+import { PV_STATUS, openPvPdf } from '../../lib/pvPdf';
 
-// محضر دراسة عناوين تخصص:
-//   مسؤول التخصص: قرار الفريق في كل عنوان + رفع المحضر الممضى PDF + الإرسال
-//   مسؤول الشعبة أو الميدان: الاطلاع + تأكيد المحضر
+// قرارات فريق التكوين في عناوين تخصص: مسؤول التخصص يسجّلها ثم يرسلها (دون ملف)
 
 const DEC: Record<string, { label: string; on: string }> = {
   accepted: { label: 'مقبول', on: 'bg-green-600 text-white border-green-600' },
@@ -20,7 +18,7 @@ export default function PvPanel({ s, open, reload }: { s: any; open: boolean; re
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [edit, setEdit] = useState<Record<string, { d: string; t: string; r: string }>>({});
-  const [ask, setAsk] = useState<'' | 'submit' | 'withdraw' | 'confirm'>('');
+  const [ask, setAsk] = useState<'' | 'submit' | 'withdraw'>('');
 
   const titles: any[] = s.titles || [];
   const nMod = titles.filter(t => t.decision === 'modified').length;
@@ -48,11 +46,10 @@ export default function PvPanel({ s, open, reload }: { s: any; open: boolean; re
     <div className="space-y-3">
       {/* الحالة */}
       <div className="flex items-center gap-2 flex-wrap">
-        <span className={`text-xs font-bold rounded-full px-3 py-1 ${PV_STATUS[pv.status]?.cls}`}>محضر دراسة العناوين: {PV_STATUS[pv.status]?.label}</span>
-        {pv.confirmed_by && <span className="text-xs text-gray-500">أكّده {PV_ROLE[pv.confirmed_role] || ''}: {pv.confirmed_by}</span>}
+        <span className={`text-xs font-bold rounded-full px-3 py-1 ${PV_STATUS[pv.status]?.cls}`}>قرارات التخصص: {PV_STATUS[pv.status]?.label}</span>
         {pv.pdf_path && (
           <button onClick={() => openPvPdf(pv.pdf_path)} className="flex items-center gap-1 text-xs font-bold text-[#1a3a6b] underline">
-            <FileText className="w-3.5 h-3.5" /> المحضر الممضى (PDF)
+            المحضر الممضى (PDF)
           </button>
         )}
       </div>
@@ -111,33 +108,24 @@ export default function PvPanel({ s, open, reload }: { s: any; open: boolean; re
         </p>
       )}
 
-      {/* مسؤول التخصص: المحضر والإرسال */}
+      {/* مسؤول التخصص: الإرسال */}
       {s.is_spec_head && pv.status === 'draft' && open && (
-        <div className="border-t border-gray-100 pt-3 space-y-2">
-          <label className="flex items-center gap-2 text-sm font-semibold text-gray-700 cursor-pointer w-fit">
-            <span className="flex items-center gap-1.5 border border-[#1a3a6b]/40 text-[#1a3a6b] rounded-lg px-3 py-1.5 text-xs font-bold">
-              {busy === 'pdf' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
-              {pv.pdf_path ? 'تغيير المحضر الممضى (PDF)' : 'رفع المحضر الممضى (PDF)'}
-            </span>
-            <input type="file" accept="application/pdf,.pdf" className="hidden" disabled={busy === 'pdf'}
-              onChange={ev => { const f = ev.target.files?.[0]; ev.target.value = ''; if (f) run('pdf', () => uploadPvPdf(s.spec_id, f), 'رُفع المحضر.'); }} />
-          </label>
+        <div className="border-t border-gray-100 pt-3">
           {ask === 'submit' ? (
             <div className="bg-amber-50 border border-amber-300 rounded-xl p-3 space-y-2">
-              <p className="text-sm text-amber-900">تأكيد إرسال المحضر للتأكيد؟ بعد الإرسال لا يمكن تعديل قرارات العناوين ولا الملف.</p>
+              <p className="text-sm text-amber-900">إرسال قرارات التخصص إلى مسؤول الميدان؟ العناوين التي لم تغيّر قرارها تُعدّ مقبولة.</p>
               <div className="flex gap-2">
-                <button onClick={() => run('submit', () => rpc('pv_submit', { p_spec: s.spec_id, p_submit: true }), 'أُرسل المحضر إلى مسؤول الشعبة للتأكيد.')}
+                <button onClick={() => run('submit', () => rpc('pv_submit', { p_spec: s.spec_id, p_submit: true }), 'أُرسلت القرارات إلى مسؤول الميدان.')}
                   disabled={busy === 'submit'} className="bg-[#1a3a6b] text-white px-4 py-2 rounded-lg text-sm font-bold">تأكيد الإرسال</button>
                 <button onClick={() => setAsk('')} className="px-3 py-2 text-sm text-gray-600">تراجع</button>
               </div>
             </div>
           ) : (
-            <button onClick={() => setAsk('submit')} disabled={!pv.pdf_path}
+            <button onClick={() => setAsk('submit')} disabled={Object.keys(edit).length > 0}
               className="flex items-center gap-1.5 bg-[#1a3a6b] text-white px-5 py-2 rounded-xl text-sm font-bold disabled:opacity-40">
-              <Send className="w-4 h-4" /> إرسال المحضر للتأكيد
+              <Send className="w-4 h-4" /> إرسال القرارات
             </button>
           )}
-          {!pv.pdf_path && <p className="text-[11px] text-gray-500">ارفع المحضر الممضى أولا.</p>}
         </div>
       )}
 
@@ -145,33 +133,15 @@ export default function PvPanel({ s, open, reload }: { s: any; open: boolean; re
       {s.is_spec_head && pv.status === 'submitted' && open && (
         ask === 'withdraw' ? (
           <div className="bg-amber-50 border border-amber-300 rounded-xl p-3 flex gap-2 items-center flex-wrap">
-            <p className="text-sm text-amber-900">سحب الإرسال لتعديل المحضر؟</p>
+            <p className="text-sm text-amber-900">سحب الإرسال لتعديل القرارات؟</p>
             <button onClick={() => run('w', () => rpc('pv_submit', { p_spec: s.spec_id, p_submit: false }), 'سُحب الإرسال.')} className="bg-amber-600 text-white px-4 py-1.5 rounded-lg text-xs font-bold">تأكيد</button>
             <button onClick={() => setAsk('')} className="text-xs text-gray-600">تراجع</button>
           </div>
         ) : (
-          <button onClick={() => setAsk('withdraw')} className="text-xs text-gray-500 underline">سحب الإرسال للتعديل (قبل التأكيد)</button>
+          <button onClick={() => setAsk('withdraw')} className="text-xs text-gray-500 underline">سحب الإرسال للتعديل (قبل رفع المحضر)</button>
         )
       )}
 
-      {/* مسؤول الشعبة / الميدان: التأكيد */}
-      {s.can_confirm && pv.status === 'submitted' && open && (
-        ask === 'confirm' ? (
-          <div className="bg-green-50 border border-green-300 rounded-xl p-3 space-y-2">
-            <p className="text-sm text-green-900">تأكيد المحضر؟ تُعرض العناوين المقبولة بعدها على اللجنة العلمية.</p>
-            <div className="flex gap-2">
-              <button onClick={() => run('confirm', () => rpc('pv_confirm', { p_spec: s.spec_id }), 'أُكّد المحضر، والعناوين معروضة على اللجنة العلمية.')}
-                disabled={busy === 'confirm'} className="bg-green-700 text-white px-4 py-2 rounded-lg text-sm font-bold">تأكيد المحضر</button>
-              <button onClick={() => setAsk('')} className="px-3 py-2 text-sm text-gray-600">تراجع</button>
-            </div>
-          </div>
-        ) : (
-          <button onClick={() => setAsk('confirm')} className="flex items-center gap-1.5 bg-green-700 text-white px-5 py-2 rounded-xl text-sm font-bold">
-            <CheckCircle2 className="w-4 h-4" /> تأكيد المحضر
-          </button>
-        )
-      )}
-      {s.can_confirm && pv.status === 'draft' && <p className="text-xs text-gray-500">لم يُرسل مسؤول التخصص المحضر بعد.</p>}
     </div>
   );
 }

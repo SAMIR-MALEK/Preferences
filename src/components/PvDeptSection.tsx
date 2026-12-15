@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { Loader2, FileText, Gavel } from 'lucide-react';
-import { PV_STATUS, PV_ROLE, openPvPdf } from '../lib/pvPdf';
+import { Loader2, Printer, Gavel } from 'lucide-react';
+import { PV_STATUS, printPv } from '../lib/pvPdf';
 
 // رئيس القسم (والإدارة): حالة محاضر دراسة العناوين ومصادقة اللجنة العلمية لكل تخصص،
 // والقرار: تُطبَّق نتيجة المحضر على كل تخصص صادقت عليه اللجنة.
@@ -15,6 +15,10 @@ export default function PvDeptSection({ dept, onChanged, setMsg }: {
   const [loading, setLoading] = useState(true);
   const [ask, setAsk] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [full, setFull] = useState<any[]>([]);
+  useEffect(() => {
+    supabase.rpc('pv_print_data').then(({ data }) => setFull((data as any)?.specs || []));
+  }, [rows]);
 
   async function load() {
     const { data, error } = await supabase.rpc('pv_admin_view', { p_dept: dept });
@@ -41,7 +45,7 @@ export default function PvDeptSection({ dept, onChanged, setMsg }: {
           <div className="overflow-x-auto">
             <table className="w-full text-xs">
               <thead><tr className="text-gray-500 border-b">
-                <th className="text-right py-2 font-semibold">التخصص</th><th className="text-right font-semibold">المحضر</th>
+                <th className="text-right py-2 font-semibold">التخصص</th><th className="text-right font-semibold">القرارات</th>
                 <th className="text-right font-semibold">نتيجة الفريق</th><th className="text-right font-semibold">اللجنة العلمية</th>
               </tr></thead>
               <tbody>
@@ -50,8 +54,11 @@ export default function PvDeptSection({ dept, onChanged, setMsg }: {
                     <td className="py-2 font-semibold text-gray-800">{r.spec_name}</td>
                     <td className="py-2">
                       <span className={`rounded px-1.5 py-0.5 font-bold ${PV_STATUS[r.pv?.status || 'draft']?.cls}`}>{PV_STATUS[r.pv?.status || 'draft']?.label}</span>
-                      {r.pv?.confirmed_by && <p className="text-gray-500 mt-0.5">{PV_ROLE[r.pv.confirmed_role] || ''}: {r.pv.confirmed_by}</p>}
-                      {r.pv?.pdf_path && <button onClick={() => openPvPdf(r.pv.pdf_path)} className="flex items-center gap-1 text-[#1a3a6b] underline mt-0.5"><FileText className="w-3 h-3" /> PDF</button>}
+                      {full.some(f => f.spec_id === r.spec_id) && (
+                        <button onClick={() => printPv(full.filter(f => f.spec_id === r.spec_id))} className="flex items-center gap-1 text-[#1a3a6b] underline mt-1">
+                          <Printer className="w-3 h-3" /> طباعة
+                        </button>
+                      )}
                     </td>
                     <td className="py-2 text-gray-600">{r.modified} بتعديل، {r.rejected} مرفوض</td>
                     <td className="py-2 text-gray-600">

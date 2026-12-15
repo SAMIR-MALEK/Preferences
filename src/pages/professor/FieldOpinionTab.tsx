@@ -4,6 +4,7 @@ import { Loader2, CheckCircle2, AlertCircle, ChevronDown, ChevronUp, Printer } f
 import { ThesisTitle } from '../../components/ThesisTitle';
 import { FO_ROLE, FO_DEADLINE_LABEL, NotSent } from '../../components/FieldOpinionsView';
 import PvPanel from './PvPanel';
+import PvFieldCard from '../../components/PvFieldCard';
 import { PV_STATUS } from '../../lib/pvPdf';
 
 // طباعة قائمة عناوين تخصص (تحضيرا لمحضر دراسة العناوين)
@@ -71,18 +72,21 @@ export default function FieldOpinionTab({ onChanged }: { onChanged?: () => void 
   if (loading) return <div className="flex justify-center py-10"><Loader2 className="w-6 h-6 animate-spin text-gray-400" /></div>;
   const specs: any[] = data?.specs || [];
   const isOpen = !!data?.open;
+  const isFieldHead = specs.some(s => (s.roles || []).includes('field_head'));
 
   return (
     <div className="space-y-4">
       <div className="bg-[#1a3a6b] rounded-2xl px-5 py-4 text-white">
         <h2 className="font-bold">دراسة عناوين مذكرات الماستر</h2>
         <p className="text-xs text-gray-300 mt-1 leading-relaxed">
-          لكل تخصص: مسؤول التخصص يسجّل نتيجة دراسة فريق التكوين لكل عنوان، ويرفع المحضر الممضى، ثم يرسله. يؤكده مسؤول الشعبة، أو مسؤول الميدان، فتُعرض العناوين المقبولة على اللجنة العلمية.
+          مسؤول التخصص يسجّل قرار فريق التكوين في كل عنوان ثم يرسله. بعدها يطبع مسؤول الميدان محضرا واحدا لكل التخصصات، يمضيه ويرفعه، فتُعرض العناوين المقبولة على اللجنة العلمية.
         </p>
         <p className={`text-xs font-bold mt-2 ${isOpen ? 'text-[#c9a227]' : 'text-red-300'}`}>
           {isOpen ? `آخر أجل: ${FO_DEADLINE_LABEL}` : 'انتهى أجل إبداء الرأي'}
         </p>
       </div>
+
+      {isFieldHead && <PvFieldCard onChanged={load} />}
 
       <NotSent list={data?.not_sent || []} />
 

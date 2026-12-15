@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { ThesisTitle } from '../../components/ThesisTitle';
 import { Loader2, AlertCircle, CheckCircle2, FileText, Check } from 'lucide-react';
-import { PV_ROLE, openPvPdf } from '../../lib/pvPdf';
+import { openPvPdf } from '../../lib/pvPdf';
 
-// عضو اللجنة العلمية: التخصصات التي أُكّد محضر دراسة عناوينها فقط،
+// عضو اللجنة العلمية: التخصصات الواردة في محضر الميدان فقط،
 // بالعناوين المقبولة من فريق التكوين (بصيغتها النهائية) والمحضر الممضى،
 // والمصادقة على عناوين التخصص كاملة بزر واحد.
 
@@ -42,7 +42,7 @@ export default function CommitteeTitles() {
     <div className="space-y-4">
       <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 space-y-2">
         <h2 className="font-bold text-[#1a3a6b]">عناوين مذكرات الماستر — {DEPT_LABEL[data.department] || ''}</h2>
-        <p className="text-sm text-gray-600">تظهر هنا التخصصات التي أُكّد محضر دراسة عناوينها، بالعناوين التي قبلها فريق التكوين.</p>
+        <p className="text-sm text-gray-600">تظهر هنا التخصصات الواردة في محضر دراسة العناوين، بالعناوين التي قبلها فريق التكوين.</p>
         {!data.approve_open && specs.length > 0 && (
           <p className="text-sm font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
             المصادقة على العناوين يوم انعقاد اللجنة العلمية. العناوين الآن للاطلاع فقط.
@@ -55,7 +55,7 @@ export default function CommitteeTitles() {
 
       {specs.length === 0 && (
         <div className="bg-white rounded-2xl border border-gray-100 p-8 text-center text-sm text-gray-500">
-          لم يُؤكَّد بعد أي محضر لدراسة العناوين في قسمك. تظهر العناوين هنا تخصصا بتخصص بعد تأكيد محضر كل تخصص.
+          لم يُرفع بعد محضر دراسة العناوين. تظهر عناوين قسمك هنا بعد أن يرفعه مسؤول الميدان ممضى.
         </div>
       )}
 
@@ -70,7 +70,7 @@ export default function CommitteeTitles() {
                 <div className="min-w-0">
                   <p className="text-sm font-bold text-gray-800">{s.spec_name} <span className="font-normal text-gray-400">({(s.titles || []).length} عنوانا)</span></p>
                   <p className="text-[11px] text-gray-500 mt-0.5">
-                    أكّد المحضر {PV_ROLE[s.confirmed_role] || ''}: {s.confirmed_by || '—'} —
+                    المحضر ممضى من مسؤول الميدان: {s.confirmed_by || '—'} —
                     صادق {a.approved || 0} من {a.members || 0}{a.head_approved ? '، منهم رئيس اللجنة' : ''}
                     {a.done && <b className="text-green-700"> — مصادق عليه</b>}
                   </p>
