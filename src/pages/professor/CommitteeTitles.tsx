@@ -45,7 +45,7 @@ export default function CommitteeTitles() {
         <p className="text-sm text-gray-600">تظهر هنا التخصصات الواردة في محضر دراسة العناوين، بالعناوين التي قبلها فريق التكوين.</p>
         {!data.approve_open && specs.length > 0 && (
           <p className="text-sm font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
-            المصادقة على العناوين يوم انعقاد اللجنة العلمية. العناوين الآن للاطلاع فقط.
+            {data.approve_closed ? 'انتهت جلسة المصادقة (17:00). العناوين للاطلاع فقط.' : 'تفتح المصادقة الأربعاء 16 ديسمبر على 10:00 صباحا وتُغلق على 17:00. العناوين الآن للاطلاع فقط.'}
           </p>
         )}
       </div>

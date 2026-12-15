@@ -62,7 +62,7 @@ export default function PvFieldCard({ onChanged }: { onChanged?: () => void }) {
           </label>
         )}
       </div>
-      {d.is_field_head && <p className="text-[11px] text-gray-500">{d.field_open ? 'آخر أجل للرفع: منتصف ليل الثلاثاء 15 ديسمبر.' : 'انتهى أجل رفع المحضر.'}</p>}
+      {d.is_field_head && <p className="text-[11px] text-gray-500">{d.field_open ? 'آخر أجل للرفع: الأربعاء 16 ديسمبر على 10:00 صباحا، قبل افتتاح الجلسة.' : 'انتهى أجل رفع المحضر.'}</p>}
 
       {file && (
         <div className="bg-green-50 border border-green-300 rounded-xl p-3 space-y-2">

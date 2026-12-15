@@ -64,6 +64,7 @@ export default function PvDeptSection({ dept, onChanged, setMsg }: {
                     <td className="py-2 text-gray-600">
                       {r.approval?.approved || 0} من {r.approval?.members || 0}{r.approval?.head_approved ? '، والرئيس' : ''}
                       {r.approval?.done && <b className="text-green-700 block">مصادق عليه</b>}
+                      {!r.approval?.done && r.approval?.closed && r.pv?.status === 'confirmed' && <b className="text-red-700 block">أُغلقت المصادقة ولم تكتمل</b>}
                     </td>
                   </tr>
                 ))}
