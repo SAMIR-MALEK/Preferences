@@ -41,10 +41,11 @@ import AdminMakeupPage        from './AdminMakeupPage';
 import AdminAttendancePage    from './AdminAttendancePage';
 import AdminStructurePage     from './AdminStructurePage';
 import AdminStaffPage         from './AdminStaffPage';
+import AdminAmirAbdelkaderPage from './AdminAmirAbdelkaderPage';
 
 type AdminTab =
   | 'dashboard' | 'professors' | 'import' | 'sections'
-  | 'modules' | 'specialties' | 'sessions' | 'wishes' | 'assignment' | 'board' | 'rooms' | 'schedule' | 'audit' | 'vacataire' | 'settings' | 'email' | 'students' | 'profschedule' | 'grouprequests' | 'thesis' | 'disciplinary' | 'makeup' | 'attendance' | 'structure' | 'staff' | 'tutorat' | 'roomcheck' | 'groupreps';
+  | 'modules' | 'specialties' | 'sessions' | 'wishes' | 'assignment' | 'board' | 'rooms' | 'schedule' | 'audit' | 'vacataire' | 'settings' | 'email' | 'students' | 'profschedule' | 'grouprequests' | 'thesis' | 'disciplinary' | 'makeup' | 'attendance' | 'structure' | 'staff' | 'tutorat' | 'roomcheck' | 'groupreps' | 'amirak';
 
 export default function AdminDashboard() {
   const { user, signOut } = useAuth();
@@ -170,6 +171,7 @@ export default function AdminDashboard() {
         { id: 'attendance',   label: 'الغيابات',          icon: UserX         },
         { id: 'thesis',       label: 'مذكرات التخرج',    icon: ScrollText    },
         { id: 'disciplinary', label: 'المجلس التأديبي',  icon: Shield        },
+        { id: 'amirak',       label: 'مشروع الأمير عبد القادر', icon: ScrollText },
       ],
     },
     {
@@ -375,6 +377,7 @@ export default function AdminDashboard() {
           department={isDeptHead ? (department || null) : null} />}
         {repsVisible && tab === 'groupreps' && <AdminGroupRepsPage />}
         {!isStaff && tab === 'thesis'                        && <AdminThesisPage />}
+        {tab === 'amirak'                                    && <AdminAmirAbdelkaderPage />}
         {!isStaff && tab === 'disciplinary'              && <AdminDisciplinaryPage />}
         {!isStaff && tab === 'makeup'                    && <AdminMakeupPage />}
         {!isStaff && tab === 'attendance'                && <AdminAttendancePage />}
