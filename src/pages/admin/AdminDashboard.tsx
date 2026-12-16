@@ -195,7 +195,7 @@ export default function AdminDashboard() {
   // ممثلو الأفواج: الإدارة (مشرف عام/مدير) ورئيسا القسمين، لا المصالح
   const repsVisible = !isStaff && (isDeptHead ? (department === 'عام' || department === 'خاص')
     : (user?.admin?.role === 'super_admin' || user?.admin?.role === 'admin'));
-  const deptHeadHidden: AdminTab[] = ['assignment', 'settings', 'email', 'audit', 'staff', ...(tutoratMode ? [] : ['tutorat' as AdminTab]), ...(repsVisible ? [] : ['groupreps' as AdminTab])];
+  const deptHeadHidden: AdminTab[] = ['assignment', 'settings', 'email', 'audit', 'staff', 'amirak', ...(tutoratMode ? [] : ['tutorat' as AdminTab]), ...(repsVisible ? [] : ['groupreps' as AdminTab])];
   const navGroups: NavGroup[] = allGroups.map(g => ({
     ...g,
     items: isStaff ? g.items.filter(i => STAFF_TABS.includes(i.id) && i.id !== 'import')
