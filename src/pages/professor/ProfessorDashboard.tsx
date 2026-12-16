@@ -571,6 +571,8 @@ export default function ProfessorDashboard() {
             onOpenAbsences={() => setTab('absences')}
             makeupOpen={true}
             onOpenMakeup={() => setTab('makeup')}
+            amirAkOpen={amirAkEligible}
+            onOpenAmirAk={() => setTab('amirak')}
           />
         )}
         {tab === 'home' && hasResults && resultsPublished && (
@@ -639,6 +641,13 @@ export default function ProfessorDashboard() {
 
 // ─────────────────────────────────────────────────────────────────────
 function ProfHome({ prof, s1Locked, s2Locked, s2Unlocked, profileComplete, setTab, registrationOpen }: any) {
+  const [totalHours, setTotalHours] = useState<number | null>(null);
+  useEffect(() => {
+    if (!prof?.id) return;
+    supabase.from('assignments').select('weekly_hours').eq('professor_id', prof.id)
+      .eq('academic_year', '2026-2027').eq('semester', 1)
+      .then(({ data }) => setTotalHours((data || []).reduce((s: number, a: any) => s + (a.weekly_hours || 0), 0)));
+  }, [prof?.id]);
   const steps = [
     { n: '1', t: 'أكمل معلوماتك الشخصية', done: profileComplete, c: '#dbeafe', tc: '#1d4ed8', tab: 'profile' },
     { n: '2', t: 'سجّل رغبات السداسي الأول', done: s1Locked, c: 'rgba(26,58,107,.1)', tc: '#1a3a6b', tab: 's1' },
@@ -671,6 +680,16 @@ function ProfHome({ prof, s1Locked, s2Locked, s2Unlocked, profileComplete, setTa
             باب التسجيل <span className={registrationOpen ? "text-green-400 font-bold" : "text-red-400 font-bold"}>{registrationOpen ? 'مفتوح' : 'مغلق'}</span> — الموسم الجامعي 2026/2027
           </span>
         </div>
+      </div>
+
+      {totalHours != null && totalHours > 0 && (
+        <div className="bg-[#1a3a6b] text-white rounded-2xl p-4 flex items-center justify-between">
+          <p className="text-sm font-bold">الحجم الساعي الإجمالي</p>
+          <p className="text-[#c9a227] font-bold text-lg">{totalHours.toFixed(2)} س/أسبوع</p>
+        </div>
+      )}
+      <div className="bg-amber-50 border border-amber-200 rounded-2xl p-3 text-xs text-amber-700 flex items-center gap-2">
+        <span>⚠</span> في حالة أي ملاحظة حول البرنامج يرجى الاتصال برئيسي القسمين
       </div>
 
       <div className="bg-white rounded-2xl p-5 shadow-sm border border-gray-100">

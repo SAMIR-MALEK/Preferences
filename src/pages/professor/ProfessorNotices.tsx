@@ -1,4 +1,4 @@
-import { FileText, Shield, HeartHandshake, CheckCircle, CalendarPlus, Gavel } from 'lucide-react';
+import { FileText, Shield, HeartHandshake, CheckCircle, CalendarPlus, Gavel, GraduationCap } from 'lucide-react';
 
 interface Props {
   proposalsOpen: boolean;
@@ -13,13 +13,16 @@ interface Props {
   onOpenMakeup?: () => void;
   committeeOpen?: boolean;
   onOpenCommittee?: () => void;
+  amirAkOpen?: boolean;
+  onOpenAmirAk?: () => void;
 }
 
 export default function ProfessorNotices({
   proposalsOpen, nominationOpen, onOpenProposals, onOpenNomination, tutoratOpen, onOpenTutorat,
   absencesOpen, onOpenAbsences, makeupOpen, onOpenMakeup, committeeOpen, onOpenCommittee,
+  amirAkOpen, onOpenAmirAk,
 }: Props) {
-  if (!proposalsOpen && !nominationOpen && !tutoratOpen && !absencesOpen && !makeupOpen && !committeeOpen) return null;
+  if (!proposalsOpen && !nominationOpen && !tutoratOpen && !absencesOpen && !makeupOpen && !committeeOpen && !amirAkOpen) return null;
   // اللجنة العلمية: المصادقة يوم الأربعاء 09/12/2026 ابتداء من 10:00، والغلق يدوي من لوحة التحكم
   const committeeText = Date.now() < new Date('2026-12-09T10:00:00+01:00').getTime()
     ? 'العناوين معروضة للاطلاع. المصادقة عليها يوم الأربعاء 09 ديسمبر أثناء انعقاد اللجنة العلمية.' : '';
@@ -58,6 +61,17 @@ export default function ProfessorNotices({
           <div className="flex-1">
             <p className="font-bold text-sm text-gray-800">برمج حصة</p>
             <p className="text-xs text-gray-500 mt-0.5">تعويضية، إضافية، تجمع، أو عن بعد. تُعتمد بعد موافقة رئيس القسم.</p>
+          </div>
+        </button>
+      )}
+
+      {amirAkOpen && onOpenAmirAk && (
+        <button onClick={onOpenAmirAk} className={cardCls}
+                style={{ borderRightWidth: 4, borderRightColor: '#c9a227' }}>
+          <GraduationCap className="w-6 h-6 flex-shrink-0 text-[#c9a227]" />
+          <div className="flex-1">
+            <p className="font-bold text-sm text-gray-800">مشروع دكتوراه الأمير عبد القادر</p>
+            <p className="text-xs text-gray-500 mt-0.5">أرسل موضوعك المقترح للمشاركة قبل الأجل.</p>
           </div>
         </button>
       )}
