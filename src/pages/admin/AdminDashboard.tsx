@@ -171,7 +171,13 @@ export default function AdminDashboard() {
         { id: 'attendance',   label: 'الغيابات',          icon: UserX         },
         { id: 'thesis',       label: 'مذكرات التخرج',    icon: ScrollText    },
         { id: 'disciplinary', label: 'المجلس التأديبي',  icon: Shield        },
-        { id: 'amirak',       label: 'مشروع الأمير عبد القادر', icon: ScrollText },
+      ],
+    },
+    {
+      key: 'doctorat',
+      label: 'ملف الدكتوراه',
+      items: [
+        { id: 'amirak', label: 'مشروع الأمير عبد القادر', icon: ScrollText },
       ],
     },
     {
