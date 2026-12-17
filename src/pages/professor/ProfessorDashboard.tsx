@@ -14,6 +14,7 @@ import ProfessorNotices from './ProfessorNotices';
 import MakeupRequest from './MakeupRequest';
 import AttendancePanel from './AttendancePanel';
 import AmirAbdelkaderTab from './AmirAbdelkaderTab';
+import AmirAbdelkaderReviewTab from './AmirAbdelkaderReviewTab';
 import TutoratCandidacy from './TutoratCandidacy';
 import ProfChecksMine from './ProfChecksMine';
 import TutoratReview, { type TutMode } from './TutoratReview';
@@ -44,7 +45,7 @@ function isProfileComplete(p: any): boolean {
 
 // ─── Navbar Component ────────────────────────────────────────────────
 function ProfNavbar({
-  tab, setTab, profileComplete, profData, isVacataire, signOut, pendingThesisCount, disciplinaryOpen, amirAkEligible, makeupOpen,
+  tab, setTab, profileComplete, profData, isVacataire, signOut, pendingThesisCount, disciplinaryOpen, amirAkEligible, amirAkReviewer, makeupOpen,
   tutoratVisible, tutoratReview, hasTD, pcVisible, committeeOpen, tmPending, foGiver, foViewer
 }: {
   tab: ProfTab;
@@ -56,6 +57,7 @@ function ProfNavbar({
   pendingThesisCount: number;
   disciplinaryOpen: boolean;
   amirAkEligible: boolean;
+  amirAkReviewer: boolean;
   makeupOpen: boolean;
   tutoratVisible: boolean;
   tutoratReview: TutMode | null;
@@ -120,8 +122,8 @@ function ProfNavbar({
   const profileItems = [
     { tab: 'profile' as ProfTab, label: 'بياناتي الشخصية', desc: 'معلوماتك وملفك الأكاديمي', icon: '👤', disabled: false },
     { tab: 'card' as ProfTab, label: 'بطاقة الرغبات', desc: 'طباعة البطاقة الموحدة', icon: '🪪', disabled: !profileComplete },
-    ...(amirAkEligible
-      ? [{ tab: 'amirak' as ProfTab, label: 'مشروع الأمير عبد القادر', desc: 'إرسال موضوعك المقترح', icon: '🎓', disabled: !profileComplete }]
+    ...(amirAkEligible || amirAkReviewer
+      ? [{ tab: 'amirak' as ProfTab, label: 'مشروع الأمير عبد القادر', desc: amirAkReviewer ? 'مواضيع الأساتذة المرسَلة' : 'إرسال موضوعك المقترح', icon: '🎓', disabled: !profileComplete }]
       : []),
     ...(disciplinaryOpen
       ? [{ tab: 'disciplinary' as ProfTab, label: 'الترشح للمجلس التأديبي', desc: 'الكلية وقسم واحد', icon: '🛡️', disabled: !profileComplete }]
@@ -494,6 +496,7 @@ export default function ProfessorDashboard() {
   const proposalsOpen = (settings?.proposals_open === true || thesisUnlocked) && !isVacataire;
   const disciplinaryOpen = settings?.disciplinary_open === true && !isVacataire;
   const amirAkEligible = profData?.rank === 'أستاذ محاضر - أ' || profData?.rank === 'أستاذ التعليم العالي';
+  const amirAkReviewer = ['dean', 'vice_dean', 'vice_dean_research'].includes(myRole?.role || '');
   // المرافقة البيداغوجية مؤجلة (قرار نائب العميد): مخفية عن كل الأساتذة. لإرجاعها: TUTORAT_HIDDEN = false
   const TUTORAT_HIDDEN = true;
   const tutoratOpen = !TUTORAT_HIDDEN && tutCamp?.open_now === true && !isVacataire;
@@ -515,6 +518,7 @@ export default function ProfessorDashboard() {
         pendingThesisCount={pendingThesisCount}
         disciplinaryOpen={disciplinaryOpen}
         amirAkEligible={amirAkEligible}
+        amirAkReviewer={amirAkReviewer}
         makeupOpen={true}
         tutoratVisible={tutoratVisible}
         tutoratReview={tutoratReview}
@@ -571,7 +575,7 @@ export default function ProfessorDashboard() {
             onOpenAbsences={() => setTab('absences')}
             makeupOpen={true}
             onOpenMakeup={() => setTab('makeup')}
-            amirAkOpen={amirAkEligible}
+            amirAkOpen={amirAkEligible || amirAkReviewer}
             onOpenAmirAk={() => setTab('amirak')}
           />
         )}
@@ -627,7 +631,8 @@ export default function ProfessorDashboard() {
         {tab === 'thesis' && profData && !isVacataire && <ThesisProposalsTab prof={profData} />}
         {tab === 'disciplinary' && profData && disciplinaryOpen && <DisciplinaryNomination />}
         {tab === 'makeup' && profData && <MakeupRequest />}
-        {tab === 'amirak' && profData && amirAkEligible && <AmirAbdelkaderTab prof={profData} />}
+        {tab === 'amirak' && profData && amirAkReviewer && <AmirAbdelkaderReviewTab />}
+        {tab === 'amirak' && profData && !amirAkReviewer && amirAkEligible && <AmirAbdelkaderTab prof={profData} />}
         {tab === 'tutorat' && profData && tutoratVisible && <TutoratCandidacy prof={profData} />}
         {tab === 'tutorat_review' && tutoratReview && <TutoratReview mode={tutoratReview} />}
         {tab === 'committee' && committeeOpen && <CommitteeTitles />}
