@@ -57,7 +57,7 @@ export default function CommitteeTitles() {
       {err && <p className="flex items-start gap-2 text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl px-4 py-3"><AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />{err}</p>}
       {ok && <p className="flex items-start gap-2 text-sm text-green-800 bg-green-50 border border-green-200 rounded-xl px-4 py-3"><CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />{ok}</p>}
 
-      {specs.length === 0 && (
+      {specs.length === 0 && !data.postponed && (
         <div className="bg-white rounded-2xl border border-gray-100 p-8 text-center text-sm text-gray-500">
           لم يُرفع بعد محضر دراسة العناوين. تظهر عناوين قسمك هنا بعد أن يرفعه مسؤول الميدان ممضى.
         </div>
