@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { Loader2, FileText, Printer, Upload } from 'lucide-react';
+import { Loader2, FileText, Printer, Upload, PauseCircle, PlayCircle } from 'lucide-react';
 import { openPvPdf, printPv, uploadFieldPv } from '../lib/pvPdf';
 
 // المحضر الواحد: مسؤول الميدان يطبعه ويمضيه ويرفعه؛ الإدارة ورئيسا القسمين يطبعون ويطّلعون
@@ -24,6 +24,14 @@ export default function PvFieldCard({ onChanged }: { onChanged?: () => void }) {
   const missing = specs.filter(s => s.status === 'draft');
   const canUpload = d.is_field_head && d.field_open;
 
+  async function togglePostponed(val: boolean) {
+    setBusy(true); setMsg(null);
+    const { error } = await supabase.rpc('pv_set_postponed', { p_val: val });
+    if (error) setMsg({ ok: false, text: error.message });
+    else setMsg({ ok: true, text: val ? 'عُلِّقت الجلسة، وأُخفي المحضر عن اللجان.' : 'استُؤنفت الجلسة، وعاد المحضر ظاهرا للجان.' });
+    await load(); setBusy(false);
+  }
+
   async function confirmUpload() {
     if (!file) return;
     setBusy(true); setMsg(null);
@@ -38,6 +46,11 @@ export default function PvFieldCard({ onChanged }: { onChanged?: () => void }) {
   return (
     <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 space-y-3">
       <h3 className="font-bold text-[#1a3a6b] text-sm">محضر دراسة العناوين — مسؤول الميدان</h3>
+      {d.postponed && (
+        <p className="text-xs font-bold text-red-800 bg-red-50 border border-red-200 rounded-xl px-3 py-2">
+          الجلسة معلَّقة حالياً، والمحضر مخفيّ عن اللجنة العلمية.
+        </p>
+      )}
       <p className="text-xs text-gray-600">أرسل {sent.length} من {specs.length} تخصصا.</p>
       {missing.length > 0 && (
         <p className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 leading-relaxed">
@@ -52,6 +65,13 @@ export default function PvFieldCard({ onChanged }: { onChanged?: () => void }) {
         {d.pdf_path && (
           <button onClick={() => openPvPdf(d.pdf_path)} className="flex items-center gap-1.5 border border-[#1a3a6b]/30 text-[#1a3a6b] px-4 py-2 rounded-xl text-sm font-bold">
             <FileText className="w-4 h-4" /> المحضر الممضى (PDF)
+          </button>
+        )}
+        {d.is_field_head && (
+          <button onClick={() => togglePostponed(!d.postponed)} disabled={busy}
+            className={`flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-bold ${d.postponed ? 'bg-green-700 text-white' : 'border border-red-300 text-red-700'}`}>
+            {d.postponed ? <PlayCircle className="w-4 h-4" /> : <PauseCircle className="w-4 h-4" />}
+            {d.postponed ? 'استئناف الجلسة' : 'تعليق الجلسة وإخفاء المحضر'}
           </button>
         )}
         {canUpload && (

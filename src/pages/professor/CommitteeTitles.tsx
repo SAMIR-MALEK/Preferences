@@ -43,7 +43,11 @@ export default function CommitteeTitles() {
       <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 space-y-2">
         <h2 className="font-bold text-[#1a3a6b]">عناوين مذكرات الماستر — {DEPT_LABEL[data.department] || ''}</h2>
         <p className="text-sm text-gray-600">تظهر هنا التخصصات الواردة في محضر دراسة العناوين، بالعناوين التي قبلها فريق التكوين.</p>
-        {!data.approve_open && specs.length > 0 && (
+        {data.postponed ? (
+          <p className="text-sm font-semibold text-red-800 bg-red-50 border border-red-200 rounded-xl px-3 py-2">
+            تأجلت جلسة اللجنة العلمية، وسيُعلن عن موعد جديد لاحقا. العناوين أدناه للاطلاع فقط.
+          </p>
+        ) : !data.approve_open && specs.length > 0 && (
           <p className="text-sm font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
             {data.approve_closed ? 'انتهت جلسة المصادقة (17:00). العناوين للاطلاع فقط.' : 'تفتح المصادقة الأربعاء 16 ديسمبر على 10:00 صباحا وتُغلق على 17:00. العناوين الآن للاطلاع فقط.'}
           </p>
@@ -75,7 +79,7 @@ export default function CommitteeTitles() {
                     {a.done && <b className="text-green-700"> — مصادق عليه</b>}
                   </p>
                 </div>
-                {s.pdf_path && (
+                {s.pdf_path && !data.postponed && (
                   <button onClick={() => openPvPdf(s.pdf_path)} className="flex items-center gap-1 text-xs font-bold text-[#1a3a6b] border border-[#1a3a6b]/30 rounded-lg px-3 py-1.5">
                     <FileText className="w-3.5 h-3.5" /> المحضر (PDF)
                   </button>
