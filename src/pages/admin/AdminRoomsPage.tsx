@@ -632,6 +632,20 @@ export default function AdminRoomsPage() {
               <h2 className="text-xl font-bold text-gray-900 font-display">إدارة القاعات والمدرجات</h2>
               <p className="text-gray-500 text-sm mt-0.5">{toArabicNum(filtered.length)} قاعة نشطة</p>
             </div>
+            <div className="w-full bg-[#1a3a6b] text-white rounded-2xl px-5 py-4 flex items-center justify-between flex-wrap gap-3">
+              <p className="text-sm font-bold">الطاقة الاستيعابية الإجمالية{typeFilter ? ` — ${typeFilter}` : ''}</p>
+              <div className="flex items-center gap-4 flex-wrap">
+                {!typeFilter && ROOM_TYPES.map(t => {
+                  const sum = rooms.filter(r => r.is_active && r.type === t).reduce((s, r) => s + (r.capacity || 0), 0);
+                  return sum > 0 ? (
+                    <span key={t} className="text-xs text-white/80">{t}: <b className="text-[#c9a227]">{toArabicNum(sum)}</b></span>
+                  ) : null;
+                })}
+                <span className="text-[#c9a227] font-bold text-xl">
+                  {toArabicNum(filtered.reduce((s, r) => s + (r.capacity || 0), 0))} مقعد
+                </span>
+              </div>
+            </div>
             <div className="flex gap-2 flex-wrap">
               <button onClick={() => fileRef.current?.click()}
                 className="flex items-center gap-2 bg-green-600 hover:bg-green-700 text-white px-4 py-2.5 rounded-xl text-sm font-bold transition-colors">
