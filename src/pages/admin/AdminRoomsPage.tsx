@@ -12,6 +12,7 @@ interface Room {
   floor: number;
   type: string;
   is_active: boolean;
+  exam_capacity?: number | null;
 }
 
 interface TimeSlot {
@@ -565,6 +566,16 @@ export default function AdminRoomsPage() {
     setSaving(false);
   }
 
+  async function saveExamCapacity(room: Room, raw: string) {
+    const v = raw.trim() === '' ? null : Math.max(0, Math.floor(Number(raw)));
+    if (v !== null && Number.isNaN(v)) return;
+    if ((room.exam_capacity ?? null) === v) return;
+    const { error } = await supabase.from('rooms').update({ exam_capacity: v }).eq('id', room.id);
+    if (error) { setMessage({ type: 'error', text: error.message }); return; }
+    setRooms(rs => rs.map(r => r.id === room.id ? { ...r, exam_capacity: v } : r));
+    setMessage({ type: 'success', text: `حُفظت طاقة الامتحان: ${room.name}` });
+  }
+
   async function deleteRoom(id: string) {
     if (!window.confirm('حذف هذه القاعة؟')) return;
     await supabase.from('rooms').update({ is_active: false }).eq('id', id);
@@ -728,6 +739,7 @@ export default function AdminRoomsPage() {
                   <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500">القاعة</th>
                   <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500">النوع</th>
                   <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500">الطاقة</th>
+                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500">طاقة الامتحان</th>
                   <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500">الطابق</th>
                   <th className="px-4 py-3"></th>
                 </tr>
@@ -755,6 +767,7 @@ export default function AdminRoomsPage() {
                           <input type="number" value={editForm.capacity} onChange={e => setEditForm(f => ({ ...f, capacity: Number(e.target.value) }))}
                             className="w-20 border border-gray-200 rounded-lg px-2 py-1 text-sm focus:outline-none" />
                         </td>
+                        <td className="px-4 py-2 text-gray-400 text-xs">{room.exam_capacity ?? '—'}</td>
                         <td className="px-4 py-2">
                           <input type="number" value={editForm.floor} onChange={e => setEditForm(f => ({ ...f, floor: Number(e.target.value) }))}
                             className="w-16 border border-gray-200 rounded-lg px-2 py-1 text-sm focus:outline-none" />
@@ -779,6 +792,13 @@ export default function AdminRoomsPage() {
                           }`}>{room.type}</span>
                         </td>
                         <td className="px-4 py-3 text-gray-600">{toArabicNum(room.capacity)} مقعد</td>
+                        <td className="px-4 py-2">
+                          <input key={`${room.id}-${room.exam_capacity ?? ''}`} type="number" min={0} inputMode="numeric"
+                            defaultValue={room.exam_capacity ?? ''} placeholder="—"
+                            onBlur={e => saveExamCapacity(room, e.target.value)}
+                            onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+                            className={`w-20 border rounded-lg px-2 py-1 text-sm focus:outline-none focus:border-[#1a3a6b] ${room.exam_capacity ? 'border-gray-200' : 'border-amber-300 bg-amber-50'}`} />
+                        </td>
                         <td className="px-4 py-3 text-gray-500 text-xs">الطابق {toArabicNum(room.floor)}</td>
                         <td className="px-4 py-3">
                           <div className="flex gap-2">
