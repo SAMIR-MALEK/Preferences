@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
 import { studentRpc, setStudentToken, getStudentToken, onStudentSessionExpired } from '../lib/studentRpc';
 import StudentAbsences from './StudentAbsences';
+import StudentExams from './StudentExams';
 import StudentMoodle from './StudentMoodle';
 import StudentRepPanel, { useRep } from './StudentRepPanel';
 import StudentThesis, { useThesis } from './StudentThesis';
@@ -557,7 +558,8 @@ export default function StudentPage() {
   const [schedule, setSchedule] = useState<ScheduleEntry[]>([]);
   const [loadingSchedule, setLoadingSchedule] = useState(false);
   const [levelId, setLevelId] = useState('');
-  const [activeTab, setActiveTab] = useState<'schedule' | 'info' | 'requests' | 'absences' | 'moodle' | 'rep' | 'thesis' | 'disc'>('schedule');
+  const [activeTab, setActiveTab] = useState<'schedule' | 'info' | 'requests' | 'absences' | 'moodle' | 'rep' | 'thesis' | 'disc' | 'exams'>('schedule');
+  const [examsPublished, setExamsPublished] = useState(false);
   const rep = useRep(student);
   const thesis = useThesis(student);
   const disc = useDisc(student);
@@ -585,6 +587,14 @@ export default function StudentPage() {
 
   useEffect(() => {
     if (student) loadSchedule();
+  }, [student]);
+
+  // امتحانات السداسي: تظهر البطاقة فقط بعد نشر البرنامج
+  useEffect(() => {
+    if (!student) return;
+    studentRpc('student_exam_info', {}).then(({ data }) => {
+      if (data?.published) { setExamsPublished(true); setActiveTab(t => (t === 'schedule' ? 'exams' : t)); }
+    }, () => {});
   }, [student]);
 
   async function loadSchedule() {
@@ -792,6 +802,20 @@ export default function StudentPage() {
             );
           })()}
 
+          {/* امتحانات السداسي (تظهر بعد نشر البرنامج من الإدارة) */}
+          {examsPublished && (
+            <button onClick={() => setActiveTab(activeTab === 'exams' ? 'schedule' : 'exams')}
+              className="w-full flex items-center gap-3 px-4 py-3 border-b border-gray-100 text-right"
+              style={{ background: activeTab === 'exams' ? '#fdf3f3' : '#fffafa' }}>
+              <Calendar className="w-5 h-5 shrink-0 text-red-700" />
+              <span className="flex-1 text-sm font-bold text-gray-800">
+                امتحاناتي — السداسي الأول
+                <span className="block text-xs font-normal text-gray-500 mt-0.5">القاعة وبرنامج الامتحانات</span>
+              </span>
+              <span className="text-xs font-semibold text-[#1a3a6b]">{activeTab === 'exams' ? 'إغلاق' : 'افتح'}</span>
+            </button>
+          )}
+
           {/* مذكرة التخرج (تظهر حين يشغّلها المشرف العام) */}
           {thesis.visible && (
             <button onClick={() => setActiveTab(activeTab === 'thesis' ? 'schedule' : 'thesis')}
@@ -916,6 +940,8 @@ export default function StudentPage() {
             {activeTab === 'disc' && disc.visible && (
               <StudentDisciplinary student={student} data={disc.data} onChanged={disc.reload} />
             )}
+
+            {activeTab === 'exams' && examsPublished && <StudentExams student={student} />}
 
             {activeTab === 'thesis' && thesis.visible && (
               <StudentThesis student={student} data={thesis.data} onChanged={thesis.reload} />

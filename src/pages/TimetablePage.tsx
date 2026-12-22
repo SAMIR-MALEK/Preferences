@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { supabase } from '../lib/supabase';
+import ExamPublic from '../components/ExamPublic';
 
 const DAYS = ['السبت', 'الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس'];
 const WEEKDAY_AR = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
@@ -32,6 +33,10 @@ export default function TimetablePage() {
   const [weekMk, setWeekMk] = useState<any[]>([]);
   const [weekRemote, setWeekRemote] = useState<any[]>([]);
   const weekDates = DAYS.map((_, i) => addDays(weekStart, i));
+  // برنامج الامتحانات: يظهر فقط بعد نشره من الإدارة. ?exam=1&level=… يفتح عليه مباشرة
+  const urlParams = new URLSearchParams(window.location.search);
+  const [examPublished, setExamPublished] = useState(false);
+  const [mode, setMode] = useState<'week' | 'exam'>('week');
 
   useEffect(() => {
     const LEVEL_ORDER = [
@@ -54,6 +59,14 @@ export default function TimetablePage() {
       });
     supabase.from('time_slots').select('*').order('day').order('slot_number')
       .then(({ data }) => { if (data) setTimeSlots(data); });
+    supabase.rpc('exam_publication_get').then(({ data }) => {
+      if (data?.program) {
+        setExamPublished(true);
+        setMode('exam');
+        const lv = urlParams.get('level');
+        if (lv) { setSelectedLevel(lv); loadSections(lv); }
+      }
+    });
   }, []);
 
   async function loadSections(levelId: string) {
@@ -304,6 +317,15 @@ ${remoteRows.length ? `<div style="margin-top:16px;border:1px solid #ddd6fe;back
           <p className="text-[#c9a227] text-sm mt-1">كلية الحقوق والعلوم السياسية — الموسم الجامعي 2026/2027</p>
         </div>
 
+        {examPublished && (
+          <div className="flex justify-center mb-4">
+            <div className="flex gap-1 bg-white/10 p-1 rounded-xl">
+              <button onClick={() => setMode('exam')} className={`px-4 py-2 rounded-lg text-sm font-bold ${mode === 'exam' ? 'bg-[#c9a227] text-white' : 'text-white/70'}`}>برنامج الامتحانات</button>
+              <button onClick={() => setMode('week')} className={`px-4 py-2 rounded-lg text-sm font-bold ${mode === 'week' ? 'bg-white text-[#1a3a6b]' : 'text-white/70'}`}>التوقيت الأسبوعي</button>
+            </div>
+          </div>
+        )}
+
         {/* فلاتر */}
         <div className="bg-white rounded-2xl p-5 mb-6 shadow-xl">
           <div className="grid grid-cols-3 gap-4">
@@ -333,7 +355,7 @@ ${remoteRows.length ? `<div style="margin-top:16px;border:1px solid #ddd6fe;back
                 {sections.map(s => <option key={s} value={s}>م{String(s).padStart(2,'0')}</option>)}
               </select>
             </div>
-            <div>
+            <div className={mode === 'exam' ? 'invisible' : ''}>
               <label className="text-xs text-gray-500 mb-1 block font-medium">الفوج (للأعمال الموجهة)</label>
               <select value={selectedGroup} onChange={e => setSelectedGroup(Number(e.target.value))}
                 disabled={!selectedSection}
@@ -345,13 +367,15 @@ ${remoteRows.length ? `<div style="margin-top:16px;border:1px solid #ddd6fe;back
           </div>
         </div>
 
-        {loading && (
+        {mode === 'exam' && <ExamPublic levelId={selectedLevel} levelName={levelName} section={selectedSection} />}
+
+        {mode === 'week' && loading && (
           <div className="flex justify-center py-10">
             <div className="w-8 h-8 border-4 border-white border-t-transparent rounded-full animate-spin" />
           </div>
         )}
 
-        {hasData && (
+        {mode === 'week' && hasData && (
           <div className="space-y-4">
             {/* شريط الأدوات */}
             <div className="flex items-center justify-between gap-3 flex-wrap">
@@ -537,7 +561,7 @@ ${remoteRows.length ? `<div style="margin-top:16px;border:1px solid #ddd6fe;back
           </div>
         )}
 
-        {!loading && selectedLevel && selectedSection > 0 && selectedGroup > 0 && rows.length === 0 && (
+        {mode === 'week' && !loading && selectedLevel && selectedSection > 0 && selectedGroup > 0 && rows.length === 0 && (
           <div className="bg-white rounded-2xl p-8 text-center text-gray-400">
             لا توجد إسنادات لهذه المجموعة
           </div>
