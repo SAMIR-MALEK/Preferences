@@ -1,0 +1,203 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// مطبوعات الامتحانات: قائمة الحضور (أفقية، كل المقاييس)، محضر سير الامتحان، محضر تسليم الأوراق
+// PDF عبر نافذة الطباعة، وقائمة الحضور أيضا Excel.
+// ═══════════════════════════════════════════════════════════════════════════
+import XLSX from 'xlsx-js-style';
+import { escHtml, fmtDay } from './attendance';
+
+export type PStudent = { id: string; last_name: string; first_name: string; mat: string; section: number; room_id: string | null; exclusions: { module_id: string }[] };
+export type PProg = { id: string; section: number; exam_date: string; module_id: string | null; module_name: string | null };
+export type PCtx = {
+  levelLabel: string; department?: string; period: number | null; year: string;
+  roomName: (id: string) => string;
+  sectionRooms: Record<number, string[]>;
+  students: PStudent[]; // غير المنقطعين
+};
+
+const DAYS = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+export function dayName(iso: string) {
+  const [y, m, d] = iso.slice(0, 10).split('-').map(Number);
+  return DAYS[new Date(y, m - 1, d).getDay()];
+}
+const periodLabel = (p: number | null) => (p ? `الفترة ${p}` : '');
+const deptLine = (d?: string) => (d === 'عام' ? 'قسم القانون العام' : d === 'خاص' ? 'قسم القانون الخاص' : '');
+const byName = (a: PStudent, b: PStudent) => (a.last_name || '').localeCompare(b.last_name || '', 'ar') || (a.first_name || '').localeCompare(b.first_name || '', 'ar');
+export const roomList = (ctx: PCtx, sec: number, rid: string) => ctx.students.filter(s => s.section === sec && s.room_id === rid).sort(byName);
+const isExcluded = (s: PStudent, moduleId: string | null) => !!moduleId && s.exclusions.some(e => e.module_id === moduleId);
+
+function openPrint(title: string, css: string, body: string): boolean {
+  const w = window.open('', '_blank');
+  if (!w) return false;
+  w.document.write(`<!DOCTYPE html><html dir="rtl" lang="ar"><head><meta charset="UTF-8"><title>${escHtml(title)}</title><style>
+    *{-webkit-print-color-adjust:exact;print-color-adjust:exact;box-sizing:border-box}
+    body{font-family:Arial,sans-serif;direction:rtl;color:#000;margin:0}
+    .sheet{page-break-after:always}.sheet:last-child{page-break-after:auto}
+    table{width:100%;border-collapse:collapse}th,td{border:1px solid #000;text-align:right}.c{text-align:center}
+    ${css}</style></head><body>${body}<script>window.onload=function(){window.print();}<\/script></body></html>`);
+  w.document.close();
+  return true;
+}
+
+// خانة المقصى: شطب بخطين (SVG يُطبع حتى لو كانت «خلفيات الصفحة» معطلة في الطباعة) + كلمة «مقصى»
+const EX_CELL = '<td class="ex"><div class="x"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><line x1="0" y1="0" x2="100" y2="100"/><line x1="100" y1="0" x2="0" y2="100"/></svg><span>مقصى</span></div></td>';
+const ltr = (t: string) => `<span dir="ltr">${escHtml(t)}</span>`;
+
+// ─── 1) قائمة الحضور: أفقية، ورقة لكل قاعة، عمود لكل مقياس ───
+function examsOf(prog: PProg[], sec: number) {
+  return prog.filter(p => p.section === sec).sort((a, b) => a.exam_date.localeCompare(b.exam_date));
+}
+
+export function printAttendance(ctx: PCtx, prog: PProg[], sections: number[]): string | null {
+  const sheets: string[] = [];
+  for (const sec of sections) {
+    const exams = examsOf(prog, sec);
+    if (!exams.length) continue;
+    for (const rid of ctx.sectionRooms[sec] || []) {
+      const list = roomList(ctx, sec, rid);
+      if (!list.length) continue;
+      const head = exams.map(e => `<th class="c mod"><div>${escHtml(dayName(e.exam_date))} ${escHtml(fmtDay(e.exam_date))}</div><div class="mn">${escHtml(e.module_name || '—')}</div><div class="tm">${escHtml(periodLabel(ctx.period))}</div></th>`).join('');
+      const rows = list.map((s, i) => `<tr><td class="c">${i + 1}</td><td>${escHtml(s.last_name)}</td><td>${escHtml(s.first_name)}</td><td class="c">${escHtml(s.mat)}</td>${
+        exams.map(e => isExcluded(s, e.module_id) ? EX_CELL : '<td></td>').join('')}</tr>`).join('');
+      sheets.push(`<div class="sheet">
+        <div class="top"><div>جامعة محمد البشير الإبراهيمي — برج بوعريريج<br>كلية الحقوق والعلوم السياسية${deptLine(ctx.department) ? `<br>${deptLine(ctx.department)}` : ''}</div><div>السنة الجامعية: ${ltr(ctx.year)}</div></div>
+        <h1>محضر امتحان السداسي الأول — ${escHtml(ctx.levelLabel)}</h1>
+        <div class="sub">المجموعة ${sec} — ${escHtml(ctx.roomName(rid))} — عدد الطلبة: ${list.length}</div>
+        <table><thead><tr><th class="c" style="width:30px">الرقم</th><th style="width:14%">اللقب</th><th style="width:13%">الاسم</th><th class="c" style="width:95px">رقم التسجيل</th>${head}</tr></thead>
+        <tbody>${rows}</tbody></table></div>`);
+    }
+  }
+  if (!sheets.length) return 'لا يوجد امتحان مبرمج أو طلبة موزعون لهذا الاختيار';
+  const ok = openPrint('قائمة الحضور', `
+    @page{size:A4 landscape;margin:8mm}
+    body{font-size:11px}
+    .top{display:flex;justify-content:space-between;font-weight:bold;font-size:11px;line-height:1.5;border-bottom:2px solid #000;padding-bottom:4px}
+    h1{text-align:center;font-size:16px;margin:6px 0 2px}.sub{text-align:center;font-weight:bold;font-size:13px;margin-bottom:6px}
+    th,td{padding:3px 4px;height:22px}thead th{background:#e5e5e5;font-size:10px;vertical-align:middle}
+    thead{display:table-header-group}tr{page-break-inside:avoid}
+    th.mod .mn{font-size:11px;font-weight:bold;margin:2px 0}th.mod .tm{font-weight:normal}
+    td.ex{padding:0;position:relative}td.ex .x{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+    td.ex svg{position:absolute;inset:0;width:100%;height:100%}td.ex line{stroke:#000;stroke-width:1.2;vector-effect:non-scaling-stroke}
+    td.ex span{position:relative;background:#fff;padding:0 4px;font-weight:bold;font-size:10px}
+  `, sheets.join(''));
+  return ok ? null : 'المتصفح منع نافذة الطباعة — اسمح بالنوافذ المنبثقة لهذا الموقع';
+}
+
+export function excelAttendance(ctx: PCtx, prog: PProg[], sections: number[], fileName: string): string | null {
+  const wb = XLSX.utils.book_new();
+  const border = { top: { style: 'thin' }, bottom: { style: 'thin' }, left: { style: 'thin' }, right: { style: 'thin' } };
+  const base = { font: { name: 'Arial', sz: 11 }, alignment: { horizontal: 'right', vertical: 'center', readingOrder: 2, wrapText: true }, border };
+  const center = { ...base, alignment: { ...base.alignment, horizontal: 'center' } };
+  const head = { ...center, font: { name: 'Arial', sz: 10, bold: true }, fill: { fgColor: { rgb: 'E5E5E5' } } };
+  const ex = { ...center, font: { name: 'Arial', sz: 10, bold: true }, fill: { fgColor: { rgb: 'BFBFBF' } } };
+  const title = { font: { name: 'Arial', sz: 14, bold: true }, alignment: { horizontal: 'center', vertical: 'center', readingOrder: 2 } };
+  const used = new Set<string>();
+  for (const sec of sections) {
+    const exams = examsOf(prog, sec);
+    if (!exams.length) continue;
+    for (const rid of ctx.sectionRooms[sec] || []) {
+      const list = roomList(ctx, sec, rid);
+      if (!list.length) continue;
+      const ncol = 4 + exams.length;
+      const aoa: any[][] = [
+        [{ v: `محضر امتحان السداسي الأول — ${ctx.levelLabel}`, s: title }],
+        [{ v: `السنة الجامعية ${ctx.year} — المجموعة ${sec} — ${ctx.roomName(rid)} — عدد الطلبة: ${list.length}`, s: { ...title, font: { name: 'Arial', sz: 12, bold: true } } }],
+        [{ v: '', s: head }, { v: '', s: head }, { v: '', s: head }, { v: '', s: head }, ...exams.map(e => ({ v: `${dayName(e.exam_date)} ${fmtDay(e.exam_date)}`, s: head }))],
+        [{ v: '', s: head }, { v: '', s: head }, { v: '', s: head }, { v: '', s: head }, ...exams.map(e => ({ v: e.module_name || '—', s: head }))],
+        [{ v: 'الرقم', s: head }, { v: 'اللقب', s: head }, { v: 'الاسم', s: head }, { v: 'رقم التسجيل', s: head }, ...exams.map(() => ({ v: periodLabel(ctx.period), s: head }))],
+        ...list.map((s, i) => [
+          { v: i + 1, t: 'n', s: center }, { v: s.last_name || '', s: base }, { v: s.first_name || '', s: base }, { v: s.mat || '', s: center },
+          ...exams.map(e => (isExcluded(s, e.module_id) ? { v: 'مقصى', s: ex } : { v: '', s: base })),
+        ]),
+      ];
+      const ws = XLSX.utils.aoa_to_sheet(aoa);
+      ws['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: ncol - 1 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: ncol - 1 } }];
+      ws['!cols'] = [{ wch: 6 }, { wch: 20 }, { wch: 18 }, { wch: 15 }, ...exams.map(() => ({ wch: 20 }))];
+      ws['!rows'] = [{ hpt: 24 }, { hpt: 20 }, { hpt: 20 }, { hpt: 32 }, { hpt: 18 }];
+      (ws as any)['!views'] = [{ RTL: true }];
+      let name = `م${sec} ${ctx.roomName(rid)}`.replace(/[\\/?*[\]:]/g, ' ').slice(0, 31);
+      while (used.has(name)) name = name.slice(0, 28) + '_' + used.size;
+      used.add(name);
+      XLSX.utils.book_append_sheet(wb, ws, name);
+      (wb as any).Workbook ||= { Views: [{ RTL: true }] };
+    }
+  }
+  if (!wb.SheetNames.length) return 'لا يوجد امتحان مبرمج أو طلبة موزعون لهذا الاختيار';
+  XLSX.writeFile(wb, fileName);
+  return null;
+}
+
+// ─── 2) محضر سير الامتحان: ورقة لكل قاعة في كل امتحان ───
+export function printConduct(ctx: PCtx, exams: PProg[], supervisorsOf: (date: string, roomId: string) => string[]): string | null {
+  const sheets: string[] = [];
+  for (const e of [...exams].sort((a, b) => a.exam_date.localeCompare(b.exam_date) || a.section - b.section)) {
+    for (const rid of ctx.sectionRooms[e.section] || []) {
+      const list = roomList(ctx, e.section, rid);
+      if (!list.length) continue;
+      const nEx = list.filter(s => isExcluded(s, e.module_id)).length;
+      const sup = supervisorsOf(e.exam_date, rid);
+      const lines = sup.length ? sup : ['', '', '', ''];
+      sheets.push(`<div class="sheet">
+        <div class="rep">الجمهورية الجزائرية الديمقراطية الشعبية<br>وزارة التعليم العالي والبحث العلمي</div>
+        <div class="uni">جامعة محمد البشير الإبراهيمي — برج بوعريريج<br>كلية الحقوق والعلوم السياسية${deptLine(ctx.department) ? `<br>${deptLine(ctx.department)}` : ''}</div>
+        <div class="band">محضر سير الامتحان<div>— السداسي الأول —</div></div>
+        <div class="f"><b>اليوم:</b> ${escHtml(dayName(e.exam_date))} ${escHtml(fmtDay(e.exam_date))}</div>
+        <div class="f"><b>المستوى:</b> ${escHtml(ctx.levelLabel)} — المجموعة ${e.section}</div>
+        <div class="f"><b>القاعة:</b> ${escHtml(ctx.roomName(rid))}</div>
+        <div class="f"><b>المقياس:</b> ${escHtml(e.module_name || '—')}</div>
+        <div class="f"><b>التوقيت:</b> ${escHtml(periodLabel(ctx.period))} &nbsp; من: ............ إلى: ............</div>
+        <div class="f"><b>عدد المسجلين:</b> ${list.length}${nEx ? ` (منهم ${nEx} مقصى)` : ''}</div>
+        <div class="f"><b>عدد الأوراق:</b> <span class="dots"></span></div>
+        <div class="f"><b>عدد الغائبين:</b> <span class="dots"></span></div>
+        <div class="f"><b>ملاحظات:</b> <span class="dots"></span></div>
+        <div class="dots full"></div><div class="dots full"></div><div class="dots full"></div>
+        <div class="f" style="margin-top:14px"><b><u>أسماء وتوقيع المراقبين:</u></b></div>
+        <table class="sup"><thead><tr><th class="c" style="width:30px">الرقم</th><th>الاسم واللقب</th><th class="c" style="width:35%">التوقيع</th></tr></thead>
+        <tbody>${lines.map((n, i) => `<tr><td class="c">${i + 1}</td><td>${escHtml(n)}</td><td></td></tr>`).join('')}</tbody></table>
+      </div>`);
+    }
+  }
+  if (!sheets.length) return 'لا يوجد امتحان مبرمج أو طلبة موزعون لهذا الاختيار';
+  const ok = openPrint('محضر سير الامتحان', `
+    @page{size:A4 portrait;margin:14mm}
+    body{font-size:14px}
+    .rep{text-align:center;font-weight:bold;line-height:1.6}
+    .uni{font-weight:bold;line-height:1.6;margin-top:8px;border-bottom:2px solid #000;padding-bottom:6px}
+    .band{background:#e5e5e5;text-align:center;font-size:22px;font-weight:bold;padding:8px;margin:14px 0}.band div{font-size:14px}
+    .f{margin:10px 0;display:flex;gap:6px;align-items:flex-end}.f b{white-space:nowrap}
+    .dots{flex:1;border-bottom:1px dotted #000;height:16px;display:inline-block;min-width:60%}.dots.full{display:block;margin:14px 0;width:100%}
+    table.sup td,table.sup th{padding:8px;height:32px}table.sup th{background:#e5e5e5}
+  `, sheets.join(''));
+  return ok ? null : 'المتصفح منع نافذة الطباعة — اسمح بالنوافذ المنبثقة لهذا الموقع';
+}
+
+// ─── 3) محضر تسليم أوراق الامتحان: ورقة لكل مقياس في كل مجموعة ───
+export function printHandover(ctx: PCtx, exams: PProg[], leadsOf: (programId: string) => string[]): string | null {
+  const sheets: string[] = [];
+  for (const e of [...exams].sort((a, b) => a.exam_date.localeCompare(b.exam_date) || a.section - b.section)) {
+    const rooms = (ctx.sectionRooms[e.section] || []).filter(rid => roomList(ctx, e.section, rid).length);
+    if (!rooms.length) continue;
+    const leads = leadsOf(e.id);
+    const pledges = (leads.length ? leads : ['']).map(n => `
+      <div class="pl"><p>أنا الأستاذ(ة): <b>${n ? escHtml(n) : '.........................................'}</b> مسؤول(ة) مقياس: <b>${escHtml(e.module_name || '—')}</b></p>
+      <p>أشهد أني استلمت: ............. ورقة، وأتعهد بتسليم النقاط خلال 24 ساعة من تاريخ إجراء الامتحان.</p>
+      <div class="sg"><span>برج بوعريريج في: ............................</span><span>الإمضاء: ............................</span></div></div>`).join('');
+    sheets.push(`<div class="sheet">
+      <div class="uni">جامعة محمد البشير الإبراهيمي — برج بوعريريج<br>كلية الحقوق والعلوم السياسية${deptLine(ctx.department) ? `<br>${deptLine(ctx.department)}` : ''}<br>السنة الجامعية: ${ltr(ctx.year)}<br>امتحانات السداسي الأول — ${escHtml(ctx.levelLabel)}</div>
+      <h1>محضر تسليم أوراق الامتحان</h1>
+      <div class="sub">المقياس: ${escHtml(e.module_name || '—')} — المجموعة ${e.section} — ${escHtml(dayName(e.exam_date))} ${escHtml(fmtDay(e.exam_date))}${ctx.period ? ` — ${periodLabel(ctx.period)}` : ''}</div>
+      <table><thead><tr><th class="c">القاعة</th><th class="c" style="width:26%">الأستاذ</th><th class="c">المجموعة</th><th class="c">المقياس</th><th class="c" style="width:12%">عدد الأوراق المسلّمة</th><th class="c" style="width:14%">الإمضاء</th></tr></thead>
+      <tbody>${rooms.map(rid => `<tr><td class="c"><b>${escHtml(ctx.roomName(rid))}</b></td><td></td><td class="c">المجموعة ${e.section}</td><td class="c">${escHtml(e.module_name || '—')}</td><td></td><td></td></tr>`).join('')}</tbody></table>
+      ${pledges}
+    </div>`);
+  }
+  if (!sheets.length) return 'لا يوجد امتحان مبرمج أو طلبة موزعون لهذا الاختيار';
+  const ok = openPrint('محضر تسليم أوراق الامتحان', `
+    @page{size:A4 portrait;margin:14mm}
+    body{font-size:13px}
+    .uni{font-weight:bold;line-height:1.6;border-bottom:2px solid #000;padding-bottom:6px}
+    h1{text-align:center;font-size:20px;text-decoration:underline;margin:18px 0 6px}.sub{text-align:center;font-weight:bold;margin-bottom:14px}
+    th,td{padding:8px;height:40px}th{background:#e5e5e5}
+    .pl{margin-top:34px;line-height:2}.pl p{margin:0}.sg{display:flex;justify-content:space-between;margin-top:8px}
+  `, sheets.join(''));
+  return ok ? null : 'المتصفح منع نافذة الطباعة — اسمح بالنوافذ المنبثقة لهذا الموقع';
+}
