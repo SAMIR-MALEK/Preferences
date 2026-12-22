@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { escHtml, fmtDay } from '../../lib/attendance';
 import ExamExclusionsTab from './ExamExclusionsTab';
-import { Loader2, AlertTriangle, CheckCircle, Search, Printer, Shuffle, UserX, Undo2, X, ArrowLeftRight } from 'lucide-react';
+import { printAttendance, excelAttendance, printConduct, printHandover, PCtx } from '../../lib/examPrint';
+import { Loader2, AlertTriangle, CheckCircle, Search, Printer, Shuffle, UserX, Undo2, X, ArrowLeftRight, FileSpreadsheet } from 'lucide-react';
 
 // قوائم الطلبة للامتحانات: توزيعهم على القاعات ونقلهم، الانقطاع عن الدراسة، الإقصاء من المقاييس، والطباعة.
 type Level = { id: string; name_ar: string; speciality: string | null; department: string; display_order: number };
@@ -194,28 +195,36 @@ export default function AdminExamStudentsPage() {
     openPrint('قوائم القاعات', sheets.join(''));
   }
 
-  function printSignLists() {
-    const days = program.filter(p => (!printSection || p.section === printSection) && (!printDate || p.exam_date === printDate));
-    if (!days.length) { setMsg({ ok: false, text: 'لا يوجد امتحان مبرمج لهذا الاختيار في البرنامج اليومي' }); return; }
-    const sheets: string[] = [];
-    for (const p of days) for (const rid of sectionRooms[p.section] || []) {
-      const list = roomStudents(p.section, rid);
-      if (!list.length) continue;
-      const nEx = list.filter(s => s.exclusions.some(e => e.module_id === p.module_id)).length;
-      sheets.push(`<div class="sheet">__HEADER__<h1>قائمة الحضور — ${escHtml(roomById.get(rid)?.name)}</h1>
-        <div class="meta"><span>${escHtml(levelLabel)} — المجموعة ${p.section}</span><span>المقياس: ${escHtml(p.module_name || '—')}</span></div>
-        <div class="meta"><span>التاريخ: ${escHtml(fmtDay(p.exam_date))}</span><span>${period ? `الفترة ${period}` : ''}</span><span>المسجلون: ${list.length}${nEx ? ` (منهم ${nEx} مقصى)` : ''}</span></div>
-        <table><thead><tr><th class="c" style="width:36px">الرقم</th><th>اللقب والاسم</th><th class="c" style="width:110px">رقم التسجيل</th><th class="c" style="width:130px">الإمضاء</th></tr></thead><tbody>
-        ${list.map((s, i) => {
-          const ex = s.exclusions.some(e => e.module_id === p.module_id);
-          return `<tr class="${ex ? 'ex' : ''}"><td class="c">${i + 1}</td><td>${escHtml(s.last_name)} ${escHtml(s.first_name)}</td><td class="c" dir="ltr">${escHtml(s.mat)}</td><td class="c">${ex ? 'مقصى — لا يجتاز' : ''}</td></tr>`;
-        }).join('')}
-        </tbody></table>
-        <div class="meta" style="margin-top:12px"><span>الحاضرون: ........</span><span>الغائبون: ........</span><span>أوراق الإجابة: ........</span></div>
-        <div class="foot"><span>المراقبون (الاسم والإمضاء):</span><span>رئيس القسم</span></div></div>`);
-    }
-    if (!sheets.length) { setMsg({ ok: false, text: 'لا يوجد طلبة موزعون في قاعات هذه الأيام' }); return; }
-    openPrint('قوائم الحضور', sheets.join(''));
+  // ─── المحاضر والقوائم (src/lib/examPrint) ───
+  const printCtx = (): PCtx => ({
+    levelLabel, department: level?.department, period, year: '2026/2027',
+    roomName: (id: string) => roomById.get(id)?.name || '؟', sectionRooms, students: active,
+  });
+  const printExams = () => program.filter(p => (!printSection || p.section === printSection) && (!printDate || p.exam_date === printDate));
+  const report = (e: string | null) => { if (e) setMsg({ ok: false, text: e }); };
+
+  async function namesOf(ids: string[]) {
+    if (!ids.length) return new Map<string, string>();
+    const { data } = await supabase.from('professors').select('id,last_name,first_name').in('id', ids);
+    return new Map((data || []).map((p: any) => [p.id, `${p.last_name || ''} ${p.first_name || ''}`.trim()]));
+  }
+
+  async function doConduct() {
+    const exams = printExams();
+    if (!exams.length) { report('لا يوجد امتحان مبرمج لهذا الاختيار في البرنامج اليومي'); return; }
+    const dates = [...new Set(exams.map(e => e.exam_date))];
+    const { data } = await supabase.from('exam_room_supervisors').select('exam_date,period_number,room_id,professor_id,is_leading').in('exam_date', dates).eq('is_leading', false);
+    const rows = (data || []).filter((r: any) => !period || r.period_number === period);
+    const names = await namesOf([...new Set(rows.map((r: any) => r.professor_id))]);
+    report(printConduct(printCtx(), exams, (d, rid) => rows.filter((r: any) => r.exam_date === d && r.room_id === rid).map((r: any) => names.get(r.professor_id) || '')));
+  }
+
+  async function doHandover() {
+    const exams = printExams();
+    if (!exams.length) { report('لا يوجد امتحان مبرمج لهذا الاختيار في البرنامج اليومي'); return; }
+    const { data } = await supabase.from('exam_program_supervisors').select('program_id,professor_id').in('program_id', exams.map(e => e.id));
+    const names = await namesOf([...new Set((data || []).map((r: any) => r.professor_id))]);
+    report(printHandover(printCtx(), exams, pid => (data || []).filter((r: any) => r.program_id === pid).map((r: any) => names.get(r.professor_id) || '').filter(Boolean)));
   }
 
   // ─── عرض ───
@@ -455,14 +464,32 @@ export default function AdminExamStudentsPage() {
                       <button onClick={printDoorLists} className="flex items-center gap-1 bg-[#1a3a6b] text-white px-3 py-1.5 rounded-lg text-xs font-bold"><Printer className="w-3.5 h-3.5" />طباعة</button>
                     </div>
                     <div className="border border-gray-100 rounded-xl p-4 space-y-2">
-                      <p className="font-bold text-sm text-gray-800">قوائم الحضور والإمضاء</p>
-                      <p className="text-[11px] text-gray-500">ورقة لكل قاعة ولكل يوم امتحان من البرنامج اليومي. المقصى من مقياس ذلك اليوم يُعلَّم «لا يجتاز».</p>
-                      <div className="flex gap-2 items-center flex-wrap">
-                        <select value={printDate} onChange={e => setPrintDate(e.target.value)} className="border border-gray-200 rounded-lg px-2 py-1.5 text-xs bg-white">
-                          <option value="">كل الأيام ({programDates.length})</option>
-                          {programDates.map(d => <option key={d} value={d}>{fmtDay(d)}</option>)}
-                        </select>
-                        <button onClick={printSignLists} className="flex items-center gap-1 bg-[#1a3a6b] text-white px-3 py-1.5 rounded-lg text-xs font-bold"><Printer className="w-3.5 h-3.5" />طباعة</button>
+                      <p className="font-bold text-sm text-gray-800">قائمة الحضور (محضر الامتحان)</p>
+                      <p className="text-[11px] text-gray-500">أفقية، ورقة لكل قاعة، عمود لكل مقياس من البرنامج اليومي (التاريخ، المقياس، الفترة). خانة المقصى مشطوبة.</p>
+                      <div className="flex gap-2 flex-wrap">
+                        <button onClick={() => report(printAttendance(printCtx(), program, printSection ? [printSection] : sections))} className="flex items-center gap-1 bg-[#1a3a6b] text-white px-3 py-1.5 rounded-lg text-xs font-bold"><Printer className="w-3.5 h-3.5" />PDF</button>
+                        <button onClick={() => report(excelAttendance(printCtx(), program, printSection ? [printSection] : sections, `قائمة_الحضور_${levelLabel.replace(/\s+/g, '_')}${printSection ? `_م${printSection}` : ''}.xlsx`))} className="flex items-center gap-1 bg-green-700 text-white px-3 py-1.5 rounded-lg text-xs font-bold"><FileSpreadsheet className="w-3.5 h-3.5" />Excel</button>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="border-t border-gray-100 pt-4 space-y-3">
+                    <div className="flex gap-2 items-center flex-wrap">
+                      <span className="text-xs text-gray-500">يوم الامتحان:</span>
+                      <select value={printDate} onChange={e => setPrintDate(e.target.value)} className="border border-gray-200 rounded-lg px-2 py-1.5 text-xs bg-white">
+                        <option value="">كل الأيام ({programDates.length})</option>
+                        {programDates.map(d => <option key={d} value={d}>{fmtDay(d)}</option>)}
+                      </select>
+                    </div>
+                    <div className="grid sm:grid-cols-2 gap-3">
+                      <div className="border border-gray-100 rounded-xl p-4 space-y-2">
+                        <p className="font-bold text-sm text-gray-800">محضر سير الامتحان</p>
+                        <p className="text-[11px] text-gray-500">ورقة لكل قاعة في كل امتحان: اليوم، القاعة، المقياس، عدد المسجلين، وأسماء المراقبين إن وُزّعوا.</p>
+                        <button onClick={doConduct} className="flex items-center gap-1 bg-[#1a3a6b] text-white px-3 py-1.5 rounded-lg text-xs font-bold"><Printer className="w-3.5 h-3.5" />PDF</button>
+                      </div>
+                      <div className="border border-gray-100 rounded-xl p-4 space-y-2">
+                        <p className="font-bold text-sm text-gray-800">محضر تسليم أوراق الامتحان</p>
+                        <p className="text-[11px] text-gray-500">ورقة لكل مقياس في كل مجموعة: سطر لكل قاعة، وتعهد مسؤول المقياس بتسليم النقاط خلال 24 ساعة.</p>
+                        <button onClick={doHandover} className="flex items-center gap-1 bg-[#1a3a6b] text-white px-3 py-1.5 rounded-lg text-xs font-bold"><Printer className="w-3.5 h-3.5" />PDF</button>
                       </div>
                     </div>
                   </div>
