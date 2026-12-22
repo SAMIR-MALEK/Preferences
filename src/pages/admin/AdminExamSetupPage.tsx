@@ -23,12 +23,15 @@ export default function AdminExamSetupPage() {
 
   async function load() {
     setLoading(true);
-    const [{ data: lv }, { data: rm }, { data: lp }, { data: esr }] = await Promise.all([
+    const [lvR, rmR, lpR, esrR] = await Promise.all([
       supabase.from('levels').select('id,name_ar,speciality,department,display_order').eq('is_active', true).order('display_order'),
       supabase.from('rooms').select('id,name,type,capacity,exam_capacity').eq('is_active', true).order('name'),
       supabase.from('exam_level_period').select('level_id,period_number'),
       supabase.from('exam_section_rooms').select('level_id,section,room_id'),
     ]);
+    const errs = [lvR.error, rmR.error, lpR.error, esrR.error].filter(Boolean);
+    if (errs.length) setMsg('خطأ في جلب البيانات: ' + errs.map(e => e!.message).join(' | '));
+    const { data: lv } = lvR, { data: rm } = rmR, { data: lp } = lpR, { data: esr } = esrR;
     setLevels(lv || []); setRooms(rm || []);
     setPeriods(Object.fromEntries((lp || []).map((r: any) => [r.level_id, r.period_number])));
     const ra: Record<string, string[]> = {};
@@ -43,6 +46,8 @@ export default function AdminExamSetupPage() {
     setAssignedCount(ac);
     if (lv?.length) {
       const results = await Promise.all(lv.map((l: any) => supabase.rpc('exam_level_sections', { p_level: l.id })));
+      const rpcErr = results.find(r => r.error);
+      if (rpcErr?.error) setMsg(m => (m ? m + ' | ' : '') + 'خطأ في exam_level_sections: ' + rpcErr.error!.message);
       const sbl: Record<string, any[]> = {};
       lv.forEach((l: any, i: number) => { sbl[l.id] = results[i].data || []; });
       setSectionsByLevel(sbl);
