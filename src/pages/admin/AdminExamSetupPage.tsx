@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabase';
-import { Loader2, AlertTriangle, Shuffle, ChevronDown, Wand2, RotateCcw } from 'lucide-react';
+import { Loader2, AlertTriangle, Shuffle, ChevronDown, Wand2, RotateCcw, LayoutGrid } from 'lucide-react';
 
 // الإعداد لامتحانات السداسي الأول: فترة ثابتة لكل مستوى، وقاعات ثابتة لكل (مستوى+مجموعة).
 // القاعة لا تُشارك بين مجموعتين في نفس الفترة، وتُستعمل لمجموعات أخرى في الفترات الأخرى.
@@ -21,6 +21,8 @@ export default function AdminExamSetupPage() {
   const [roster, setRoster] = useState<any[]>([]);
   const [rosterLoading, setRosterLoading] = useState(false);
   const [proposal, setProposal] = useState<Record<string, number> | null>(null);
+  type RoomPlan = { key: string; period: number; students: number; rooms: string[]; short: number };
+  const [roomPlan, setRoomPlan] = useState<{ plans: RoomPlan[]; free: Record<number, string[]>; skipped: string[] } | null>(null);
 
   async function load() {
     setLoading(true);
@@ -133,6 +135,61 @@ export default function AdminExamSetupPage() {
     setProposal(out); setMsg(null);
   }
 
+  // ─── اقتراح القاعات للمجموعات، فترة فترة ───
+  // الأكبر أولا. إن كفتها قاعة واحدة: أصغر قاعة تكفيها. وإلا: أكبر القاعات المتاحة (المدرجات أولا) ثم تكملة بأصغر قاعة تكفي الباقي.
+  // لا يمس المجموعات التي اختيرت قاعاتها، ولا يستعمل قاعاتها في نفس الفترة.
+  const TYPE_RANK: Record<string, number> = { 'مدرج': 0, 'قاعة محاضرات': 1, 'قاعة': 2 };
+  function proposeRooms() {
+    const plans: RoomPlan[] = [];
+    const free: Record<number, string[]> = {};
+    const skipped: string[] = [];
+    const usable = rooms.filter(r => (r.exam_capacity || 0) > 0);
+    for (const p of [1, 2, 3]) {
+      const used = new Set<string>();
+      for (const [k, ids] of Object.entries(roomAssign)) if (ids.length && periods[k.split(':')[0]] === p) ids.forEach(id => used.add(id));
+      const todo: { key: string; n: number }[] = [];
+      for (const l of levels) {
+        if (periods[l.id] !== p) continue;
+        for (const s of sectionsByLevel[l.id] || []) {
+          const key = `${l.id}:${s.section}`;
+          if ((roomAssign[key] || []).length) continue;
+          todo.push({ key, n: s.student_count });
+        }
+      }
+      todo.sort((a, b) => b.n - a.n);
+      for (const t of todo) {
+        const avail = () => usable.filter(r => !used.has(r.id));
+        const picked: string[] = [];
+        let left = t.n;
+        while (left > 0) {
+          const a = avail();
+          if (!a.length) break;
+          const fits = a.filter(r => (r.exam_capacity || 0) >= left)
+            .sort((x, y) => (x.exam_capacity || 0) - (y.exam_capacity || 0) || (TYPE_RANK[x.type] ?? 9) - (TYPE_RANK[y.type] ?? 9));
+          const r = fits.length ? fits[0]
+            : a.sort((x, y) => (TYPE_RANK[x.type] ?? 9) - (TYPE_RANK[y.type] ?? 9) || (y.exam_capacity || 0) - (x.exam_capacity || 0))[0];
+          picked.push(r.id); used.add(r.id); left -= r.exam_capacity || 0;
+        }
+        plans.push({ key: t.key, period: p, students: t.n, rooms: picked, short: Math.max(0, left) });
+      }
+      free[p] = usable.filter(r => !used.has(r.id)).map(r => r.id);
+    }
+    for (const l of levels) if (!periods[l.id] && (sectionsByLevel[l.id] || []).length) skipped.push(levelName(l.id));
+    if (!plans.length) { setMsg(skipped.length ? 'حدّد فترات المستويات أولا.' : 'كل المجموعات لها قاعات — لا شيء لاقتراحه.'); return; }
+    setRoomPlan({ plans, free, skipped }); setMsg(null);
+  }
+
+  async function applyRoomPlan() {
+    if (!roomPlan) return;
+    setSavingKey('roomplan');
+    const rows = roomPlan.plans.flatMap(pl => { const [level_id, sec] = pl.key.split(':'); return pl.rooms.map(room_id => ({ level_id, section: Number(sec), room_id })); });
+    const { error } = await supabase.from('exam_section_rooms').insert(rows);
+    if (error) { setMsg('لم يُطبَّق اقتراح القاعات: ' + error.message); setSavingKey(null); return; }
+    const ra = { ...roomAssign };
+    for (const pl of roomPlan.plans) ra[pl.key] = [...(ra[pl.key] || []), ...pl.rooms];
+    setRoomAssign(ra); setRoomPlan(null); setSavingKey(null);
+  }
+
   async function applyProposal() {
     if (!proposal) return;
     const merged = { ...periods, ...proposal };
@@ -208,6 +265,9 @@ export default function AdminExamSetupPage() {
                 <button onClick={propose} className="flex items-center gap-1 bg-[#1a3a6b] text-white px-3 py-1.5 rounded-lg text-xs font-bold">
                   <Wand2 className="w-3.5 h-3.5" /> اقترح توزيع المستويات على الفترات
                 </button>
+                <button onClick={proposeRooms} className="flex items-center gap-1 bg-[#1a3a6b] text-white px-3 py-1.5 rounded-lg text-xs font-bold">
+                  <LayoutGrid className="w-3.5 h-3.5" /> اقترح القاعات للمجموعات
+                </button>
                 <button onClick={resetAll} disabled={savingKey === 'reset'}
                   className="flex items-center gap-1 border border-red-200 text-red-600 bg-red-50 px-3 py-1.5 rounded-lg text-xs font-bold disabled:opacity-50">
                   <RotateCcw className="w-3.5 h-3.5" /> إلغاء كل التوزيع
@@ -248,6 +308,42 @@ export default function AdminExamSetupPage() {
           </div>
         );
       })()}
+
+      {roomPlan && (
+        <div className="bg-white rounded-2xl border-2 border-[#1a3a6b]/20 shadow-sm p-5 space-y-4">
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <p className="font-bold text-gray-800 text-sm">اقتراح القاعات — معاينة قبل الحفظ</p>
+            <div className="flex gap-2">
+              <button onClick={applyRoomPlan} disabled={savingKey === 'roomplan'}
+                className="bg-[#c9a227] text-white px-3 py-1.5 rounded-lg text-xs font-bold disabled:opacity-50">تطبيق الاقتراح</button>
+              <button onClick={() => setRoomPlan(null)} className="px-3 py-1.5 text-xs text-gray-500">إلغاء</button>
+            </div>
+          </div>
+          {roomPlan.skipped.length > 0 && <p className="text-xs text-amber-700">بلا فترة، فلم يُقترح لها شيء: {roomPlan.skipped.join('، ')}</p>}
+          {[1, 2, 3].map(p => {
+            const pls = roomPlan.plans.filter(x => x.period === p);
+            if (!pls.length) return null;
+            const short = pls.filter(x => x.short > 0);
+            return (
+              <div key={p} className="space-y-1.5">
+                <p className="text-xs font-bold text-[#1a3a6b]">الفترة {p}{short.length ? <span className="text-red-600"> — {short.length} مجموعة لم تكفها القاعات</span> : null}</p>
+                <div className="divide-y divide-gray-50 text-xs">
+                  {pls.map(pl => {
+                    const cap = pl.rooms.reduce((s, id) => s + (rooms.find(r => r.id === id)?.exam_capacity || 0), 0);
+                    return (
+                      <div key={pl.key} className={`flex justify-between gap-3 py-1.5 ${pl.short ? 'text-red-700' : ''}`}>
+                        <span className="font-medium shrink-0">{keyLabel(pl.key)} <span className="text-gray-400">({pl.students})</span></span>
+                        <span className="text-left">{pl.rooms.map(roomName).join('، ') || '—'} · {cap}/{pl.students}{pl.short ? ` · ينقص ${pl.short} مقعد` : ''}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+                <p className="text-[11px] text-gray-400">قاعات تبقى فارغة في الفترة {p}: {roomPlan.free[p]?.length ? roomPlan.free[p].map(roomName).join('، ') : 'لا شيء'}</p>
+              </div>
+            );
+          })}
+        </div>
+      )}
 
       {msg && <p className="flex items-center gap-1.5 text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2"><AlertTriangle className="w-4 h-4 shrink-0" />{msg}</p>}
 

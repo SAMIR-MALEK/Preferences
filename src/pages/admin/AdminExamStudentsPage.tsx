@@ -10,12 +10,18 @@ type Excl = { module_id: string; module: string | null };
 type Student = {
   id: string; last_name: string; first_name: string; mat: string; section: number; groupe: number | null;
   room_id: string | null; moved: boolean; sessions: number; present: number;
+  td_expected?: number; td_missing?: string[];
   withdrawn: boolean; withdrawn_note: string | null; exclusions: Excl[];
 };
 type Prog = { id: string; section: number; exam_date: string; module_id: string | null; module_name: string | null };
 type Tab = 'rooms' | 'withdrawal' | 'print';
 
 const norm = (s: string) => String(s || '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim().toLowerCase();
+
+// الانقطاع: غائب في كل الحصص، وكل أساتذة الأعمال الموجهة لفوجه سجّلوا الحضور
+const neverPresent = (s: Student) => !s.withdrawn && s.sessions > 0 && s.present === 0;
+const coverageComplete = (s: Student) => (s.td_expected ?? 0) > 0 && (s.td_missing ?? []).length === 0;
+const isCandidate = (s: Student) => neverPresent(s) && coverageComplete(s);
 
 export default function AdminExamStudentsPage() {
   const [levels, setLevels] = useState<Level[]>([]);
@@ -89,7 +95,7 @@ export default function AdminExamStudentsPage() {
     placed: active.filter(s => s.room_id).length,
     withdrawn: students.filter(s => s.withdrawn).length,
     excluded: active.filter(s => s.exclusions.length).length,
-    candidates: students.filter(s => !s.withdrawn && s.sessions > 0 && s.present === 0).length,
+    candidates: students.filter(s => isCandidate(s)).length,
     noRecords: active.filter(s => s.sessions === 0).length,
   };
   const occupancy = (roomId: string, sec: number) => active.filter(s => s.section === sec && s.room_id === roomId).length;
@@ -231,7 +237,8 @@ export default function AdminExamStudentsPage() {
 
   const secRooms = section != null ? (sectionRooms[section] || []) : [];
   const unplaced = section != null ? active.filter(s => s.section === section && !s.room_id) : [];
-  const candidates = students.filter(s => !s.withdrawn && s.sessions > 0 && s.present === 0);
+  const candidates = students.filter(isCandidate);
+  const incomplete = students.filter(s => neverPresent(s) && !coverageComplete(s));
   const withdrawnList = students.filter(s => s.withdrawn);
   const selectedSecs = [...new Set(students.filter(s => selected.has(s.id)).map(s => s.section))];
   const targetRooms = selectedSecs.length === 1 ? (sectionRooms[selectedSecs[0]] || []) : [];
@@ -375,7 +382,7 @@ export default function AdminExamStudentsPage() {
               {tab === 'withdrawal' && (
                 <div className="space-y-4">
                   <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 space-y-3">
-                    <p className="font-bold text-gray-800 text-sm">مرشحون للانقطاع — لم يحضروا أي حصة مسجلة طيلة السداسي</p>
+                    <p className="font-bold text-gray-800 text-sm">مرشحون للانقطاع — غائبون في كل الحصص، وكل أساتذة فوجهم سجّلوا الحضور</p>
                     <p className="text-[11px] text-gray-500">القرار لرئيس القسم. المنقطع المثبَّت يُمنع من كل الامتحانات ويُخرج من التوزيع.
                       {stats.noRecords > 0 && ` لا يظهر هنا ${stats.noRecords} طالب بلا أي حصة مسجلة (لم يُسجَّل حضور أفواجهم) — لا يمكن الحكم عليهم من المنصة.`}</p>
                     {!candidates.length ? <p className="text-xs text-gray-400">لا يوجد مرشحون في هذا المستوى.</p> : (
@@ -383,7 +390,7 @@ export default function AdminExamStudentsPage() {
                         {candidates.map(s => (
                           <div key={s.id} className="flex items-center gap-2 flex-wrap py-2">
                             <div className="min-w-[200px] flex-1"><p className="text-sm font-medium">{s.last_name} {s.first_name}</p>
-                              <p className="text-[11px] text-gray-500"><span dir="ltr">{s.mat}</span> · المجموعة {s.section}{s.groupe ? ` / ف${s.groupe}` : ''} · غائب في {s.sessions} من {s.sessions} حصة</p></div>
+                              <p className="text-[11px] text-gray-500"><span dir="ltr">{s.mat}</span> · المجموعة {s.section}{s.groupe ? ` / ف${s.groupe}` : ''} · غائب في كل الحصص ({s.sessions}) · {s.td_expected} مقياس مسجَّل</p></div>
                             <input value={notes[s.id] || ''} onChange={e => setNotes(n => ({ ...n, [s.id]: e.target.value }))} placeholder="ملاحظة (اختياري)"
                               className="border border-gray-200 rounded-lg px-2 py-1 text-xs w-48" />
                             <button onClick={() => setWithdrawal(s, true)} disabled={busy === 'w:' + s.id}
@@ -393,6 +400,20 @@ export default function AdminExamStudentsPage() {
                       </div>
                     )}
                   </div>
+                  {incomplete.length > 0 && (
+                    <div className="bg-white rounded-2xl border border-amber-200 shadow-sm p-4 space-y-3">
+                      <p className="font-bold text-amber-800 text-sm">لا يمكن الحكم بعد ({incomplete.length}) — لم يحضروا، لكن تسجيل الحضور في فوجهم ناقص</p>
+                      <p className="text-[11px] text-gray-500">يصبحون مرشحين عندما يسجّل كل أساتذة الأعمال الموجهة لفوجهم الحضور.</p>
+                      <div className="divide-y divide-gray-50">
+                        {incomplete.map(s => (
+                          <div key={s.id} className="py-2">
+                            <p className="text-sm font-medium">{s.last_name} {s.first_name} <span className="text-[11px] text-gray-500 font-normal"><span dir="ltr">{s.mat}</span> · المجموعة {s.section}{s.groupe ? ` / ف${s.groupe}` : ''} · غائب في {s.sessions} حصة</span></p>
+                            <p className="text-[11px] text-amber-700">{(s.td_expected ?? 0) === 0 ? 'لا أعمال موجهة مسندة لفوجه في المنصة' : `لم يُسجَّل الحضور بعد في: ${(s.td_missing || []).join('، ')}`}</p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                   <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 space-y-3">
                     <p className="font-bold text-gray-800 text-sm">منقطعون مثبَّتون ({withdrawnList.length})</p>
                     <p className="text-[11px] text-gray-500">لتثبيت انقطاع طالب غير مرشح، ابحث عنه بالاسم في الأعلى.</p>
