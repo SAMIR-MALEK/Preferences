@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabase';
-import { Loader2, AlertTriangle, Shuffle, ChevronDown, Wand2 } from 'lucide-react';
+import { Loader2, AlertTriangle, Shuffle, ChevronDown, Wand2, RotateCcw } from 'lucide-react';
 
 // الإعداد لامتحانات السداسي الأول: فترة ثابتة لكل مستوى، وقاعات ثابتة لكل (مستوى+مجموعة).
 // القاعة لا تُشارك بين مجموعتين في نفس الفترة، وتُستعمل لمجموعات أخرى في الفترات الأخرى.
@@ -92,6 +92,24 @@ export default function AdminExamSetupPage() {
     if (error) setMsg(error.message);
     else setPeriods(p => ({ ...p, [levelId]: period }));
     setSavingKey(null);
+  }
+
+  // ─── إلغاء كل التوزيع: الفترات، والقاعات، وتوزيع الطلبة ───
+  async function resetAll() {
+    const nPeriods = levels.filter(l => periods[l.id]).length;
+    const nRooms = Object.values(roomAssign).reduce((s, x) => s + x.length, 0);
+    const nStudents = Object.values(assignedCount).reduce((s, x) => s + x, 0);
+    if (!nPeriods && !nRooms && !nStudents && !proposal) { setMsg('لا يوجد أي توزيع لإلغائه.'); return; }
+    if (!window.confirm(`سيُلغى كل التوزيع:\n• فترات ${nPeriods} مستوى\n• ${nRooms} قاعة مختارة للمجموعات\n• توزيع ${nStudents} طالب على القاعات\n\nلا يمكن التراجع. هل تؤكد؟`)) return;
+    setSavingKey('reset'); setMsg(null); setProposal(null);
+    const ids = levels.map(l => l.id);
+    for (const t of ['exam_student_room', 'exam_section_rooms', 'exam_level_period']) {
+      const { error } = await supabase.from(t).delete().in('level_id', ids);
+      if (error) { setMsg('توقف الإلغاء: ' + error.message); setSavingKey(null); await load(); return; }
+    }
+    setSavingKey(null);
+    await load();
+    setMsg('أُلغي كل التوزيع.');
   }
 
   // ─── ملخص الفترات واقتراح التوزيع ───
@@ -186,9 +204,15 @@ export default function AdminExamSetupPage() {
           <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 space-y-3">
             <div className="flex items-center justify-between flex-wrap gap-2">
               <p className="font-bold text-gray-800 text-sm">الفترات — مجموع طاقة الامتحان في كل القاعات: {totalExamCap}</p>
-              <button onClick={propose} className="flex items-center gap-1 bg-[#1a3a6b] text-white px-3 py-1.5 rounded-lg text-xs font-bold">
-                <Wand2 className="w-3.5 h-3.5" /> اقترح توزيع المستويات على الفترات
-              </button>
+              <div className="flex gap-2">
+                <button onClick={propose} className="flex items-center gap-1 bg-[#1a3a6b] text-white px-3 py-1.5 rounded-lg text-xs font-bold">
+                  <Wand2 className="w-3.5 h-3.5" /> اقترح توزيع المستويات على الفترات
+                </button>
+                <button onClick={resetAll} disabled={savingKey === 'reset'}
+                  className="flex items-center gap-1 border border-red-200 text-red-600 bg-red-50 px-3 py-1.5 rounded-lg text-xs font-bold disabled:opacity-50">
+                  <RotateCcw className="w-3.5 h-3.5" /> إلغاء كل التوزيع
+                </button>
+              </div>
             </div>
             <div className="grid grid-cols-3 gap-2">
               {[1, 2, 3].map(p => {
