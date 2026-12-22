@@ -186,7 +186,7 @@ export default function AdminDashboard() {
       key: 'exams',
       label: 'تسيير الامتحانات',
       items: [
-        { id: 'examsetup', label: 'الإعداد التأسيسي', icon: ScrollText },
+        { id: 'examsetup', label: 'الإعداد', icon: ScrollText },
         { id: 'examprogram', label: 'البرنامج اليومي', icon: ScrollText },
       ],
     },
