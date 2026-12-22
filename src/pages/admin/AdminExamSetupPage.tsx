@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabase';
-import { Loader2, Save, AlertTriangle, Shuffle, ChevronDown } from 'lucide-react';
+import { Loader2, AlertTriangle, Shuffle, ChevronDown, Wand2 } from 'lucide-react';
 
-// الإعداد لامتحانات السداسي الأول: فترة ثابتة لكل مستوى، وقاعات
-// ثابتة لكل (مستوى+مجموعة) طوال فترة الامتحانات كاملة.
+// الإعداد لامتحانات السداسي الأول: فترة ثابتة لكل مستوى، وقاعات ثابتة لكل (مستوى+مجموعة).
+// القاعة لا تُشارك بين مجموعتين في نفس الفترة، وتُستعمل لمجموعات أخرى في الفترات الأخرى.
 type Level = { id: string; name_ar: string; speciality: string | null; department: string; display_order: number };
 type Room = { id: string; name: string; type: string; capacity: number; exam_capacity: number | null };
 
@@ -20,6 +20,7 @@ export default function AdminExamSetupPage() {
   const [openRoster, setOpenRoster] = useState<string | null>(null);
   const [roster, setRoster] = useState<any[]>([]);
   const [rosterLoading, setRosterLoading] = useState(false);
+  const [proposal, setProposal] = useState<Record<string, number> | null>(null);
 
   async function load() {
     setLoading(true);
@@ -56,29 +57,85 @@ export default function AdminExamSetupPage() {
   }
   useEffect(() => { load(); }, []);
 
+  const levelName = (id: string) => { const l = levels.find(x => x.id === id); return l ? l.name_ar + (l.speciality ? ` — ${l.speciality}` : '') : '؟'; };
+  const keyLabel = (k: string) => { const [lid, sec] = k.split(':'); return `${levelName(lid)} م${sec}`; };
+  const roomName = (id: string) => rooms.find(r => r.id === id)?.name || '؟';
+
+  // قاعة مستعملة في نفس الفترة من مجموعة أخرى؟ (period: فترة المستوى المعني)
+  function roomTakenBy(roomId: string, exceptKey: string, period: number | undefined, pr: Record<string, number> = periods): string | null {
+    for (const [k, ids] of Object.entries(roomAssign)) {
+      if (k === exceptKey || !ids.includes(roomId)) continue;
+      const otherPeriod = pr[k.split(':')[0]];
+      if (!period || !otherPeriod || otherPeriod === period) return k;
+    }
+    return null;
+  }
+
+  // تعارضات القاعات لو وُضع المستوى في فترة معيّنة
+  function periodConflicts(levelId: string, period: number, pr: Record<string, number>): string[] {
+    const out: string[] = [];
+    for (const [k, ids] of Object.entries(roomAssign)) {
+      if (k.split(':')[0] !== levelId) continue;
+      for (const rid of ids) {
+        const t = roomTakenBy(rid, k, period, pr);
+        if (t && t.split(':')[0] !== levelId) out.push(`${roomName(rid)} مستعملة من ${keyLabel(t)}`);
+      }
+    }
+    return out;
+  }
+
   async function savePeriod(levelId: string, period: number) {
+    const c = periodConflicts(levelId, period, { ...periods, [levelId]: period });
+    if (c.length) { setMsg(`لا يمكن وضع ${levelName(levelId)} في الفترة ${period}: ${c.join('، ')}. غيّر القاعات أولا.`); return; }
     setSavingKey('period:' + levelId); setMsg(null);
     const { error } = await supabase.from('exam_level_period').upsert({ level_id: levelId, period_number: period }, { onConflict: 'level_id' });
-    setMsg(error ? error.message : null);
-    setPeriods(p => ({ ...p, [levelId]: period }));
+    if (error) setMsg(error.message);
+    else setPeriods(p => ({ ...p, [levelId]: period }));
     setSavingKey(null);
   }
 
-  // قاعة مُسنَدة مسبقا لمجموعة أخرى (في أي مستوى)؟
-  function roomTakenBy(roomId: string, exceptKey: string): string | null {
-    for (const [k, ids] of Object.entries(roomAssign)) {
-      if (k !== exceptKey && ids.includes(roomId)) return k;
+  // ─── ملخص الفترات واقتراح التوزيع ───
+  const totalExamCap = rooms.reduce((s, r) => s + (r.exam_capacity || 0), 0);
+  const levelStudents = (id: string) => (sectionsByLevel[id] || []).reduce((s, x) => s + x.student_count, 0);
+  function periodLoad(pr: Record<string, number>) {
+    const load = [0, 0, 0, 0];
+    for (const l of levels) if (pr[l.id]) load[pr[l.id]] += levelStudents(l.id);
+    return load;
+  }
+
+  function propose() {
+    // الأكبر أولا، كل مستوى إلى الفترة الأقل امتلاء
+    const load = [0, 0, 0, 0];
+    const out: Record<string, number> = {};
+    const lv = levels.filter(l => levelStudents(l.id) > 0).sort((a, b) => levelStudents(b.id) - levelStudents(a.id));
+    for (const l of lv) {
+      const p = [1, 2, 3].reduce((best, x) => (load[x] < load[best] ? x : best), 1);
+      out[l.id] = p; load[p] += levelStudents(l.id);
     }
-    return null;
+    setProposal(out); setMsg(null);
+  }
+
+  async function applyProposal() {
+    if (!proposal) return;
+    const merged = { ...periods, ...proposal };
+    const bad = Object.keys(proposal).flatMap(id => periodConflicts(id, proposal[id], merged));
+    if (bad.length) { setMsg('لم يُطبَّق الاقتراح بسبب قاعات محجوزة مسبقا: ' + [...new Set(bad)].join('، ') + '. أفرغ القاعات أولا أو عدّل يدويا.'); return; }
+    setSavingKey('proposal');
+    const rows = Object.entries(proposal).map(([level_id, period_number]) => ({ level_id, period_number }));
+    const { error } = await supabase.from('exam_level_period').upsert(rows, { onConflict: 'level_id' });
+    if (error) setMsg(error.message);
+    else { setPeriods(merged); setProposal(null); setMsg(null); }
+    setSavingKey(null);
   }
 
   async function toggleRoom(levelId: string, section: number, roomId: string) {
     const key = `${levelId}:${section}`;
     const current = roomAssign[key] || [];
-    const taken = roomTakenBy(roomId, key);
-    if (!current.includes(roomId) && taken) {
-      setMsg(`هذه القاعة مخصَّصة أصلا لمجموعة أخرى (${taken}). قاعة واحدة لا يمكن أن تُشارَك.`);
-      return;
+    const period = periods[levelId];
+    if (!current.includes(roomId)) {
+      if (!period) { setMsg('حدّد فترة المستوى أولا، ثم اختر القاعات.'); return; }
+      const taken = roomTakenBy(roomId, key, period);
+      if (taken) { setMsg(`${roomName(roomId)} مستعملة في الفترة ${period} من ${keyLabel(taken)}.`); return; }
     }
     setSavingKey('rooms:' + key); setMsg(null);
     if (current.includes(roomId)) {
@@ -122,6 +179,52 @@ export default function AdminExamSetupPage() {
   return (
     <div dir="rtl" className="space-y-6 max-w-5xl mx-auto">
       <h2 className="font-bold text-[#1a3a6b] text-lg">تسيير الامتحانات — الإعداد</h2>
+      {(() => {
+        const load = periodLoad(periods);
+        const pload = proposal ? periodLoad({ ...periods, ...proposal }) : null;
+        return (
+          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 space-y-3">
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <p className="font-bold text-gray-800 text-sm">الفترات — مجموع طاقة الامتحان في كل القاعات: {totalExamCap}</p>
+              <button onClick={propose} className="flex items-center gap-1 bg-[#1a3a6b] text-white px-3 py-1.5 rounded-lg text-xs font-bold">
+                <Wand2 className="w-3.5 h-3.5" /> اقترح توزيع المستويات على الفترات
+              </button>
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              {[1, 2, 3].map(p => {
+                const over = load[p] > totalExamCap;
+                return (
+                  <div key={p} className={`rounded-xl border p-3 text-center ${over ? 'border-red-200 bg-red-50' : 'border-gray-100 bg-gray-50'}`}>
+                    <p className="text-xs text-gray-500">الفترة {p}</p>
+                    <p className={`text-lg font-bold ${over ? 'text-red-600' : 'text-gray-800'}`}>{load[p]} طالب</p>
+                    {pload && <p className="text-xs text-[#1a3a6b] font-bold">بعد الاقتراح: {pload[p]}</p>}
+                  </div>
+                );
+              })}
+            </div>
+            {proposal && (
+              <div className="border-t border-gray-100 pt-3 space-y-2">
+                <div className="max-h-64 overflow-y-auto text-xs divide-y divide-gray-50">
+                  {Object.entries(proposal).sort((a, b) => a[1] - b[1] || levelStudents(b[0]) - levelStudents(a[0])).map(([id, p]) => (
+                    <div key={id} className="flex justify-between py-1">
+                      <span>{levelName(id)} <span className="text-gray-400">({levelStudents(id)})</span></span>
+                      <span className={`font-bold ${periods[id] && periods[id] !== p ? 'text-amber-600' : 'text-gray-700'}`}>
+                        الفترة {p}{periods[id] && periods[id] !== p ? ` (حاليا ${periods[id]})` : ''}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+                <div className="flex gap-2">
+                  <button onClick={applyProposal} disabled={savingKey === 'proposal'}
+                    className="bg-[#c9a227] text-white px-3 py-1.5 rounded-lg text-xs font-bold disabled:opacity-50">تطبيق الاقتراح</button>
+                  <button onClick={() => setProposal(null)} className="px-3 py-1.5 text-xs text-gray-500">إلغاء</button>
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      })()}
+
       {msg && <p className="flex items-center gap-1.5 text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2"><AlertTriangle className="w-4 h-4 shrink-0" />{msg}</p>}
 
       {levels.map(level => {
@@ -191,11 +294,11 @@ export default function AdminExamSetupPage() {
                   <div className="flex flex-wrap gap-1.5">
                     {rooms.map(r => {
                       const on = assigned.includes(r.id);
-                      const takenElsewhere = !on && roomTakenBy(r.id, key);
+                      const takenElsewhere = !on && !!period && roomTakenBy(r.id, key, period);
                       return (
                         <button key={r.id} onClick={() => toggleRoom(level.id, s.section, r.id)}
                           disabled={savingKey === 'rooms:' + key || !!takenElsewhere}
-                          title={takenElsewhere ? `مخصَّصة لمجموعة أخرى` : ''}
+                          title={takenElsewhere ? `مستعملة في الفترة ${period} من ${keyLabel(takenElsewhere)}` : ''}
                           className={`px-2.5 py-1 rounded-lg text-xs font-bold border ${
                             on ? 'bg-[#c9a227] text-white border-[#c9a227]'
                                : takenElsewhere ? 'bg-gray-50 text-gray-300 border-gray-100 cursor-not-allowed'
