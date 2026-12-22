@@ -59,3 +59,17 @@ thead{display:table-header-group}tr{page-break-inside:avoid}.brk{page-break-befo
 <script>window.onload=()=>setTimeout(()=>window.print(),300)<\/script></body></html>`);
   w.document.close();
 }
+
+// موعد جلسة المصادقة (من قاعدة البيانات): «الأربعاء 16 ديسمبر على 10:00»
+export function fmtSession(ts?: string | null, withDay = true): string {
+  if (!ts) return '';
+  const d = new Date(ts);
+  const day = d.toLocaleDateString('ar-DZ', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Africa/Algiers' });
+  const time = d.toLocaleTimeString('ar-DZ', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Africa/Algiers' });
+  return withDay ? `${day} على ${time}` : time;
+}
+
+export async function loadPvSession(): Promise<{ approve_from: string; approve_until: string; postponed: boolean } | null> {
+  const { data, error } = await supabase.rpc('pv_session');
+  return error ? null : (data as any);
+}

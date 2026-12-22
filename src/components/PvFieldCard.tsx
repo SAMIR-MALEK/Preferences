@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { Loader2, FileText, Printer, Upload, PauseCircle, PlayCircle } from 'lucide-react';
-import { openPvPdf, printPv, uploadFieldPv } from '../lib/pvPdf';
+import { openPvPdf, printPv, uploadFieldPv, fmtSession, loadPvSession } from '../lib/pvPdf';
 
 // المحضر الواحد: مسؤول الميدان يطبعه ويمضيه ويرفعه؛ الإدارة ورئيسا القسمين يطبعون ويطّلعون
 export default function PvFieldCard({ onChanged }: { onChanged?: () => void }) {
@@ -9,6 +9,8 @@ export default function PvFieldCard({ onChanged }: { onChanged?: () => void }) {
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [sess, setSess] = useState<any>(null);
+  useEffect(() => { loadPvSession().then(setSess); }, []);
 
   async function load() {
     const { data, error } = await supabase.rpc('pv_print_data');
@@ -82,7 +84,7 @@ export default function PvFieldCard({ onChanged }: { onChanged?: () => void }) {
           </label>
         )}
       </div>
-      {d.is_field_head && <p className="text-[11px] text-gray-500">{d.field_open ? 'آخر أجل للرفع: الأربعاء 16 ديسمبر على 10:00 صباحا، قبل افتتاح الجلسة.' : 'انتهى أجل رفع المحضر.'}</p>}
+      {d.is_field_head && <p className="text-[11px] text-gray-500">{d.field_open ? `آخر أجل للرفع: ${fmtSession(sess?.approve_from)}، قبل افتتاح الجلسة.` : 'انتهى أجل رفع المحضر.'}</p>}
 
       {file && (
         <div className="bg-green-50 border border-green-300 rounded-xl p-3 space-y-2">
