@@ -18,6 +18,9 @@ export default function AdminExamSetupPage() {
   const [msg, setMsg] = useState<string | null>(null);
   const [assignedCount, setAssignedCount] = useState<Record<string, number>>({});
   const [openRoster, setOpenRoster] = useState<string | null>(null);
+  const [fLevel, setFLevel] = useState('');
+  const [fSection, setFSection] = useState(0);
+  const [fIncomplete, setFIncomplete] = useState(false);
   const [roster, setRoster] = useState<any[]>([]);
   const [rosterLoading, setRosterLoading] = useState(false);
   const [proposal, setProposal] = useState<Record<string, number> | null>(null);
@@ -129,6 +132,11 @@ export default function AdminExamSetupPage() {
     await load();
     setMsg('أُلغي كل التوزيع.');
   }
+
+  const sectionShort = (levelId: string, sec: number, n: number) => {
+    const ids = roomAssign[`${levelId}:${sec}`] || [];
+    return rooms.filter(r => ids.includes(r.id)).reduce((t, r) => t + (r.exam_capacity || 0), 0) < n;
+  };
 
   // ─── ملخص الفترات واقتراح التوزيع ───
   const totalExamCap = rooms.reduce((s, r) => s + (r.exam_capacity || 0), 0);
@@ -341,6 +349,30 @@ export default function AdminExamSetupPage() {
         );
       })()}
 
+      {/* ─── فلترة: المستوى والمجموعة ─── */}
+      {(() => {
+        const withStudents = levels.filter(l => (sectionsByLevel[l.id] || []).length);
+        const secs = fLevel ? (sectionsByLevel[fLevel] || []) : [];
+        return (
+          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm px-4 py-3 flex items-center gap-2 flex-wrap">
+            <span className="text-xs font-bold text-gray-600">عرض:</span>
+            <select value={fLevel} onChange={e => { setFLevel(e.target.value); setFSection(0); }} className="border border-gray-200 rounded-lg px-2 py-1.5 text-sm bg-white min-w-[220px]">
+              <option value="">كل المستويات ({withStudents.length})</option>
+              {withStudents.map(l => <option key={l.id} value={l.id}>{levelName(l.id)}</option>)}
+            </select>
+            <select value={fSection} onChange={e => setFSection(Number(e.target.value))} disabled={!fLevel} className="border border-gray-200 rounded-lg px-2 py-1.5 text-sm bg-white disabled:opacity-50">
+              <option value={0}>كل المجموعات</option>
+              {secs.map(x => <option key={x.section} value={x.section}>المجموعة {x.section} ({x.student_count})</option>)}
+            </select>
+            <label className="flex items-center gap-1.5 text-xs text-gray-600 mr-2">
+              <input type="checkbox" checked={fIncomplete} onChange={e => setFIncomplete(e.target.checked)} />
+              غير المكتملة فقط (بلا فترة أو قاعات غير كافية)
+            </label>
+            {(fLevel || fIncomplete) && <button onClick={() => { setFLevel(''); setFSection(0); setFIncomplete(false); }} className="text-xs text-[#1a3a6b] underline mr-auto">إلغاء الفلترة</button>}
+          </div>
+        );
+      })()}
+
       {roomPlan && (
         <div className="bg-white rounded-2xl border-2 border-[#1a3a6b]/20 shadow-sm p-5 space-y-4">
           <div className="flex items-center justify-between flex-wrap gap-2">
@@ -379,8 +411,16 @@ export default function AdminExamSetupPage() {
 
       {msg && <p className="flex items-center gap-1.5 text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2"><AlertTriangle className="w-4 h-4 shrink-0" />{msg}</p>}
 
-      {levels.map(level => {
-        const sections = sectionsByLevel[level.id] || [];
+      {levels.filter(level => {
+        const secs = sectionsByLevel[level.id] || [];
+        if (fLevel) return level.id === fLevel;
+        if (!secs.length) return false;
+        if (fIncomplete) return !periods[level.id] || secs.some(x => sectionShort(level.id, x.section, x.student_count));
+        return true;
+      }).map(level => {
+        const sections = (sectionsByLevel[level.id] || []).filter(x =>
+          (!fSection || x.section === fSection) &&
+          (!fIncomplete || !periods[level.id] || sectionShort(level.id, x.section, x.student_count)));
         const period = periods[level.id];
         return (
           <div key={level.id} className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 space-y-4">
