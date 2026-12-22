@@ -94,12 +94,20 @@ export default function AdminExamDailyProgramPage() {
     if (!date || !level || !module) { setMsg({ ok: false, text: 'اختر اليوم والمستوى والمقياس' }); return; }
     const prev = sameDay.find(r => r.module_id && r.module_id !== module);
     if (prev && !window.confirm(`${levelName(level)} له امتحان «${moduleName(prev.module_id)}» في نفس اليوم. هل تستبدله؟`)) return;
+    const other = rows.find(r => r.level_id === level && r.module_id === module && r.exam_date !== date);
+    if (other) { setMsg({ ok: false, text: `هذا المقياس مبرمج لهذا المستوى يوم ${fmtDay(other.exam_date)}` }); return; }
+    const secs = sections[level] || [];
+    if (!secs.length) { setMsg({ ok: false, text: 'لا مجموعات (طلبة مسجلون) في هذا المستوى' }); return; }
     setBusy(true); setMsg(null);
-    const payload = Object.fromEntries(Object.entries(chosen).map(([s, ids]) => [s, ids]));
-    const { data, error } = await supabase.rpc('exam_save_program_level', { p_level: level, p_date: date, p_module: module, p_supervisors: payload });
-    if (error) setMsg({ ok: false, text: error.message });
+    // مجموعة بعد مجموعة بالدالة الموجودة exam_save_program (لا يحتاج SQL جديدا)
+    let error: { message: string } | null = null;
+    for (const sec of secs) {
+      const r = await supabase.rpc('exam_save_program', { p_level: level, p_section: sec, p_date: date, p_module: module, p_supervisor_ids: chosen[sec] || [] });
+      if (r.error) { error = r.error; break; }
+    }
+    if (error) { setMsg({ ok: false, text: error.message + ' — أعد المحاولة لتكتمل كل المجموعات' }); await loadProgram(levels.map(l => l.id)); }
     else {
-      setMsg({ ok: true, text: `بُرمج «${moduleName(module)}» لـ${levelName(level)} يوم ${fmtDay(date)} — ${data} مجموعة` });
+      setMsg({ ok: true, text: `بُرمج «${moduleName(module)}» لـ${levelName(level)} يوم ${fmtDay(date)} — ${secs.length} مجموعة` });
       setModule(''); setSugg({}); setChosen({});
       await loadProgram(levels.map(l => l.id));
     }
@@ -109,8 +117,11 @@ export default function AdminExamDailyProgramPage() {
   async function remove(levelId: string, d: string) {
     if (!window.confirm(`حذف امتحان ${levelName(levelId)} يوم ${fmtDay(d)} لكل المجموعات؟`)) return;
     setBusy(true);
-    const { error } = await supabase.rpc('exam_remove_program_level', { p_level: levelId, p_date: d });
-    if (error) setMsg({ ok: false, text: error.message });
+    const secs = [...new Set(rows.filter(r => r.level_id === levelId && r.exam_date === d).map(r => r.section))];
+    for (const sec of secs) {
+      const { error } = await supabase.rpc('exam_remove_program', { p_level: levelId, p_section: sec, p_date: d });
+      if (error) { setMsg({ ok: false, text: error.message }); break; }
+    }
     await loadProgram(levels.map(l => l.id)); setBusy(false);
   }
 
