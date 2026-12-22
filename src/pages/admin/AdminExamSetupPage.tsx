@@ -136,42 +136,54 @@ export default function AdminExamSetupPage() {
   }
 
   // ─── اقتراح القاعات للمجموعات، فترة فترة ───
-  // الأكبر أولا. إن كفتها قاعة واحدة: أصغر قاعة تكفيها. وإلا: أكبر القاعات المتاحة (المدرجات أولا) ثم تكملة بأصغر قاعة تكفي الباقي.
-  // لا يمس المجموعات التي اختيرت قاعاتها، ولا يستعمل قاعاتها في نفس الفترة.
-  const TYPE_RANK: Record<string, number> = { 'مدرج': 0, 'قاعة محاضرات': 1, 'قاعة': 2 };
+  // التوزيع بالعدل وبالتدرج: المدرجات أولا (مدرج لكل مجموعة قبل أن تأخذ أي مجموعة مدرجا ثانيا)،
+  // ثم قاعات المحاضرات بنفس الطريقة، ثم القاعات. في كل دور تأخذ المجموعة الأكثر حاجة.
+  // لا تُعطى قاعة كبيرة لمجموعة يكفي باقيها قاعة من الصنف الموالي. لا تجتمع مجموعتان في قاعة.
+  // لا يمس المجموعات التي اختيرت قاعاتها، ولا يأخذ قاعاتها في نفس الفترة.
+  const TIERS = ['مدرج', 'قاعة محاضرات', 'قاعة'];
+  const tierOf = (r: Room) => { const i = TIERS.indexOf(r.type); return i < 0 ? TIERS.length : i; };
   function proposeRooms() {
     const plans: RoomPlan[] = [];
     const free: Record<number, string[]> = {};
     const skipped: string[] = [];
     const usable = rooms.filter(r => (r.exam_capacity || 0) > 0);
+    const cap = (r: Room) => r.exam_capacity || 0;
     for (const p of [1, 2, 3]) {
       const used = new Set<string>();
       for (const [k, ids] of Object.entries(roomAssign)) if (ids.length && periods[k.split(':')[0]] === p) ids.forEach(id => used.add(id));
-      const todo: { key: string; n: number }[] = [];
+      const todo: { key: string; n: number; left: number; rooms: string[]; perTier: number[]; order: number }[] = [];
       for (const l of levels) {
         if (periods[l.id] !== p) continue;
         for (const s of sectionsByLevel[l.id] || []) {
           const key = `${l.id}:${s.section}`;
           if ((roomAssign[key] || []).length) continue;
-          todo.push({ key, n: s.student_count });
+          todo.push({ key, n: s.student_count, left: s.student_count, rooms: [], perTier: [0, 0, 0, 0], order: todo.length });
         }
       }
-      todo.sort((a, b) => b.n - a.n);
-      for (const t of todo) {
-        const avail = () => usable.filter(r => !used.has(r.id));
-        const picked: string[] = [];
-        let left = t.n;
-        while (left > 0) {
-          const a = avail();
-          if (!a.length) break;
-          const fits = a.filter(r => (r.exam_capacity || 0) >= left)
-            .sort((x, y) => (x.exam_capacity || 0) - (y.exam_capacity || 0) || (TYPE_RANK[x.type] ?? 9) - (TYPE_RANK[y.type] ?? 9));
-          const r = fits.length ? fits[0]
-            : a.sort((x, y) => (TYPE_RANK[x.type] ?? 9) - (TYPE_RANK[y.type] ?? 9) || (y.exam_capacity || 0) - (x.exam_capacity || 0))[0];
-          picked.push(r.id); used.add(r.id); left -= r.exam_capacity || 0;
+      if (!todo.length) continue;
+      for (let t = 0; t <= TIERS.length; t++) {
+        const pool = () => usable.filter(r => !used.has(r.id) && tierOf(r) === t);
+        const laterFits = (need: number) => usable.some(r => !used.has(r.id) && tierOf(r) > t && cap(r) >= need);
+        // eslint-disable-next-line no-constant-condition
+        while (true) {
+          const pl = pool();
+          if (!pl.length) break;
+          const cand = todo.filter(x => x.left > 0 && !(t < TIERS.length && laterFits(x.left)));
+          if (!cand.length) break;
+          // العدل: الأقل حصولا على هذا الصنف أولا، ثم الأكثر حاجة، ثم ترتيب المستوى والمجموعة
+          // القاعات العادية: مجموعة بعد مجموعة، بقاعات متتالية بالترقيم (نفس الرواق)
+          if (t >= 2) cand.sort((a, b) => a.order - b.order);
+          else cand.sort((a, b) => a.perTier[t] - b.perTier[t] || b.left - a.left || a.order - b.order);
+          const x = cand[0];
+          const fits = pl.filter(r => cap(r) >= x.left).sort((a, b) => cap(a) - cap(b) || a.name.localeCompare(b.name, 'ar', { numeric: true }));
+          const byName = pl.slice().sort((a, b) => cap(b) - cap(a) || a.name.localeCompare(b.name, 'ar', { numeric: true }));
+          const r = t >= 2
+            ? (x.left <= cap(byName[0]) && fits.length ? fits[0] : byName[0])
+            : (fits[0] || pl.sort((a, b) => cap(b) - cap(a) || a.name.localeCompare(b.name, 'ar', { numeric: true }))[0]);
+          x.rooms.push(r.id); x.perTier[t]++; x.left -= cap(r); used.add(r.id);
         }
-        plans.push({ key: t.key, period: p, students: t.n, rooms: picked, short: Math.max(0, left) });
       }
+      for (const x of todo) plans.push({ key: x.key, period: p, students: x.n, rooms: x.rooms, short: Math.max(0, x.left) });
       free[p] = usable.filter(r => !used.has(r.id)).map(r => r.id);
     }
     for (const l of levels) if (!periods[l.id] && (sectionsByLevel[l.id] || []).length) skipped.push(levelName(l.id));
