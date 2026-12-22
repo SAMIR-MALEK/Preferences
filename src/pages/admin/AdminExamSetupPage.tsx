@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { Loader2, Save, AlertTriangle, Shuffle, ChevronDown } from 'lucide-react';
 
-// الإعداد التأسيسي لامتحانات السداسي الأول: فترة ثابتة لكل مستوى، وقاعات
+// الإعداد لامتحانات السداسي الأول: فترة ثابتة لكل مستوى، وقاعات
 // ثابتة لكل (مستوى+مجموعة) طوال فترة الامتحانات كاملة.
 type Level = { id: string; name_ar: string; speciality: string | null; department: string; display_order: number };
 type Room = { id: string; name: string; type: string; capacity: number; exam_capacity: number | null };
@@ -121,7 +121,7 @@ export default function AdminExamSetupPage() {
 
   return (
     <div dir="rtl" className="space-y-6 max-w-5xl mx-auto">
-      <h2 className="font-bold text-[#1a3a6b] text-lg">تسيير الامتحانات — الإعداد التأسيسي</h2>
+      <h2 className="font-bold text-[#1a3a6b] text-lg">تسيير الامتحانات — الإعداد</h2>
       {msg && <p className="flex items-center gap-1.5 text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2"><AlertTriangle className="w-4 h-4 shrink-0" />{msg}</p>}
 
       {levels.map(level => {
