@@ -104,7 +104,7 @@ export default function AdminExamDailyProgramPage() {
           </div>
           {picked.module && (
             <div className="bg-gray-50 rounded-xl p-3 space-y-1">
-              <p className="flex items-center gap-1.5 text-xs font-bold text-gray-600"><Users className="w-3.5 h-3.5" /> مسؤول(و) المقياس (يُعفَون من الحراسة في هذا اليوم):</p>
+              <p className="flex items-center gap-1.5 text-xs font-bold text-gray-600"><Users className="w-3.5 h-3.5" /> مسؤول(و) المقياس (يُعفَون من الحراسة في فترة هذا الامتحان فقط، ويحرسون باقي فترات اليوم):</p>
               {suggested.length ? suggested.map((s: any) => (
                 <p key={s.professor_id} className="text-xs text-gray-700">{s.last_name} {s.first_name}</p>
               )) : <p className="text-xs text-amber-600">لم يُعثَر على مسؤول تلقائيا — راجع جدول التوزيع يدويا إن لزم.</p>}
