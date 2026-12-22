@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { escHtml, fmtDay } from '../../lib/attendance';
+import ExamExclusionsTab from './ExamExclusionsTab';
 import { Loader2, AlertTriangle, CheckCircle, Search, Printer, Shuffle, UserX, Undo2, X, ArrowLeftRight } from 'lucide-react';
 
 // قوائم الطلبة للامتحانات: توزيعهم على القاعات ونقلهم، الانقطاع عن الدراسة، الإقصاء من المقاييس، والطباعة.
@@ -14,7 +15,7 @@ type Student = {
   withdrawn: boolean; withdrawn_note: string | null; exclusions: Excl[];
 };
 type Prog = { id: string; section: number; exam_date: string; module_id: string | null; module_name: string | null };
-type Tab = 'rooms' | 'withdrawal' | 'print';
+type Tab = 'rooms' | 'exclusion' | 'withdrawal' | 'print';
 
 const norm = (s: string) => String(s || '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim().toLowerCase();
 
@@ -226,7 +227,7 @@ export default function AdminExamStudentsPage() {
   const StudentBadges = ({ s }: { s: Student }) => (
     <>
       {s.exclusions.map(e => (
-        <span key={e.module_id} title="إقصاء مثبَّت من صفحة الغيابات" className="text-[10px] bg-red-100 text-red-700 rounded px-1.5 py-0.5">مقصى: {e.module || 'مقياس'}</span>
+        <span key={e.module_id} title="إقصاء مثبَّت" className="text-[10px] bg-red-700 text-white font-bold rounded px-1.5 py-0.5">مقصى: {e.module || 'مقياس'}</span>
       ))}
       {s.withdrawn && <span className="text-[10px] bg-gray-800 text-white rounded px-1.5 py-0.5">منقطع</span>}
       {s.moved && !s.withdrawn && <span title="نُقل يدويا" className="text-[10px] bg-blue-50 text-blue-600 rounded px-1.5 py-0.5">يدوي</span>}
@@ -303,7 +304,7 @@ export default function AdminExamStudentsPage() {
                 </thead>
                 <tbody className="divide-y divide-gray-50">
                   {searchResults.map(s => (
-                    <tr key={s.id}>
+                    <tr key={s.id} className={s.exclusions.length ? 'bg-red-50' : ''}>
                       <td className="px-3 py-2"><div className="font-medium text-gray-800">{s.last_name} {s.first_name}</div><div className="flex gap-1 flex-wrap mt-0.5"><StudentBadges s={s} /></div></td>
                       <td className="px-3 py-2 text-center text-xs font-mono" dir="ltr">{s.mat}</td>
                       <td className="px-3 py-2 text-center">{s.section}{s.groupe ? ` / ف${s.groupe}` : ''}</td>
@@ -330,7 +331,7 @@ export default function AdminExamStudentsPage() {
           ) : (
             <>
               <div className="flex gap-1 border-b border-gray-200">
-                {([['rooms', 'القاعات'], ['withdrawal', `الانقطاع${stats.candidates ? ` (${stats.candidates} مرشح)` : ''}`], ['print', 'الطباعة']] as [Tab, string][]).map(([k, label]) => (
+                {([['rooms', 'القاعات'], ['exclusion', 'الإقصاء'], ['withdrawal', `الانقطاع${stats.candidates ? ` (${stats.candidates} مرشح)` : ''}`], ['print', 'الطباعة']] as [Tab, string][]).map(([k, label]) => (
                   <button key={k} onClick={() => setTab(k)}
                     className={`px-4 py-2 text-sm font-bold border-b-2 -mb-px ${tab === k ? 'border-[#1a3a6b] text-[#1a3a6b]' : 'border-transparent text-gray-500'}`}>{label}</button>
                 ))}
@@ -358,7 +359,7 @@ export default function AdminExamStudentsPage() {
                       </button>
                     )}
                   </div>
-                  <p className="text-[11px] text-gray-500">الإقصاء من المقاييس يقرره رئيس القسم في صفحة الغيابات، ويظهر هنا المثبَّت فقط. المقصى يبقى في قاعته ويُعلَّم في قائمة حضور ذلك المقياس.</p>
+                  <p className="text-[11px] text-gray-500">المقصى من مقياس يظهر بالأحمر، ويبقى في قاعته ويُعلَّم «لا يجتاز» في قائمة حضور ذلك المقياس. القرار من تبويب «الإقصاء».</p>
 
                   {section != null && !secRooms.length ? (
                     <p className="text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-xl p-4">لم تُختر قاعات لهذه المجموعة بعد — اخترها من صفحة «الإعداد».</p>
@@ -433,6 +434,11 @@ export default function AdminExamStudentsPage() {
                 </div>
               )}
 
+              {tab === 'exclusion' && (
+                <ExamExclusionsTab levelId={levelId} levelLabel={levelLabel} department={level?.department}
+                  students={active} program={program} onChanged={() => loadLevel(levelId, true)} />
+              )}
+
               {tab === 'print' && (
                 <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 space-y-4">
                   <div className="flex gap-2 flex-wrap items-center">
@@ -502,6 +508,7 @@ function RoomCard({ title, tone, count, cap, students, selected, toggle, Badges,
         <div className="flex items-center justify-between">
           <p className="font-bold text-sm">{title}</p>
           <div className="flex items-center gap-2">
+            {students.some(s => s.exclusions.length) && <span className="text-[10px] bg-red-700 text-white rounded px-1.5 py-0.5">{students.filter(s => s.exclusions.length).length} مقصى</span>}
             <span className="text-xs font-bold">{count}{cap != null ? ` / ${cap}` : ''}</span>
             {onSelectAll && students.length > 0 && <button onClick={onSelectAll} className="text-[10px] underline">تحديد الكل</button>}
           </div>
@@ -510,10 +517,10 @@ function RoomCard({ title, tone, count, cap, students, selected, toggle, Badges,
       </div>
       <div className="max-h-80 overflow-y-auto divide-y divide-gray-50">
         {students.map(s => (
-          <label key={s.id} className={`flex items-start gap-2 px-3 py-1.5 cursor-pointer hover:bg-gray-50 ${selected.has(s.id) ? 'bg-blue-50' : ''}`}>
+          <label key={s.id} className={`flex items-start gap-2 px-3 py-1.5 cursor-pointer ${selected.has(s.id) ? 'bg-blue-50' : s.exclusions.length ? 'bg-red-50 border-r-4 border-red-600 hover:bg-red-100' : 'hover:bg-gray-50'}`}>
             <input type="checkbox" checked={selected.has(s.id)} onChange={() => toggle(s.id)} className="mt-1" />
             <div className="min-w-0 flex-1">
-              <p className="text-xs font-medium text-gray-800 truncate">{s.last_name} {s.first_name}</p>
+              <p className={`text-xs font-medium truncate ${s.exclusions.length ? 'text-red-800' : 'text-gray-800'}`}>{s.last_name} {s.first_name}</p>
               <div className="flex gap-1 flex-wrap items-center"><span className="text-[10px] text-gray-400 font-mono" dir="ltr">{s.mat}</span>{s.groupe ? <span className="text-[10px] text-gray-400">ف{s.groupe}</span> : null}<Badges s={s} /></div>
             </div>
           </label>

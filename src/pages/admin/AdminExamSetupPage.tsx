@@ -96,6 +96,22 @@ export default function AdminExamSetupPage() {
     setSavingKey(null);
   }
 
+  // ─── توزيع الطلبة عشوائيا على القاعات في كل المجموعات دفعة واحدة ───
+  async function assignAll() {
+    const groups = Object.entries(roomAssign).filter(([, ids]) => ids.length).length;
+    if (!groups) { setMsg('لم تُختر قاعات لأي مجموعة بعد.'); return; }
+    if (!window.confirm(`توزيع عشوائي جديد لطلبة ${groups} مجموعة على قاعاتها.\nيُعاد خلط الجميع، ويضيع كل نقل يدوي سابق. هل تؤكد؟`)) return;
+    setSavingKey('assignall'); setMsg(null);
+    const { data, error } = await supabase.rpc('exam_assign_all', { p_only_unplaced: false });
+    if (error) setMsg(error.message);
+    else {
+      const short = (data.short || []).map((x: any) => `${x.level} م${x.section}: ${x.unplaced}`).join('، ');
+      setMsg(`وُزّع ${data.placed} من ${data.total} طالب في ${data.groups} مجموعة` + (short ? ` — بلا مكان (الطاقة غير كافية): ${short}` : ''));
+      await load();
+    }
+    setSavingKey(null);
+  }
+
   // ─── إلغاء كل التوزيع: الفترات، والقاعات، وتوزيع الطلبة ───
   async function resetAll() {
     const nPeriods = levels.filter(l => periods[l.id]).length;
@@ -279,6 +295,10 @@ export default function AdminExamSetupPage() {
                 </button>
                 <button onClick={proposeRooms} className="flex items-center gap-1 bg-[#1a3a6b] text-white px-3 py-1.5 rounded-lg text-xs font-bold">
                   <LayoutGrid className="w-3.5 h-3.5" /> اقترح القاعات للمجموعات
+                </button>
+                <button onClick={assignAll} disabled={savingKey === 'assignall'}
+                  className="flex items-center gap-1 bg-[#c9a227] text-white px-3 py-1.5 rounded-lg text-xs font-bold disabled:opacity-50">
+                  {savingKey === 'assignall' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Shuffle className="w-3.5 h-3.5" />} توزيع عشوائي لكل المستويات
                 </button>
                 <button onClick={resetAll} disabled={savingKey === 'reset'}
                   className="flex items-center gap-1 border border-red-200 text-red-600 bg-red-50 px-3 py-1.5 rounded-lg text-xs font-bold disabled:opacity-50">
