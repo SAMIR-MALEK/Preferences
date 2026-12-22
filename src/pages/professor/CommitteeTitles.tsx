@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { ThesisTitle } from '../../components/ThesisTitle';
 import { Loader2, AlertCircle, CheckCircle2, FileText, Check } from 'lucide-react';
-import { openPvPdf } from '../../lib/pvPdf';
+import { openPvPdf, fmtSession, loadPvSession } from '../../lib/pvPdf';
 
 // عضو اللجنة العلمية: التخصصات الواردة في محضر الميدان فقط،
 // بالعناوين المقبولة من فريق التكوين (بصيغتها النهائية) والمحضر الممضى،
@@ -18,6 +18,8 @@ export default function CommitteeTitles() {
   const [busy, setBusy] = useState('');
   const [ask, setAsk] = useState<{ spec: string; ok: boolean } | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  const [sess, setSess] = useState<any>(null);
+  useEffect(() => { loadPvSession().then(setSess); }, []);
 
   async function load() {
     const { data, error } = await supabase.rpc('pv_committee_view');
@@ -49,7 +51,8 @@ export default function CommitteeTitles() {
           </p>
         ) : !data.approve_open && specs.length > 0 && (
           <p className="text-sm font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
-            {data.approve_closed ? 'انتهت جلسة المصادقة (17:00). العناوين للاطلاع فقط.' : 'تفتح المصادقة الأربعاء 16 ديسمبر على 10:00 صباحا وتُغلق على 17:00. العناوين الآن للاطلاع فقط.'}
+            {data.approve_closed ? 'انتهت جلسة المصادقة. العناوين للاطلاع فقط.'
+              : `تفتح المصادقة ${fmtSession(sess?.approve_from)} وتُغلق على ${fmtSession(sess?.approve_until, false)}. العناوين الآن للاطلاع فقط.`}
           </p>
         )}
       </div>
