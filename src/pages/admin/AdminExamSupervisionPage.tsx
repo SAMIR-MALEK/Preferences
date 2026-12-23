@@ -204,6 +204,7 @@ export default function AdminExamSupervisionPage() {
   const busyIn = (d: string, p: number) => new Set(sups.filter(s => s.exam_date === d && s.period_number === p).map(s => s.professor_id));
   const exMatches = exQ.trim().length >= 2 ? profs.filter(p => p.is_active !== false && !allExempt.has(p.id) && norm(`${p.last_name} ${p.first_name}`).includes(norm(exQ))).slice(0, 8) : [];
   const slotsOf = (id: string) => [...avail].filter(k => k.startsWith(id + '|')).length;
+  const daysOf = (id: string) => new Set([...avail].filter(k => k.startsWith(id + '|')).map(k => k.split('|')[1])).size;
   const vacShown = vacataires
     .filter(v => !vacQ.trim() || norm(`${v.last_name} ${v.first_name}`).includes(norm(vacQ)))
     .filter(v => vacFilter === 'all' || (vacFilter === 'sent' ? !!subOf(v.id)?.submitted_at : !subOf(v.id)?.submitted_at))
@@ -327,7 +328,7 @@ export default function AdminExamSupervisionPage() {
         <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
           <div className="flex items-center gap-2 flex-wrap px-4 py-3 border-b border-gray-100">
             <Users className="w-4 h-4 text-gray-400" />
-            <p className="text-xs text-gray-600 flex-1">المؤقتون الذين يدرّسون يختارون من فضائهم 12 حصة على الأقل (التزام). يُكلَّف كل واحد في كل حصة اختارها. لمن لم يختر: ظلّل له يدويا.</p>
+            <p className="text-xs text-gray-600 flex-1">المؤقتون الذين يدرّسون يختارون من فضائهم 3 أيام على الأقل (التزام، اليوم كاملا). يُكلَّف كل واحد في كل يوم اختاره. لمن لم يختر: ظلّل له يدويا («ي» = اليوم كله).</p>
             <div className="relative"><Search className="w-3.5 h-3.5 text-gray-400 absolute right-2 top-2" />
               <input value={vacQ} onChange={e => setVacQ(e.target.value)} placeholder="بحث" className="border border-gray-200 rounded-lg pr-7 pl-2 py-1 text-xs w-40" /></div>
           </div>
@@ -356,8 +357,8 @@ export default function AdminExamSupervisionPage() {
                     <tr key={v.id}>
                       <td className="px-3 py-1.5 sticky right-0 bg-white font-medium">
                         {v.last_name} {v.first_name}{allExempt.has(v.id) && <span className="text-[10px] text-red-600 mr-1">معفى</span>}
-                        <span className={`block text-[10px] font-normal ${slotsOf(v.id) >= 12 ? 'text-green-700' : 'text-amber-700'}`}>
-                          {slotsOf(v.id)} حصة{subOf(v.id)?.submitted_at ? ` · أرسل ${fmtDay(subOf(v.id)!.submitted_at!)}` : ' · لم يرسل'}
+                        <span className={`block text-[10px] font-normal ${daysOf(v.id) >= 3 ? 'text-green-700' : 'text-amber-700'}`}>
+                          {daysOf(v.id)} أيام ({slotsOf(v.id)} حصة){subOf(v.id)?.submitted_at ? ` · أرسل ${fmtDay(subOf(v.id)!.submitted_at!)}` : ' · لم يرسل'}
                         </span>
                       </td>
                       {days.map(d => {
