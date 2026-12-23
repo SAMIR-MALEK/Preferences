@@ -99,8 +99,8 @@ declare
 begin
   if not coalesce(pc_is_admin(), false) then raise exception 'هذه العملية للإدارة فقط'; end if;
 
-  delete from exam_room_supervisors;
-  delete from exam_supervision_days;
+  delete from exam_room_supervisors where true;   -- «where true»: Supabase يرفض DELETE بلا WHERE
+  delete from exam_supervision_days where true;
   drop table if exists t_pos; drop table if exists t_cnt; drop table if exists t_day; drop table if exists t_used;
   create temp table t_pos (day date, room_id uuid, period int, type_key text, need int, filled int default 0, perms int default 0) on commit drop;
   create temp table t_cnt (professor_id uuid primary key, days int default 0, madraj int default 0, mohadarat int default 0, qaaa int default 0, vac int default 0) on commit drop;
@@ -144,7 +144,7 @@ begin
   end loop;
 
   for v_day in select day from t_day order by day loop
-    delete from t_used;
+    delete from t_used where true;
     v_active := array(select distinct period from t_pos where day = v_day order by 1);
     v_leads := '{}';
 
