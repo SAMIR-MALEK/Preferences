@@ -213,11 +213,14 @@ begin
 
       -- ب) إكمال الحد الأدنى، ثم ج) الفائض إلى المدرجات ثم قاعات المحاضرات (لا يبقى دائم بلا محل)
       loop
+        r := null;
         select t.room_id, t.type_key into r from t_pos t
          where t.day = v_day and t.period = v_p
+           and t.filled < t.need + case when t.type_key = 'qaaa' then 0 else 1 end   -- سقف: مراقب إضافي واحد في المدرج وقاعة المحاضرات
          order by (t.filled >= t.need), case t.type_key when 'madraj' then 0 when 'mohadarat' then 1 else 2 end,
                   t.filled::numeric / t.need, random()
          limit 1;
+        exit when r.room_id is null;
         select x into v_pid from unnest(v_pool) x left join t_cnt c on c.professor_id = x
          where not exists (select 1 from t_used u where u.professor_id = x and u.period = v_p)
          order by case r.type_key when 'madraj' then coalesce(c.madraj, 0) when 'mohadarat' then coalesce(c.mohadarat, 0) else coalesce(c.qaaa, 0) end,
@@ -254,6 +257,7 @@ begin
          order by random() limit 1;
         exit when r.pid is null;
         select t.room_id into v_pid from t_pos t where t.day = v_day and t.period = v_p
+           and t.filled < t.need + case when t.type_key = 'qaaa' then 0 else 1 end
          order by case t.type_key when 'madraj' then 0 when 'mohadarat' then 1 else 2 end, t.filled::numeric / t.need, random() limit 1;
         exit when v_pid is null;
         perform exam_sup_assign(v_day, v_p, v_pid, r.pid, false);
