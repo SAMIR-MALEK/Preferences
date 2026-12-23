@@ -61,13 +61,13 @@ export function printAttendance(ctx: PCtx, prog: PProg[], sections: number[]): s
       const PER = 22, pages = Math.ceil(list.length / PER);
       for (let pg = 0; pg < pages; pg++) {
       const chunk = list.slice(pg * PER, pg * PER + PER);
-      const rows = chunk.map((s, k) => { const i = pg * PER + k; return `<tr><td class="c">${i + 1}</td><td>${escHtml(s.last_name)}</td><td>${escHtml(s.first_name)}</td><td class="c">${escHtml(s.mat)}</td>${
+      const rows = chunk.map((s, k) => { const i = pg * PER + k; return `<tr><td class="c">${i + 1}</td><td class="nm">${escHtml(s.last_name)}</td><td class="nm">${escHtml(s.first_name)}</td>${
         exams.map(e => isExcluded(s, e.module_id) ? EX_CELL : '<td></td>').join('')}</tr>`; }).join('');
       sheets.push(`<div class="sheet">
         <div class="top"><div>جامعة محمد البشير الإبراهيمي — برج بوعريريج<br>كلية الحقوق والعلوم السياسية${deptLine(ctx.department) ? `<br>${deptLine(ctx.department)}` : ''}</div><div>السنة الجامعية: ${ltr(ctx.year)}</div></div>
         <h1>محضر امتحان السداسي الأول — ${escHtml(ctx.levelLabel)}</h1>
         <div class="sub">المجموعة ${sec} — ${escHtml(ctx.roomName(rid))} — عدد الطلبة: ${list.length}${pages > 1 ? ` — الورقة ${pg + 1}/${pages}` : ''}</div>
-        <table><thead><tr><th class="c" style="width:30px">الرقم</th><th style="width:14%">اللقب</th><th style="width:13%">الاسم</th><th class="c" style="width:95px">رقم التسجيل</th>${head}</tr></thead>
+        <table><thead><tr><th class="c" style="width:30px">الرقم</th><th style="width:15%">اللقب</th><th style="width:13%">الاسم</th>${head}</tr></thead>
         <tbody>${rows}</tbody></table></div>`);
       }
     }
@@ -78,9 +78,10 @@ export function printAttendance(ctx: PCtx, prog: PProg[], sections: number[]): s
     body{font-size:11px}
     .top{display:flex;justify-content:space-between;font-weight:bold;font-size:11px;line-height:1.5;border-bottom:2px solid #000;padding-bottom:4px}
     h1{text-align:center;font-size:16px;margin:6px 0 2px}.sub{text-align:center;font-weight:bold;font-size:13px;margin-bottom:6px}
-    th,td{padding:3px 4px;height:26px}thead th{background:#e5e5e5;font-size:10px;vertical-align:middle}
+    th,td{padding:3px 4px;height:26px}thead th{background:#e5e5e5;font-size:11px;vertical-align:middle}
     thead{display:table-header-group}tr{page-break-inside:avoid}
-    th.mod .mn{font-size:11px;font-weight:bold;margin:2px 0}th.mod .tm{font-weight:normal}
+    th.mod .mn{font-size:12px;font-weight:bold;margin:2px 0}th.mod .tm{font-weight:normal}
+    td.nm{font-size:15px;font-weight:bold;white-space:nowrap;overflow:hidden}tbody td.c{font-size:13px}
     td.ex{padding:0;position:relative}td.ex .x{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
     td.ex svg{position:absolute;inset:0;width:100%;height:100%}td.ex line{stroke:#000;stroke-width:1.2;vector-effect:non-scaling-stroke}
     td.ex span{position:relative;background:#fff;padding:0 4px;font-weight:bold;font-size:10px}
@@ -94,6 +95,7 @@ export function excelAttendance(ctx: PCtx, prog: PProg[], sections: number[], fi
   const base = { font: { name: 'Arial', sz: 11 }, alignment: { horizontal: 'right', vertical: 'center', readingOrder: 2, wrapText: true }, border };
   const center = { ...base, alignment: { ...base.alignment, horizontal: 'center' } };
   const head = { ...center, font: { name: 'Arial', sz: 10, bold: true }, fill: { fgColor: { rgb: 'E5E5E5' } } };
+  const nameS = { ...base, font: { name: 'Arial', sz: 13, bold: true } };
   const ex = { ...center, font: { name: 'Arial', sz: 10, bold: true }, fill: { fgColor: { rgb: 'BFBFBF' } } };
   const title = { font: { name: 'Arial', sz: 14, bold: true }, alignment: { horizontal: 'center', vertical: 'center', readingOrder: 2 } };
   const used = new Set<string>();
@@ -103,21 +105,21 @@ export function excelAttendance(ctx: PCtx, prog: PProg[], sections: number[], fi
     for (const rid of ctx.sectionRooms[sec] || []) {
       const list = roomList(ctx, sec, rid);
       if (!list.length) continue;
-      const ncol = 4 + exams.length;
+      const ncol = 3 + exams.length;
       const aoa: any[][] = [
         [{ v: `محضر امتحان السداسي الأول — ${ctx.levelLabel}`, s: title }],
         [{ v: `السنة الجامعية ${ctx.year} — المجموعة ${sec} — ${ctx.roomName(rid)} — عدد الطلبة: ${list.length}`, s: { ...title, font: { name: 'Arial', sz: 12, bold: true } } }],
-        [{ v: '', s: head }, { v: '', s: head }, { v: '', s: head }, { v: '', s: head }, ...exams.map(e => ({ v: `${dayName(e.exam_date)} ${fmtDay(e.exam_date)}`, s: head }))],
-        [{ v: '', s: head }, { v: '', s: head }, { v: '', s: head }, { v: '', s: head }, ...exams.map(e => ({ v: e.module_name || '—', s: head }))],
-        [{ v: 'الرقم', s: head }, { v: 'اللقب', s: head }, { v: 'الاسم', s: head }, { v: 'رقم التسجيل', s: head }, ...exams.map(() => ({ v: periodTime(ctx.period) || periodLabel(ctx.period), s: head }))],
+        [{ v: '', s: head }, { v: '', s: head }, { v: '', s: head }, ...exams.map(e => ({ v: `${dayName(e.exam_date)} ${fmtDay(e.exam_date)}`, s: head }))],
+        [{ v: '', s: head }, { v: '', s: head }, { v: '', s: head }, ...exams.map(e => ({ v: e.module_name || '—', s: head }))],
+        [{ v: 'الرقم', s: head }, { v: 'اللقب', s: head }, { v: 'الاسم', s: head }, ...exams.map(() => ({ v: periodTime(ctx.period) || periodLabel(ctx.period), s: head }))],
         ...list.map((s, i) => [
-          { v: i + 1, t: 'n', s: center }, { v: s.last_name || '', s: base }, { v: s.first_name || '', s: base }, { v: s.mat || '', s: center },
+          { v: i + 1, t: 'n', s: center }, { v: s.last_name || '', s: nameS }, { v: s.first_name || '', s: nameS },
           ...exams.map(e => (isExcluded(s, e.module_id) ? { v: 'مقصى', s: ex } : { v: '', s: base })),
         ]),
       ];
       const ws = XLSX.utils.aoa_to_sheet(aoa);
       ws['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: ncol - 1 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: ncol - 1 } }];
-      ws['!cols'] = [{ wch: 6 }, { wch: 20 }, { wch: 18 }, { wch: 15 }, ...exams.map(() => ({ wch: 20 }))];
+      ws['!cols'] = [{ wch: 6 }, { wch: 22 }, { wch: 20 }, ...exams.map(() => ({ wch: 20 }))];
       ws['!rows'] = [{ hpt: 24 }, { hpt: 20 }, { hpt: 20 }, { hpt: 32 }, { hpt: 18 }];
       (ws as any)['!views'] = [{ RTL: true }];
       let name = `م${sec} ${ctx.roomName(rid)}`.replace(/[\\/?*[\]:]/g, ' ').slice(0, 31);
