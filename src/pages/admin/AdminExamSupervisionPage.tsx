@@ -1,0 +1,407 @@
+import { useEffect, useMemo, useState } from 'react';
+import { supabase } from '../../lib/supabase';
+import { escHtml, fmtDay } from '../../lib/attendance';
+import { Loader2, ShieldCheck, Users, Play, Printer, AlertTriangle, CheckCircle, X, Plus, Search } from 'lucide-react';
+
+// الحراسة: المعفون، أيام المؤقتين، التوزيع، النتائج والتبديل، العدالة، الطباعة، النشر.
+type Prof = { id: string; last_name: string; first_name: string; username: string | null; is_active: boolean | null };
+type Sup = { exam_date: string; period_number: number; room_id: string; professor_id: string; is_leading: boolean };
+type Room = { id: string; name: string; type: string };
+type Tab = 'results' | 'fairness' | 'vacataires' | 'exempt';
+const DAYS = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+const dayName = (iso: string) => { const [y, m, d] = iso.split('-').map(Number); return DAYS[new Date(y, m - 1, d).getDay()]; };
+const isVac = (p?: Prof) => (p?.username || '').toUpperCase().startsWith('V');
+const norm = (s: string) => String(s || '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').toLowerCase();
+const TYPE_ORDER: Record<string, number> = { 'مدرج': 0, 'قاعة محاضرات': 1, 'قاعة': 2 };
+
+export default function AdminExamSupervisionPage() {
+  const [profs, setProfs] = useState<Prof[]>([]);
+  const [rooms, setRooms] = useState<Room[]>([]);
+  const [sups, setSups] = useState<Sup[]>([]);
+  const [days, setDays] = useState<{ date: string; periods: number[] }[]>([]);
+  const [autoExempt, setAutoExempt] = useState<Set<string>>(new Set());
+  const [exempt, setExempt] = useState<{ professor_id: string; reason: string | null }[]>([]);
+  const [avail, setAvail] = useState<Set<string>>(new Set()); // `${prof}|${date}|${period}`
+  const [pub, setPub] = useState<any>(null);
+  const [tab, setTab] = useState<Tab>('results');
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [result, setResult] = useState<any>(null);
+  const [day, setDay] = useState('');
+  const [replace, setReplace] = useState<{ sup: Sup; q: string } | null>(null);
+  const [exQ, setExQ] = useState('');
+  const [exReason, setExReason] = useState('');
+  const [vacQ, setVacQ] = useState('');
+
+  async function loadSups() {
+    const { data } = await supabase.from('exam_room_supervisors').select('exam_date,period_number,room_id,professor_id,is_leading');
+    setSups(data || []);
+  }
+
+  async function load() {
+    const [pr, rm, dp, lp, ex, ae, av, pb] = await Promise.all([
+      supabase.from('professors').select('id,last_name,first_name,username,is_active').order('last_name'),
+      supabase.from('rooms').select('id,name,type'),
+      supabase.from('exam_daily_program').select('exam_date,level_id'),
+      supabase.from('exam_level_period').select('level_id,period_number'),
+      supabase.from('exam_supervision_exempt').select('professor_id,reason'),
+      supabase.rpc('exam_excluded_professors'),
+      supabase.from('exam_vacataire_availability').select('professor_id,exam_date,period_number'),
+      supabase.rpc('exam_publication_get'),
+    ]);
+    setProfs(pr.data || []); setRooms(rm.data || []);
+    const per = new Map((lp.data || []).map((r: any) => [r.level_id, r.period_number]));
+    const dm = new Map<string, Set<number>>();
+    for (const r of dp.data || []) { const p = per.get(r.level_id); if (!dm.has(r.exam_date)) dm.set(r.exam_date, new Set()); if (p) dm.get(r.exam_date)!.add(p); }
+    const ds = [...dm.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([date, s]) => ({ date, periods: [...s].sort() }));
+    setDays(ds); setDay(d => d || ds[0]?.date || '');
+    setExempt(ex.data || []);
+    const manual = new Set((ex.data || []).map((x: any) => x.professor_id));
+    setAutoExempt(new Set((ae.data || []).map((x: any) => x.professor_id).filter((id: string) => !manual.has(id))));
+    setAvail(new Set((av.data || []).map((a: any) => `${a.professor_id}|${a.exam_date}|${a.period_number}`)));
+    setPub(pb.data);
+    await loadSups();
+    setLoading(false);
+  }
+  useEffect(() => { load(); }, []);
+
+  const profById = useMemo(() => new Map(profs.map(p => [p.id, p])), [profs]);
+  const roomById = useMemo(() => new Map(rooms.map(r => [r.id, r])), [rooms]);
+  const pname = (id: string) => { const p = profById.get(id); return p ? `${p.last_name || ''} ${p.first_name || ''}`.trim() : '؟'; };
+  const isAdmin = !!pub?.can_publish;
+  const allExempt = useMemo(() => new Set([...autoExempt, ...exempt.map(e => e.professor_id)]), [autoExempt, exempt]);
+  const vacataires = profs.filter(p => p.is_active !== false && isVac(p));
+  const permanents = profs.filter(p => p.is_active !== false && !isVac(p) && !allExempt.has(p.id));
+
+  async function run() {
+    if (!window.confirm('توزيع المراقبين من جديد لكل أيام الامتحانات؟\nيُستبدل التوزيع السابق كاملا، بما فيه التبديلات اليدوية.')) return;
+    setBusy(true); setMsg(null);
+    const { data, error } = await supabase.rpc('exam_build_supervision');
+    if (error) setMsg({ ok: false, text: error.message });
+    else { setResult(data); setMsg({ ok: !(data.warnings || []).length, text: `تم التوزيع: ${data.permanents} أستاذا دائما، ${data.days} يوما — كل دائم بين ${data.min_days} و${data.max_days} أيام؛ المؤقتون: ${data.vacataire_slots} حراسة.` }); await loadSups(); setTab('results'); }
+    setBusy(false);
+  }
+
+  async function doReplace(sup: Sup, newId: string) {
+    setBusy(true);
+    const { error } = await supabase.rpc('exam_supervisor_replace', { p_date: sup.exam_date, p_period: sup.period_number, p_room: sup.room_id, p_old: sup.professor_id, p_new: newId });
+    if (error) setMsg({ ok: false, text: error.message });
+    else { setMsg({ ok: true, text: `استُبدل ${pname(sup.professor_id)} بـ${pname(newId)}` }); setReplace(null); await loadSups(); }
+    setBusy(false);
+  }
+
+  async function toggleAvail(pid: string, date: string, period: number) {
+    const k = `${pid}|${date}|${period}`;
+    const on = !avail.has(k);
+    setAvail(prev => { const n = new Set(prev); on ? n.add(k) : n.delete(k); return n; });
+    const { error } = on
+      ? await supabase.from('exam_vacataire_availability').insert({ professor_id: pid, exam_date: date, period_number: period })
+      : await supabase.from('exam_vacataire_availability').delete().match({ professor_id: pid, exam_date: date, period_number: period });
+    if (error) { setMsg({ ok: false, text: error.message }); setAvail(prev => { const n = new Set(prev); on ? n.delete(k) : n.add(k); return n; }); }
+  }
+  async function setDayAll(pid: string, date: string, periods: number[], on: boolean) {
+    for (const p of periods) if (avail.has(`${pid}|${date}|${p}`) !== on) await toggleAvail(pid, date, p);
+  }
+
+  async function addExempt(pid: string) {
+    const { error } = await supabase.from('exam_supervision_exempt').insert({ professor_id: pid, reason: exReason.trim() || null });
+    if (error) setMsg({ ok: false, text: error.message }); else { setExQ(''); setExReason(''); await load(); }
+  }
+  async function removeExempt(pid: string) {
+    const { error } = await supabase.from('exam_supervision_exempt').delete().eq('professor_id', pid);
+    if (error) setMsg({ ok: false, text: error.message }); else await load();
+  }
+
+  async function togglePublish() {
+    const on = !pub?.supervision;
+    if (!window.confirm(on ? 'نشر الحراسة للأساتذة («حراساتي» في فضاء كل أستاذ)؟' : 'إلغاء نشر الحراسة؟')) return;
+    const { data, error } = await supabase.rpc('exam_set_supervision_publication', { p_on: on });
+    if (error) setMsg({ ok: false, text: error.message }); else setPub(data);
+  }
+
+  // ─── العدالة ───
+  const fairness = useMemo(() => {
+    const m = new Map<string, { days: Set<string>; t: Record<string, number>; lead: number }>();
+    for (const s of sups) {
+      if (!m.has(s.professor_id)) m.set(s.professor_id, { days: new Set(), t: { 'مدرج': 0, 'قاعة محاضرات': 0, 'قاعة': 0 }, lead: 0 });
+      const x = m.get(s.professor_id)!;
+      if (s.is_leading) { x.lead++; continue; }
+      x.days.add(s.exam_date);
+      const ty = roomById.get(s.room_id)?.type || 'قاعة';
+      x.t[ty in x.t ? ty : 'قاعة']++;
+    }
+    return [...m.entries()].map(([id, v]) => ({ id, name: pname(id), vac: isVac(profById.get(id)), days: v.days.size, madraj: v.t['مدرج'], mohadarat: v.t['قاعة محاضرات'], qaaa: v.t['قاعة'], lead: v.lead }))
+      .sort((a, b) => Number(a.vac) - Number(b.vac) || b.days - a.days || a.name.localeCompare(b.name, 'ar'));
+  }, [sups, profById, roomById]);
+  const idlePerms = permanents.filter(p => !fairness.some(f => f.id === p.id && f.days > 0));
+
+  // ─── الطباعة ───
+  function openPrint(title: string, body: string, landscape = false) {
+    const w = window.open('', '_blank');
+    if (!w) { setMsg({ ok: false, text: 'المتصفح منع نافذة الطباعة — اسمح بالنوافذ المنبثقة' }); return; }
+    w.document.write(`<!DOCTYPE html><html dir="rtl" lang="ar"><head><meta charset="UTF-8"><title>${escHtml(title)}</title><style>
+      @page{size:A4 ${landscape ? 'landscape' : 'portrait'};margin:12mm}body{font-family:Arial,sans-serif;direction:rtl;font-size:12px;margin:0}
+      .sheet{page-break-after:always}.sheet:last-child{page-break-after:auto}
+      .h{text-align:center;font-weight:bold;line-height:1.5;border-bottom:2px solid #000;padding-bottom:6px}
+      h1{text-align:center;font-size:17px;margin:10px 0}h2{font-size:14px;margin:12px 0 4px}
+      table{width:100%;border-collapse:collapse}th,td{border:1px solid #000;padding:5px 6px;text-align:right;vertical-align:top}th{background:#e5e5e5}.c{text-align:center}
+    </style></head><body>${body}<script>window.onload=function(){window.print();}<\/script></body></html>`);
+    w.document.close();
+  }
+  const HEAD = '<div class="h">جامعة محمد البشير الإبراهيمي — برج بوعريريج<br>كلية الحقوق والعلوم السياسية<br>امتحانات السداسي الأول — السنة الجامعية <span dir="ltr">2026/2027</span></div>';
+
+  function printDaily(dates: string[]) {
+    const sheets = dates.map(d => {
+      const ds = sups.filter(s => s.exam_date === d);
+      const periods = [...new Set(ds.map(s => s.period_number))].sort();
+      return `<div class="sheet">${HEAD}<h1>جدول الحراسة — ${escHtml(dayName(d))} ${escHtml(fmtDay(d))}</h1>${periods.map(p => {
+        const rs = [...new Set(ds.filter(s => s.period_number === p).map(s => s.room_id))]
+          .sort((a, b) => (TYPE_ORDER[roomById.get(a)?.type || ''] ?? 9) - (TYPE_ORDER[roomById.get(b)?.type || ''] ?? 9) || (roomById.get(a)?.name || '').localeCompare(roomById.get(b)?.name || '', 'ar', { numeric: true }));
+        return `<h2>الفترة ${p}</h2><table><thead><tr><th style="width:22%">القاعة</th><th>المراقبون</th><th style="width:26%">مسؤول المقياس</th></tr></thead><tbody>${rs.map(rid => {
+          const list = ds.filter(s => s.period_number === p && s.room_id === rid);
+          return `<tr><td><b>${escHtml(roomById.get(rid)?.name)}</b></td><td>${list.filter(s => !s.is_leading).map(s => escHtml(pname(s.professor_id))).join('، ')}</td><td>${list.filter(s => s.is_leading).map(s => escHtml(pname(s.professor_id))).join('، ')}</td></tr>`;
+        }).join('')}</tbody></table>`;
+      }).join('')}</div>`;
+    }).join('');
+    openPrint('جدول الحراسة', sheets);
+  }
+
+  function printByProfessor() {
+    const ids = [...new Set(sups.map(s => s.professor_id))].sort((a, b) => Number(isVac(profById.get(a))) - Number(isVac(profById.get(b))) || pname(a).localeCompare(pname(b), 'ar'));
+    const rows = ids.map((id, i) => {
+      const mine = sups.filter(s => s.professor_id === id);
+      const byDate = [...new Set(mine.map(s => s.exam_date))].sort();
+      const cell = byDate.map(d => {
+        const it = mine.filter(s => s.exam_date === d).sort((a, b) => a.period_number - b.period_number);
+        return `${escHtml(fmtDay(d))}: ${it.map(s => `ف${s.period_number} ${escHtml(roomById.get(s.room_id)?.name)}${s.is_leading ? ' (مسؤول)' : ''}`).join(' · ')}`;
+      }).join('<br>');
+      return `<tr><td class="c">${i + 1}</td><td>${escHtml(pname(id))}${isVac(profById.get(id)) ? ' <small>(مؤقت)</small>' : ''}</td><td class="c">${byDate.length}</td><td>${cell}</td></tr>`;
+    }).join('');
+    openPrint('حراسة الأساتذة', `<div class="sheet">${HEAD}<h1>جدول حراسة الأساتذة</h1><table><thead><tr><th class="c" style="width:30px">الرقم</th><th style="width:24%">الأستاذ</th><th class="c" style="width:40px">الأيام</th><th>الأيام والفترات والقاعات</th></tr></thead><tbody>${rows}</tbody></table></div>`, true);
+  }
+
+  if (loading) return <div className="flex justify-center py-10"><Loader2 className="w-6 h-6 animate-spin text-[#1a3a6b]" /></div>;
+
+  const daySups = sups.filter(s => s.exam_date === day);
+  const dayPeriods = [...new Set(daySups.map(s => s.period_number))].sort();
+  const busyIn = (d: string, p: number) => new Set(sups.filter(s => s.exam_date === d && s.period_number === p).map(s => s.professor_id));
+  const exMatches = exQ.trim().length >= 2 ? profs.filter(p => p.is_active !== false && !allExempt.has(p.id) && norm(`${p.last_name} ${p.first_name}`).includes(norm(exQ))).slice(0, 8) : [];
+  const vacShown = vacataires.filter(v => !vacQ.trim() || norm(`${v.last_name} ${v.first_name}`).includes(norm(vacQ)));
+
+  return (
+    <div dir="rtl" className="space-y-5 max-w-6xl mx-auto">
+      <div className="flex items-end justify-between flex-wrap gap-3">
+        <div>
+          <h2 className="font-bold text-[#1a3a6b] text-lg">الحراسة</h2>
+          <p className="text-xs text-gray-500">الحد الأدنى: مدرج 3، قاعة محاضرات 2، قاعة 1 — وفي كل قاعة أستاذ دائم. الدائم يحرس يوما كاملا، والمؤقتون يسدّون النقص.</p>
+        </div>
+        <div className="flex gap-2 flex-wrap">
+          {isAdmin && (
+            <button onClick={run} disabled={busy || !days.length} className="flex items-center gap-1.5 bg-[#c9a227] text-white px-4 py-2 rounded-xl text-sm font-bold disabled:opacity-50">
+              {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />} توزيع المراقبين
+            </button>
+          )}
+          {pub && (
+            <button onClick={isAdmin ? togglePublish : undefined} disabled={!isAdmin}
+              className={`px-4 py-2 rounded-xl text-sm font-bold border ${pub.supervision ? 'bg-green-600 text-white border-green-600' : 'bg-white text-gray-700 border-gray-200'}`}>
+              {pub.supervision ? 'الحراسة منشورة للأساتذة' : 'نشر الحراسة للأساتذة'}
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        {[['أيام الامتحانات', days.length], ['دائمون متاحون', permanents.length], ['معفون', allExempt.size], ['مؤقتون لهم أيام', new Set([...avail].map(k => k.split('|')[0])).size]].map(([l, n]) => (
+          <div key={l as string} className="bg-white rounded-xl border border-gray-100 px-3 py-2 text-center"><p className="text-[11px] text-gray-500">{l}</p><p className="text-xl font-bold text-gray-800">{n}</p></div>
+        ))}
+      </div>
+
+      {msg && (
+        <p className={`flex items-center gap-1.5 text-xs rounded-xl px-3 py-2 border ${msg.ok ? 'text-green-700 bg-green-50 border-green-200' : 'text-red-700 bg-red-50 border-red-200'}`}>
+          {msg.ok ? <CheckCircle className="w-4 h-4 shrink-0" /> : <AlertTriangle className="w-4 h-4 shrink-0" />}{msg.text}
+          <button onClick={() => setMsg(null)} className="mr-auto"><X className="w-3.5 h-3.5" /></button>
+        </p>
+      )}
+      {result?.warnings?.length > 0 && (
+        <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-800 space-y-0.5">
+          <p className="font-bold">محلات ناقصة ({result.warnings.length}) — أضف أياما لمؤقتين أو قلّل المعفين ثم أعد التوزيع، أو بدّل يدويا:</p>
+          {result.warnings.map((w: any, i: number) => <p key={i}>{fmtDay(w.date)} — الفترة {w.period} — {w.room}: {w.note}</p>)}
+        </div>
+      )}
+
+      <div className="flex gap-1 border-b border-gray-200 overflow-x-auto">
+        {([['results', 'التوزيع'], ['fairness', 'العدالة'], ['vacataires', `المؤقتون (${vacataires.length})`], ['exempt', `المعفون (${allExempt.size})`]] as [Tab, string][]).map(([k, l]) => (
+          <button key={k} onClick={() => setTab(k)} className={`px-4 py-2 text-sm font-bold border-b-2 -mb-px whitespace-nowrap ${tab === k ? 'border-[#1a3a6b] text-[#1a3a6b]' : 'border-transparent text-gray-500'}`}>{l}</button>
+        ))}
+      </div>
+
+      {tab === 'results' && (
+        !sups.length ? <p className="text-sm text-gray-400 bg-white rounded-2xl border border-gray-100 p-8 text-center">لم يُوزَّع المراقبون بعد. أكمل المعفين وأيام المؤقتين، ثم اضغط «توزيع المراقبين».</p> : (
+          <div className="space-y-3">
+            <div className="flex items-center gap-2 flex-wrap">
+              <div className="flex gap-1.5 flex-wrap">
+                {days.map(d => (
+                  <button key={d.date} onClick={() => setDay(d.date)} className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${day === d.date ? 'bg-[#1a3a6b] text-white border-[#1a3a6b]' : 'bg-white border-gray-200 text-gray-600'}`}>{dayName(d.date)} {fmtDay(d.date).slice(0, 5)}</button>
+                ))}
+              </div>
+              <div className="flex gap-2 mr-auto">
+                <button onClick={() => printDaily([day])} className="flex items-center gap-1 border border-gray-200 bg-white px-3 py-1.5 rounded-lg text-xs font-bold"><Printer className="w-3.5 h-3.5" />هذا اليوم</button>
+                <button onClick={() => printDaily(days.map(d => d.date))} className="flex items-center gap-1 border border-gray-200 bg-white px-3 py-1.5 rounded-lg text-xs font-bold"><Printer className="w-3.5 h-3.5" />كل الأيام</button>
+                <button onClick={printByProfessor} className="flex items-center gap-1 bg-[#1a3a6b] text-white px-3 py-1.5 rounded-lg text-xs font-bold"><Printer className="w-3.5 h-3.5" />حسب الأستاذ</button>
+              </div>
+            </div>
+            {dayPeriods.map(p => {
+              const rs = [...new Set(daySups.filter(s => s.period_number === p).map(s => s.room_id))]
+                .sort((a, b) => (TYPE_ORDER[roomById.get(a)?.type || ''] ?? 9) - (TYPE_ORDER[roomById.get(b)?.type || ''] ?? 9) || (roomById.get(a)?.name || '').localeCompare(roomById.get(b)?.name || '', 'ar', { numeric: true }));
+              return (
+                <div key={p} className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+                  <p className="px-4 py-2 bg-gray-50 border-b border-gray-100 text-sm font-bold text-[#1a3a6b]">الفترة {p}</p>
+                  <div className="divide-y divide-gray-50">
+                    {rs.map(rid => {
+                      const list = daySups.filter(s => s.period_number === p && s.room_id === rid);
+                      const regular = list.filter(s => !s.is_leading);
+                      return (
+                        <div key={rid} className="px-4 py-2 flex items-start gap-3 flex-wrap">
+                          <span className="w-36 shrink-0 text-sm font-bold text-gray-800">{roomById.get(rid)?.name}<span className="block text-[10px] font-normal text-gray-400">{roomById.get(rid)?.type}</span></span>
+                          <div className="flex-1 flex flex-wrap gap-1.5">
+                            {regular.map(s => (
+                              <button key={s.professor_id} onClick={() => isAdmin && setReplace({ sup: s, q: '' })} title={isAdmin ? 'تبديل' : ''}
+                                className={`text-xs rounded-lg px-2 py-1 border ${isVac(profById.get(s.professor_id)) ? 'bg-amber-50 border-amber-200 text-amber-800' : 'bg-blue-50 border-blue-100 text-[#1a3a6b]'}`}>{pname(s.professor_id)}</button>
+                            ))}
+                            {list.filter(s => s.is_leading).map(s => <span key={'l' + s.professor_id} className="text-xs rounded-lg px-2 py-1 bg-gray-800 text-white">مسؤول: {pname(s.professor_id)}</span>)}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+            <p className="text-[11px] text-gray-400">أزرق: دائم — أصفر: مؤقت — أسود: مسؤول المقياس. {isAdmin ? 'اضغط على اسم مراقب لتبديله.' : ''}</p>
+          </div>
+        )
+      )}
+
+      {tab === 'fairness' && (
+        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-x-auto">
+          {idlePerms.length > 0 && sups.length > 0 && <p className="text-xs text-amber-700 bg-amber-50 px-4 py-2">دائمون بلا حراسة: {idlePerms.map(p => `${p.last_name} ${p.first_name}`).join('، ')}</p>}
+          <table className="w-full text-sm">
+            <thead className="bg-gray-50 text-xs text-gray-500"><tr><th className="px-3 py-2 text-right">الأستاذ</th><th className="px-3 py-2">الأيام</th><th className="px-3 py-2">مدرج</th><th className="px-3 py-2">ق. محاضرات</th><th className="px-3 py-2">قاعة</th><th className="px-3 py-2">مسؤول مقياس</th></tr></thead>
+            <tbody className="divide-y divide-gray-50">
+              {fairness.map(f => (
+                <tr key={f.id} className={f.vac ? 'bg-amber-50/40' : ''}>
+                  <td className="px-3 py-1.5">{f.name}{f.vac && <span className="text-[10px] text-amber-700 mr-1">مؤقت</span>}</td>
+                  <td className="px-3 py-1.5 text-center font-bold">{f.days}</td>
+                  <td className="px-3 py-1.5 text-center">{f.madraj}</td><td className="px-3 py-1.5 text-center">{f.mohadarat}</td><td className="px-3 py-1.5 text-center">{f.qaaa}</td>
+                  <td className="px-3 py-1.5 text-center text-gray-500">{f.lead || ''}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {tab === 'vacataires' && (
+        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+          <div className="flex items-center gap-2 flex-wrap px-4 py-3 border-b border-gray-100">
+            <Users className="w-4 h-4 text-gray-400" />
+            <p className="text-xs text-gray-600 flex-1">ظلّل أمام كل مؤقت الأيام والفترات التي يمكنه المجيء فيها. من لا يوم له لا يُوزَّع.</p>
+            <div className="relative"><Search className="w-3.5 h-3.5 text-gray-400 absolute right-2 top-2" />
+              <input value={vacQ} onChange={e => setVacQ(e.target.value)} placeholder="بحث" className="border border-gray-200 rounded-lg pr-7 pl-2 py-1 text-xs w-40" /></div>
+          </div>
+          {!days.length ? <p className="text-sm text-gray-400 p-6 text-center">لا أيام امتحانات في البرنامج اليومي بعد.</p> : (
+            <div className="overflow-x-auto">
+              <table className="text-xs">
+                <thead className="bg-gray-50 text-gray-500"><tr>
+                  <th className="px-3 py-2 text-right sticky right-0 bg-gray-50 min-w-[170px]">المؤقت</th>
+                  {days.map(d => <th key={d.date} className="px-2 py-2 text-center whitespace-nowrap">{dayName(d.date)}<br />{fmtDay(d.date).slice(0, 5)}</th>)}
+                </tr></thead>
+                <tbody className="divide-y divide-gray-50">
+                  {vacShown.map(v => (
+                    <tr key={v.id}>
+                      <td className="px-3 py-1.5 sticky right-0 bg-white font-medium">{v.last_name} {v.first_name}{allExempt.has(v.id) && <span className="text-[10px] text-red-600 mr-1">معفى</span>}</td>
+                      {days.map(d => {
+                        const all = d.periods.length > 0 && d.periods.every(p => avail.has(`${v.id}|${d.date}|${p}`));
+                        return (
+                          <td key={d.date} className="px-1.5 py-1 text-center">
+                            <div className="flex gap-0.5 justify-center">
+                              {d.periods.length > 1 && <button disabled={!isAdmin} onClick={() => setDayAll(v.id, d.date, d.periods, !all)} title="اليوم كله"
+                                className={`w-5 h-6 rounded text-[10px] font-bold ${all ? 'bg-[#1a3a6b] text-white' : 'bg-gray-100 text-gray-400'}`}>ي</button>}
+                              {d.periods.map(p => {
+                                const on = avail.has(`${v.id}|${d.date}|${p}`);
+                                return <button key={p} disabled={!isAdmin} onClick={() => toggleAvail(v.id, d.date, p)}
+                                  className={`w-6 h-6 rounded text-[10px] font-bold ${on ? 'bg-[#c9a227] text-white' : 'bg-gray-100 text-gray-400'}`}>{p}</button>;
+                              })}
+                            </div>
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <p className="text-[11px] text-gray-400 px-4 py-2">«ي»: اليوم كله. الأرقام: الفترات المبرمجة في ذلك اليوم.</p>
+        </div>
+      )}
+
+      {tab === 'exempt' && (
+        <div className="space-y-3">
+          {isAdmin && (
+            <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 space-y-2">
+              <p className="text-sm font-bold text-gray-800 flex items-center gap-1.5"><Plus className="w-4 h-4" />إعفاء أستاذ من الحراسة</p>
+              <div className="grid sm:grid-cols-2 gap-2">
+                <div className="relative">
+                  <input value={exQ} onChange={e => setExQ(e.target.value)} placeholder="اسم الأستاذ" className="w-full border border-gray-200 rounded-lg px-2 py-1.5 text-sm" />
+                  {exMatches.length > 0 && (
+                    <div className="absolute z-10 mt-1 w-full bg-white border border-gray-200 rounded-lg shadow-lg max-h-56 overflow-y-auto">
+                      {exMatches.map(p => <button key={p.id} onClick={() => addExempt(p.id)} className="block w-full text-right px-2 py-1.5 text-sm hover:bg-gray-50">{p.last_name} {p.first_name}{isVac(p) ? ' (مؤقت)' : ''}</button>)}
+                    </div>
+                  )}
+                </div>
+                <input value={exReason} onChange={e => setExReason(e.target.value)} placeholder="السبب (اختياري، للإدارة فقط)" className="border border-gray-200 rounded-lg px-2 py-1.5 text-sm" />
+              </div>
+            </div>
+          )}
+          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm divide-y divide-gray-50">
+            {[...exempt.map(e => ({ id: e.professor_id, reason: e.reason, auto: false })), ...[...autoExempt].map(id => ({ id, reason: null, auto: true }))]
+              .sort((a, b) => Number(a.auto) - Number(b.auto) || pname(a.id).localeCompare(pname(b.id), 'ar'))
+              .map(x => (
+                <div key={x.id} className="flex items-center gap-2 px-4 py-2">
+                  <ShieldCheck className={`w-4 h-4 ${x.auto ? 'text-gray-400' : 'text-[#1a3a6b]'}`} />
+                  <span className="text-sm flex-1">{pname(x.id)}<span className="text-[11px] text-gray-500 mr-2">{x.auto ? 'تلقائي (العميد، نوابه، رئيسا القسمين)' : x.reason || ''}</span></span>
+                  {!x.auto && isAdmin && <button onClick={() => removeExempt(x.id)} className="text-xs text-red-600">إزالة</button>}
+                </div>
+              ))}
+          </div>
+        </div>
+      )}
+
+      {replace && (
+        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={() => setReplace(null)}>
+          <div className="bg-white rounded-2xl p-4 w-full max-w-md space-y-3" onClick={e => e.stopPropagation()} dir="rtl">
+            <p className="text-sm font-bold">تبديل {pname(replace.sup.professor_id)} — {roomById.get(replace.sup.room_id)?.name}، الفترة {replace.sup.period_number}، {fmtDay(replace.sup.exam_date)}</p>
+            <input autoFocus value={replace.q} onChange={e => setReplace({ ...replace, q: e.target.value })} placeholder="ابحث عن البديل" className="w-full border border-gray-200 rounded-lg px-2 py-1.5 text-sm" />
+            <div className="max-h-72 overflow-y-auto divide-y divide-gray-50">
+              {(() => {
+                const taken = busyIn(replace.sup.exam_date, replace.sup.period_number);
+                const cnt = new Map(fairness.map(f => [f.id, f.days]));
+                return profs.filter(p => p.is_active !== false && !taken.has(p.id) && !allExempt.has(p.id) && (!replace.q.trim() || norm(`${p.last_name} ${p.first_name}`).includes(norm(replace.q))))
+                  .sort((a, b) => (cnt.get(a.id) || 0) - (cnt.get(b.id) || 0) || Number(isVac(a)) - Number(isVac(b)))
+                  .slice(0, 40)
+                  .map(p => (
+                    <button key={p.id} disabled={busy} onClick={() => doReplace(replace.sup, p.id)} className="w-full flex justify-between px-2 py-1.5 text-sm hover:bg-gray-50">
+                      <span>{p.last_name} {p.first_name}{isVac(p) ? ' (مؤقت)' : ''}</span><span className="text-xs text-gray-400">{cnt.get(p.id) || 0} يوم</span>
+                    </button>
+                  ));
+              })()}
+            </div>
+            <p className="text-[11px] text-gray-400">مرتبون من الأقل حراسة؛ لا يظهر المكلفون في نفس الفترة ولا المعفون.</p>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -22,6 +22,7 @@ import CommitteeTitles from './CommitteeTitles';
 import FieldOpinionTab from './FieldOpinionTab';
 import FieldOpinionsView, { FO_DEADLINE_LABEL } from '../../components/FieldOpinionsView';
 import ThesisRequests from './ThesisRequests';
+import ProfSupervisionTab, { type SupItem } from './ProfSupervisionTab';
 import { TUT_YEAR, TUT_TITLE, tutRpc } from '../../lib/tutorat';
 import { roleTitle } from '../../lib/roles';
 import type { Wish } from '../../types';
@@ -31,7 +32,7 @@ import jsPDF from 'jspdf';
 import XLSX from 'xlsx-js-style';
 import { unzipSync, strToU8, zipSync } from 'fflate';
 
-type ProfTab = 'home' | 'profile' | 's1' | 's2' | 'card' | 'results' | 'schedule' | 'thesis' | 'disciplinary' | 'makeup' | 'tutorat' | 'tutorat_review' | 'absences' | 'pchecks' | 'committee' | 'thesis_req' | 'amirak' | 'field_opinion' | 'field_opinions_view';
+type ProfTab = 'home' | 'profile' | 's1' | 's2' | 'card' | 'results' | 'schedule' | 'thesis' | 'disciplinary' | 'makeup' | 'tutorat' | 'tutorat_review' | 'absences' | 'pchecks' | 'committee' | 'thesis_req' | 'amirak' | 'field_opinion' | 'field_opinions_view' | 'supervision';
 
 function isProfileComplete(p: any): boolean {
   if (!p) return false;
@@ -444,6 +445,11 @@ export default function ProfessorDashboard() {
 
   const profileComplete = isProfileComplete(profData);
   const [tab, setTab] = useState<ProfTab>(profileComplete ? 'schedule' : 'profile');
+  // حراساتي: بعد نشر الحراسة من الإدارة
+  const [sup, setSup] = useState<SupItem[] | null>(null);
+  useEffect(() => {
+    supabase.rpc('exam_my_supervision').then(({ data }) => { if (data?.published) setSup(data.items || []); });
+  }, []);
 
   // اختيار المذكرات: يظهر حين يشغّله المشرف العام
   useEffect(() => {
@@ -540,6 +546,16 @@ export default function ProfessorDashboard() {
           </div>
         )}
         <CommitteeMeetingCard depts={committeeDepts} />
+        {sup && tab !== 'supervision' && (
+          <div className="mb-4 rounded-2xl border-2 border-[#c9a227]/40 bg-white px-4 py-3.5 flex items-center gap-3 flex-wrap">
+            <span className="text-2xl shrink-0">🗓️</span>
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-bold text-[#1a3a6b]">جدول الحراسة لامتحانات السداسي الأول منشور</p>
+              <p className="text-xs text-gray-500 mt-0.5">{sup.length ? `لديك ${new Set(sup.map(i => i.date)).size} يوم مسند` : 'لا حراسة مسندة إليك'}</p>
+            </div>
+            <button onClick={() => setTab('supervision')} className="shrink-0 bg-[#c9a227] text-white rounded-xl px-4 py-2 text-xs font-bold">حراساتي</button>
+          </div>
+        )}
         {fo && fo.open && tab !== 'field_opinion' && (
           <div className="mb-4 rounded-2xl border-2 border-[#1a3a6b]/30 bg-white px-4 py-3.5 flex items-center gap-3 flex-wrap">
             <span className="text-2xl shrink-0">📝</span>
@@ -626,6 +642,7 @@ export default function ProfessorDashboard() {
         {tab === 'card' && <WishCard prof={profData} />}
         {tab === 'results' && profData && resultsPublished && <AssignmentCard prof={profData} />}
         {tab === 'schedule' && profData && <ProfScheduleTab prof={profData} />}
+        {tab === 'supervision' && sup && <ProfSupervisionTab items={sup} name={profData ? `${profData.last_name || ''} ${profData.first_name || ''}`.trim() : ''} />}
         {tab === 'absences' && profData && <AbsencesHub prof={profData} />}
         {tab === 'pchecks' && pcVisible && <ProfChecksMine />}
         {tab === 'thesis' && profData && !isVacataire && <ThesisProposalsTab prof={profData} />}

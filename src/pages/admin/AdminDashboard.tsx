@@ -45,10 +45,11 @@ import AdminAmirAbdelkaderPage from './AdminAmirAbdelkaderPage';
 import AdminExamSetupPage from './AdminExamSetupPage';
 import AdminExamStudentsPage from './AdminExamStudentsPage';
 import AdminExamDailyProgramPage from './AdminExamDailyProgramPage';
+import AdminExamSupervisionPage from './AdminExamSupervisionPage';
 
 type AdminTab =
   | 'dashboard' | 'professors' | 'import' | 'sections'
-  | 'modules' | 'specialties' | 'sessions' | 'wishes' | 'assignment' | 'board' | 'rooms' | 'schedule' | 'audit' | 'vacataire' | 'settings' | 'email' | 'students' | 'profschedule' | 'grouprequests' | 'thesis' | 'disciplinary' | 'makeup' | 'attendance' | 'structure' | 'staff' | 'tutorat' | 'roomcheck' | 'groupreps' | 'amirak' | 'examsetup' | 'examstudents' | 'examprogram';
+  | 'modules' | 'specialties' | 'sessions' | 'wishes' | 'assignment' | 'board' | 'rooms' | 'schedule' | 'audit' | 'vacataire' | 'settings' | 'email' | 'students' | 'profschedule' | 'grouprequests' | 'thesis' | 'disciplinary' | 'makeup' | 'attendance' | 'structure' | 'staff' | 'tutorat' | 'roomcheck' | 'groupreps' | 'amirak' | 'examsetup' | 'examstudents' | 'examprogram' | 'examsupervision';
 
 export default function AdminDashboard() {
   const { user, signOut } = useAuth();
@@ -190,6 +191,7 @@ export default function AdminDashboard() {
         { id: 'examsetup', label: 'الإعداد', icon: ScrollText },
         { id: 'examstudents', label: 'قوائم الطلبة', icon: ScrollText },
         { id: 'examprogram', label: 'البرنامج اليومي', icon: ScrollText },
+        { id: 'examsupervision', label: 'الحراسة', icon: ScrollText },
       ],
     },
     {
@@ -399,6 +401,7 @@ export default function AdminDashboard() {
         {tab === 'examsetup'                                 && <AdminExamSetupPage />}
         {tab === 'examstudents'                              && <AdminExamStudentsPage />}
         {tab === 'examprogram'                               && <AdminExamDailyProgramPage />}
+        {tab === 'examsupervision'                           && <AdminExamSupervisionPage />}
         {!isStaff && tab === 'disciplinary'              && <AdminDisciplinaryPage />}
         {!isStaff && tab === 'makeup'                    && <AdminMakeupPage />}
         {!isStaff && tab === 'attendance'                && <AdminAttendancePage />}
