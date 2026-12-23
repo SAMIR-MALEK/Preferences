@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { escHtml, fmtDay } from '../../lib/attendance';
+import { periodFull } from '../../lib/examPeriods';
 import { Loader2, ShieldCheck, Users, Play, Printer, AlertTriangle, CheckCircle, X, Plus, Search } from 'lucide-react';
 
 // الحراسة: المعفون، أيام المؤقتين، التوزيع، النتائج والتبديل، العدالة، الطباعة، النشر.
@@ -158,7 +159,7 @@ export default function AdminExamSupervisionPage() {
       return `<div class="sheet">${HEAD}<h1>جدول الحراسة — ${escHtml(dayName(d))} ${escHtml(fmtDay(d))}</h1>${periods.map(p => {
         const rs = [...new Set(ds.filter(s => s.period_number === p).map(s => s.room_id))]
           .sort((a, b) => (TYPE_ORDER[roomById.get(a)?.type || ''] ?? 9) - (TYPE_ORDER[roomById.get(b)?.type || ''] ?? 9) || (roomById.get(a)?.name || '').localeCompare(roomById.get(b)?.name || '', 'ar', { numeric: true }));
-        return `<h2>الفترة ${p}</h2><table><thead><tr><th style="width:22%">القاعة</th><th>المراقبون</th><th style="width:26%">مسؤول المقياس</th></tr></thead><tbody>${rs.map(rid => {
+        return `<h2>${escHtml(periodFull(p))}</h2><table><thead><tr><th style="width:22%">القاعة</th><th>المراقبون</th><th style="width:26%">مسؤول المقياس</th></tr></thead><tbody>${rs.map(rid => {
           const list = ds.filter(s => s.period_number === p && s.room_id === rid);
           return `<tr><td><b>${escHtml(roomById.get(rid)?.name)}</b></td><td>${list.filter(s => !s.is_leading).map(s => escHtml(pname(s.professor_id))).join('، ')}</td><td>${list.filter(s => s.is_leading).map(s => escHtml(pname(s.professor_id))).join('، ')}</td></tr>`;
         }).join('')}</tbody></table>`;
@@ -256,7 +257,7 @@ export default function AdminExamSupervisionPage() {
                 .sort((a, b) => (TYPE_ORDER[roomById.get(a)?.type || ''] ?? 9) - (TYPE_ORDER[roomById.get(b)?.type || ''] ?? 9) || (roomById.get(a)?.name || '').localeCompare(roomById.get(b)?.name || '', 'ar', { numeric: true }));
               return (
                 <div key={p} className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-                  <p className="px-4 py-2 bg-gray-50 border-b border-gray-100 text-sm font-bold text-[#1a3a6b]">الفترة {p}</p>
+                  <p className="px-4 py-2 bg-gray-50 border-b border-gray-100 text-sm font-bold text-[#1a3a6b]">{periodFull(p)}</p>
                   <div className="divide-y divide-gray-50">
                     {rs.map(rid => {
                       const list = daySups.filter(s => s.period_number === p && s.room_id === rid);

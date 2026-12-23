@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { studentRpc } from '../lib/studentRpc';
 import { examDay, examDate, printExamProgram } from '../components/ExamPublic';
+import { periodFull } from '../lib/examPeriods';
 
 // فضاء الطالب — امتحاناتي: القاعة، الجدول، الإقصاء، الانقطاع، وطباعة البرنامج التفصيلي A4.
 export default function StudentExams({ student }: { student: { last_name: string; first_name: string; mat_etudiant: string; mat_bac: string } }) {
@@ -46,7 +47,7 @@ export default function StudentExams({ student }: { student: { last_name: string
 
       <div className="bg-white border border-gray-100 rounded-2xl overflow-hidden">
         <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100">
-          <p className="text-sm font-bold text-[#1a3a6b]">برنامج امتحانات السداسي الأول{info.period ? ` — الفترة ${info.period}` : ''}</p>
+          <p className="text-sm font-bold text-[#1a3a6b]">برنامج امتحانات السداسي الأول{info.period ? ` — ${periodFull(info.period)}` : ''}</p>
           <button onClick={() => printExamProgram({
               title: 'برنامج امتحاناتي — السداسي الأول',
               lines: [['الاسم واللقب', `${student.last_name} ${student.first_name}`], ['رقم التسجيل', student.mat_etudiant || student.mat_bac],
@@ -68,7 +69,7 @@ export default function StudentExams({ student }: { student: { last_name: string
                   <p className={`text-sm font-bold ${e.excluded ? 'text-red-700 line-through' : 'text-gray-800'}`}>{e.module || '—'}</p>
                   {e.excluded && <p className="text-xs font-bold text-red-700">مقصى — لا يحق لك الاجتياز</p>}
                 </div>
-                <span className="text-xs text-gray-500">{info.period ? `الفترة ${info.period}` : ''}</span>
+                <span className="text-xs text-gray-500">{periodFull(info.period)}</span>
               </div>
             ))}
           </div>

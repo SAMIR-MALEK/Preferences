@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
+import { periodFull } from '../lib/examPeriods';
 
 // برنامج الامتحانات في صفحة التوقيت العامة + البحث برقم التسجيل. لا أسماء طلبة.
 const DAYS = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
@@ -26,8 +27,8 @@ export function printExamProgram(opts: { title: string; lines: [string, string][
     <div class="h">جامعة محمد البشير الإبراهيمي — برج بوعريريج<br>كلية الحقوق والعلوم السياسية<br>السنة الجامعية <span dir="ltr">2026/2027</span></div>
     <h1>${esc(opts.title)}</h1>
     <div class="info">${opts.lines.map(([k, v]) => `<div><b>${esc(k)}:</b>${esc(v)}</div>`).join('')}</div>
-    <table><thead><tr><th style="width:8%">الرقم</th><th style="width:16%">اليوم</th><th style="width:18%">التاريخ</th><th>المقياس</th><th style="width:16%">التوقيت</th></tr></thead><tbody>
-    ${opts.exams.map((e, i) => `<tr><td>${i + 1}</td><td>${esc(examDay(e.date))}</td><td>${esc(examDate(e.date))}</td><td>${e.excluded ? `<s>${esc(e.module || '—')}</s> <span class="tag">مقصى</span>` : esc(e.module || '—')}</td><td>${opts.period ? `الفترة ${opts.period}` : '—'}</td></tr>`).join('')}
+    <table><thead><tr><th style="width:8%">الرقم</th><th style="width:16%">اليوم</th><th style="width:18%">التاريخ</th><th>المقياس</th><th style="width:24%">التوقيت</th></tr></thead><tbody>
+    ${opts.exams.map((e, i) => `<tr><td>${i + 1}</td><td>${esc(examDay(e.date))}</td><td>${esc(examDate(e.date))}</td><td>${e.excluded ? `<s>${esc(e.module || '—')}</s> <span class="tag">مقصى</span>` : esc(e.module || '—')}</td><td>${opts.period ? esc(periodFull(opts.period)) : '—'}</td></tr>`).join('')}
     </tbody></table>
     ${hasEx ? '<div class="note">«مقصى»: لا يحق لك اجتياز امتحان هذا المقياس.</div>' : ''}
     ${opts.note ? `<div class="note">${esc(opts.note)}</div>` : ''}
@@ -96,7 +97,7 @@ export default function ExamPublic({ levelId, levelName, section }: { levelId: s
           <div className="flex items-center justify-between flex-wrap gap-2 px-5 py-4 border-b border-gray-100">
             <div>
               <p className="font-bold text-[#1a3a6b]">برنامج امتحانات السداسي الأول</p>
-              <p className="text-xs text-gray-500">{levelName}{prog.period ? ` — الفترة ${prog.period}` : ''}</p>
+              <p className="text-xs text-gray-500">{levelName}{prog.period ? ` — ${periodFull(prog.period)}` : ''}</p>
             </div>
             <button onClick={() => printExamProgram({ title: 'برنامج امتحانات السداسي الأول', lines: [['المستوى', levelName], ...(section && rooms?.[String(section)] ? [['المجموعة', String(section)] as [string, string], ['القاعات', rooms[String(section)].join('، ')] as [string, string]] : [])], period: prog.period, exams })}
               className="bg-[#c9a227] hover:bg-[#b8911f] text-white px-4 py-2 rounded-xl text-xs font-bold">طباعة البرنامج</button>
@@ -106,7 +107,7 @@ export default function ExamPublic({ levelId, levelName, section }: { levelId: s
               <thead className="bg-gray-50 text-xs text-gray-500"><tr><th className="px-4 py-2 text-right">اليوم</th><th className="px-4 py-2 text-right">التاريخ</th><th className="px-4 py-2 text-right">المقياس</th><th className="px-4 py-2 text-right">التوقيت</th></tr></thead>
               <tbody className="divide-y divide-gray-50">
                 {exams.map((e, i) => (
-                  <tr key={i}><td className="px-4 py-2.5 font-medium">{examDay(e.date)}</td><td className="px-4 py-2.5" dir="ltr" style={{ textAlign: 'right' }}>{examDate(e.date)}</td><td className="px-4 py-2.5 font-bold text-gray-800">{e.module || '—'}</td><td className="px-4 py-2.5 text-gray-600">{prog.period ? `الفترة ${prog.period}` : '—'}</td></tr>
+                  <tr key={i}><td className="px-4 py-2.5 font-medium">{examDay(e.date)}</td><td className="px-4 py-2.5" dir="ltr" style={{ textAlign: 'right' }}>{examDate(e.date)}</td><td className="px-4 py-2.5 font-bold text-gray-800">{e.module || '—'}</td><td className="px-4 py-2.5 text-gray-600">{prog.period ? periodFull(prog.period) : '—'}</td></tr>
                 ))}
               </tbody>
             </table>
