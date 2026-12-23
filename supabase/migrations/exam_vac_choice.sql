@@ -1,5 +1,5 @@
 -- ═══════════════════════════════════════════════════════════════════════════
--- اختيار المؤقتين لحصص الحراسة (التزام، 12 حصة على الأقل)
+-- اختيار المؤقتين لأيام الحراسة (التزام، 3 أيام على الأقل)
 --   • يراه: المؤقتون النشطون الذين يدرّسون (لهم إسناد في السداسي الأول 2026-2027)، غير المعفين.
 --   • يختار من فضائه حتى الأجل؛ الإدارة تفتح/تغلق وتعدّل، وتوزع يدويا من لم يختر.
 --   • التوزيع: المؤقت يُكلَّف في كل حصة اختارها — يسد العجز أولا، والزائد مراقب إضافي في المدرجات ثم قاعات المحاضرات.
@@ -45,7 +45,7 @@ language sql stable security definer set search_path = public as $$
   else jsonb_build_object(
     'eligible', true,
     'open', pub.vac_choice_open and (pub.vac_choice_deadline is null or now() < pub.vac_choice_deadline),
-    'deadline', pub.vac_choice_deadline, 'min', 12,
+    'deadline', pub.vac_choice_deadline, 'min_days', 3,
     'days', exam_days_periods(),
     'chosen', coalesce((select jsonb_agg(jsonb_build_object('date', a.exam_date, 'period', a.period_number))
                           from exam_vacataire_availability a where a.professor_id = tc_me()), '[]'::jsonb),
@@ -65,15 +65,21 @@ begin
   end if;
   create temp table t_slots on commit drop as
     select distinct (x->>'date')::date as d, (x->>'period')::int as p from jsonb_array_elements(coalesce(p_slots, '[]'::jsonb)) x;
-  select count(*) into v_n from t_slots;
-  if v_n < 12 then raise exception 'اختر 12 حصة على الأقل (اخترت %)', v_n; end if;
+  -- الاختيار باليوم: 3 أيام على الأقل، واليوم المختار يشمل كل فتراته
+  insert into t_slots (d, p)
+  select (dd.v->>'date')::date, (pp.v)::text::int
+    from jsonb_array_elements(exam_days_periods()) dd(v), jsonb_array_elements(dd.v->'periods') pp(v)
+   where (dd.v->>'date')::date in (select d from t_slots)
+     and not exists (select 1 from t_slots s where s.d = (dd.v->>'date')::date and s.p = (pp.v)::text::int);
+  select count(distinct d) into v_n from t_slots;
+  if v_n < 3 then raise exception 'اختر 3 أيام على الأقل (اخترت %)', v_n; end if;
   select count(*) into v_bad from t_slots s
    where not exists (select 1 from jsonb_array_elements(exam_days_periods()) dd(v), jsonb_array_elements(dd.v->'periods') pp(v)
                       where (dd.v->>'date')::date = s.d and (pp.v)::text::int = s.p);
   if v_bad > 0 then raise exception 'حصص غير موجودة في برنامج الامتحانات'; end if;
   delete from exam_vacataire_availability where professor_id = v_me;
   insert into exam_vacataire_availability (professor_id, exam_date, period_number) select v_me, d, p from t_slots;
-  insert into exam_vacataire_submissions (professor_id, slots, submitted_at) values (v_me, v_n, now())
+  insert into exam_vacataire_submissions (professor_id, slots, submitted_at) values (v_me, (select count(*) from t_slots), now())
   on conflict (professor_id) do update set slots = excluded.slots, submitted_at = now();
   return exam_vac_choice_get();
 end $$;
@@ -153,7 +159,7 @@ begin
   -- كل الدائمين يُوزَّعون بالتساوي: T أيام لكل واحد، والفائض يتوزع على الأيام بالتناسب
   v_T := ceil(v_sneed::numeric / v_np);
   v_extra := v_np * v_T - v_sneed;
-  update t_day set slots = need;
+  update t_day set slots = need where true;
   while v_extra > 0 loop
     update t_day set slots = slots + 1
      where day = (select day from t_day where slots < v_np order by slots::numeric / greatest(need, 1), day limit 1);
@@ -213,11 +219,14 @@ begin
 
       -- ب) إكمال الحد الأدنى، ثم ج) الفائض إلى المدرجات ثم قاعات المحاضرات (لا يبقى دائم بلا محل)
       loop
+        r := null;
         select t.room_id, t.type_key into r from t_pos t
          where t.day = v_day and t.period = v_p
+           and t.filled < t.need + case when t.type_key = 'qaaa' then 0 else 1 end   -- سقف: مراقب إضافي واحد في المدرج وقاعة المحاضرات
          order by (t.filled >= t.need), case t.type_key when 'madraj' then 0 when 'mohadarat' then 1 else 2 end,
                   t.filled::numeric / t.need, random()
          limit 1;
+        exit when r.room_id is null;
         select x into v_pid from unnest(v_pool) x left join t_cnt c on c.professor_id = x
          where not exists (select 1 from t_used u where u.professor_id = x and u.period = v_p)
          order by case r.type_key when 'madraj' then coalesce(c.madraj, 0) when 'mohadarat' then coalesce(c.mohadarat, 0) else coalesce(c.qaaa, 0) end,
@@ -254,6 +263,7 @@ begin
          order by random() limit 1;
         exit when r.pid is null;
         select t.room_id into v_pid from t_pos t where t.day = v_day and t.period = v_p
+           and t.filled < t.need + case when t.type_key = 'qaaa' then 0 else 1 end
          order by case t.type_key when 'madraj' then 0 when 'mohadarat' then 1 else 2 end, t.filled::numeric / t.need, random() limit 1;
         exit when v_pid is null;
         perform exam_sup_assign(v_day, v_p, v_pid, r.pid, false);
@@ -284,6 +294,5 @@ begin
 end $$;
 revoke execute on function public.exam_build_supervision() from public, anon;
 grant execute on function public.exam_build_supervision() to authenticated;
-
 
 select 'exam_vac_choice ok' as status;

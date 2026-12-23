@@ -554,10 +554,10 @@ export default function ProfessorDashboard() {
           <div className={`mb-4 rounded-2xl border-2 bg-white px-4 py-3.5 flex items-center gap-3 flex-wrap ${vacChoice.submitted_at ? 'border-green-200' : 'border-[#c9a227]/60'}`}>
             <span className="text-2xl shrink-0">✍️</span>
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-bold text-[#1a3a6b]">اختيار حصص الحراسة — امتحانات السداسي الأول</p>
-              <p className="text-xs text-gray-500 mt-0.5">{vacChoice.submitted_at ? `أرسلت اختيارك (${(vacChoice.chosen || []).length} حصة)` : '12 حصة على الأقل، توزعها كما تشاء'}</p>
+              <p className="text-sm font-bold text-[#1a3a6b]">اختيار أيام الحراسة — امتحانات السداسي الأول</p>
+              <p className="text-xs text-gray-500 mt-0.5">{vacChoice.submitted_at ? `أرسلت اختيارك (${new Set((vacChoice.chosen || []).map((c: any) => c.date)).size} أيام)` : '3 أيام على الأقل، تختارها كما تشاء'}</p>
             </div>
-            <button onClick={() => setTab('vacchoice')} className="shrink-0 bg-[#c9a227] text-white rounded-xl px-4 py-2 text-xs font-bold">{vacChoice.submitted_at ? 'عرض / تعديل' : 'اختيار الحصص'}</button>
+            <button onClick={() => setTab('vacchoice')} className="shrink-0 bg-[#c9a227] text-white rounded-xl px-4 py-2 text-xs font-bold">{vacChoice.submitted_at ? 'عرض / تعديل' : 'اختيار الأيام'}</button>
           </div>
         )}
         {sup && tab !== 'supervision' && (
