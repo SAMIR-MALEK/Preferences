@@ -64,9 +64,8 @@ export function printAttendance(ctx: PCtx, prog: PProg[], sections: number[]): s
       const rows = chunk.map((s, k) => { const i = pg * PER + k; return `<tr><td class="c">${i + 1}</td><td class="nm">${escHtml(s.last_name)}</td><td class="nm">${escHtml(s.first_name)}</td>${
         exams.map(e => isExcluded(s, e.module_id) ? EX_CELL : '<td></td>').join('')}</tr>`; }).join('');
       sheets.push(`<div class="sheet">
-        <div class="top"><div>جامعة محمد البشير الإبراهيمي — برج بوعريريج<br>كلية الحقوق والعلوم السياسية${deptLine(ctx.department) ? `<br>${deptLine(ctx.department)}` : ''}</div><div>السنة الجامعية: ${ltr(ctx.year)}</div></div>
-        <h1>محضر امتحان السداسي الأول — ${escHtml(ctx.levelLabel)}</h1>
-        <div class="sub">المجموعة ${sec} — ${escHtml(ctx.roomName(rid))} — عدد الطلبة: ${list.length}${pages > 1 ? ` — الورقة ${pg + 1}/${pages}` : ''}</div>
+        <div class="top"><span>جامعة محمد البشير الإبراهيمي — برج بوعريريج · كلية الحقوق والعلوم السياسية${deptLine(ctx.department) ? ` · ${deptLine(ctx.department)}` : ''}</span><span>السنة الجامعية: ${ltr(ctx.year)}</span></div>
+        <div class="ttl"><b>محضر امتحان السداسي الأول — ${escHtml(ctx.levelLabel)}</b><span>المجموعة ${sec} — ${escHtml(ctx.roomName(rid))} — عدد الطلبة: ${list.length}${pages > 1 ? ` — الورقة ${pg + 1}/${pages}` : ''}</span></div>
         <table><thead><tr><th class="c" style="width:30px">الرقم</th><th style="width:15%">اللقب</th><th style="width:13%">الاسم</th>${head}</tr></thead>
         <tbody>${rows}</tbody></table></div>`);
       }
@@ -74,11 +73,14 @@ export function printAttendance(ctx: PCtx, prog: PProg[], sections: number[]): s
   }
   if (!sheets.length) return 'لا يوجد امتحان مبرمج أو طلبة موزعون لهذا الاختيار';
   const ok = openPrint('قائمة الحضور', `
-    @page{size:A4 landscape;margin:8mm}
+    @page{size:A4 landscape;margin:6mm}
     body{font-size:11px}
-    .top{display:flex;justify-content:space-between;font-weight:bold;font-size:11px;line-height:1.5;border-bottom:2px solid #000;padding-bottom:4px}
-    h1{text-align:center;font-size:16px;margin:6px 0 2px}.sub{text-align:center;font-weight:bold;font-size:13px;margin-bottom:6px}
-    th,td{padding:3px 4px;height:27px}thead th{background:#e5e5e5;font-size:11px;vertical-align:middle}
+    /* ارتفاعات ثابتة بالمليمتر: 198 مم للورقة = 6 (سطر الكلية) + 9 (العنوان) + 15 (رأس الجدول) + 20 × 8.3 مم للطلبة */
+    .sheet{height:198mm;overflow:hidden}
+    .top{display:flex;justify-content:space-between;align-items:center;height:6mm;font-weight:bold;font-size:10px;border-bottom:1.5px solid #000}
+    .ttl{display:flex;justify-content:space-between;align-items:center;height:9mm;font-size:13px;font-weight:bold}.ttl b{font-size:15px}
+    th,td{padding:2px 4px}thead th{height:15mm;background:#e5e5e5;font-size:11px;vertical-align:middle}
+    tbody td{height:8.3mm}
     thead{display:table-header-group}tr{page-break-inside:avoid}
     th.mod .mn{font-size:12px;font-weight:bold;margin:2px 0}th.mod .tm{font-weight:normal}
     td.nm{font-size:15px;font-weight:bold;white-space:nowrap;overflow:hidden}tbody td.c{font-size:13px}
