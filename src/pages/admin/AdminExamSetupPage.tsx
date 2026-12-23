@@ -21,6 +21,14 @@ export default function AdminExamSetupPage() {
   const [fLevel, setFLevel] = useState('');
   const [fSection, setFSection] = useState(0);
   const [fIncomplete, setFIncomplete] = useState(false);
+  const [pub, setPub] = useState<{ program: boolean; rooms: boolean; can_publish: boolean; program_at?: string; rooms_at?: string } | null>(null);
+  useEffect(() => { supabase.rpc('exam_publication_get').then(({ data }) => setPub(data)); }, []);
+  async function setPublication(program: boolean, rooms: boolean) {
+    const what = program !== pub?.program ? (program ? 'نشر البرنامج للطلبة' : 'إلغاء نشر البرنامج') : (rooms ? 'نشر القاعات للطلبة' : 'إلغاء نشر القاعات');
+    if (!window.confirm(`${what} للكلية كلها؟`)) return;
+    const { data, error } = await supabase.rpc('exam_set_publication', { p_program: program, p_rooms: rooms });
+    if (error) setMsg(error.message); else setPub(data);
+  }
   const [roster, setRoster] = useState<any[]>([]);
   const [rosterLoading, setRosterLoading] = useState(false);
   const [proposal, setProposal] = useState<Record<string, number> | null>(null);
@@ -348,6 +356,27 @@ export default function AdminExamSetupPage() {
           </div>
         );
       })()}
+
+      {/* ─── النشر للطلبة (صفحة التوقيت وفضاء الطالب) ─── */}
+      {pub && (
+        <div className={`rounded-2xl border shadow-sm px-4 py-3 flex items-center gap-3 flex-wrap ${pub.program ? 'bg-green-50 border-green-200' : 'bg-white border-gray-100'}`}>
+          <span className="text-sm font-bold text-gray-800">النشر للطلبة:</span>
+          {[['program', 'البرنامج', pub.program, pub.program_at], ['rooms', 'القاعات', pub.rooms, pub.rooms_at]].map(([k, label, on, at]) => (
+            <div key={k as string} className="flex items-center gap-2">
+              <span className={`text-xs font-bold rounded-full px-2.5 py-1 ${on ? 'bg-green-600 text-white' : 'bg-gray-200 text-gray-600'}`}>{label as string}: {on ? 'منشور' : 'غير منشور'}</span>
+              {on && at ? <span className="text-[10px] text-gray-500">منذ {new Date(at as string).toLocaleString('ar-DZ', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span> : null}
+              {pub.can_publish && (
+                <button onClick={() => k === 'program' ? setPublication(!pub.program, !pub.program ? pub.rooms : false) : setPublication(pub.program || !pub.rooms, !pub.rooms)}
+                  className={`text-xs font-bold px-3 py-1 rounded-lg ${on ? 'border border-red-300 text-red-600 bg-white' : 'bg-[#1a3a6b] text-white'}`}>
+                  {on ? 'إلغاء النشر' : 'نشر'}
+                </button>
+              )}
+            </div>
+          ))}
+          {!pub.can_publish && <span className="text-[11px] text-gray-500">النشر من صلاحية الإدارة.</span>}
+          <a href="/timetable" target="_blank" rel="noreferrer" className="text-xs text-[#1a3a6b] underline mr-auto">صفحة التوقيت</a>
+        </div>
+      )}
 
       {/* ─── فلترة: المستوى والمجموعة ─── */}
       {(() => {
