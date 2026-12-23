@@ -460,8 +460,8 @@ export default function AdminExamStudentsPage() {
                   </div>
                   <div className="grid sm:grid-cols-2 gap-3">
                     <div className="border border-gray-100 rounded-xl p-4 space-y-2">
-                      <p className="font-bold text-sm text-gray-800">قوائم أبواب القاعات</p>
-                      <p className="text-[11px] text-gray-500">ورقة لكل قاعة: الطلبة مرتبون أبجديا، مع رقم التسجيل والفوج.</p>
+                      <p className="font-bold text-sm text-gray-800">قوائم الطلبة</p>
+                      <p className="text-[11px] text-gray-500">الطلبة مرتبون أبجديا، مع رقم التسجيل والفوج.</p>
                       <button onClick={printDoorLists} className="flex items-center gap-1 bg-[#1a3a6b] text-white px-3 py-1.5 rounded-lg text-xs font-bold"><Printer className="w-3.5 h-3.5" />طباعة</button>
                     </div>
                     <div className="border border-gray-100 rounded-xl p-4 space-y-2">
