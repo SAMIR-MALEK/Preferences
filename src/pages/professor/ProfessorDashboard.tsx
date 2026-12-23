@@ -95,7 +95,8 @@ function ProfNavbar({
   const scheduleItems = [
     { tab: 'schedule' as ProfTab, label: 'جدول الحصص', desc: 'عرض توقيت حصصك الأسبوعية', icon: '📅', disabled: !profileComplete },
     { tab: 's1' as ProfTab, label: 'الرغبات — السداسي 1', desc: 'تسجيل وتعديل رغباتك', icon: '📝', disabled: !profileComplete },
-    { tab: 's2' as ProfTab, label: 'الرغبات — السداسي 2', desc: 'تسجيل وتعديل رغباتك', icon: '📝', disabled: !profileComplete },
+    // المؤقتون لا يرسلون رغبات السداسي الثاني
+    ...(!isVacataire ? [{ tab: 's2' as ProfTab, label: 'الرغبات — السداسي 2', desc: 'تسجيل وتعديل رغباتك', icon: '📝', disabled: !profileComplete }] : []),
     { tab: 'card' as ProfTab, label: 'بطاقة الرغبات', desc: 'طباعة البطاقة الموحدة', icon: '🪪', disabled: !profileComplete },
     ...(makeupOpen
       ? [{ tab: 'makeup' as ProfTab, label: 'برمجة حصة', desc: 'تعويضية، إضافية، تجمع، أو عن بعد', icon: '🔄', disabled: !profileComplete }]
@@ -618,6 +619,7 @@ export default function ProfessorDashboard() {
             s2Unlocked={s2Unlocked}
             profileComplete={profileComplete}
             setTab={setTab}
+            isVacataire={isVacataire}
           />
         )}
         {tab === 'profile' && (
@@ -630,10 +632,10 @@ export default function ProfessorDashboard() {
         {tab === 's1' && (
           <WishesFormPage
             semester={1}
-            onConfirmed={async () => { await reloadProf(); setTab('s2'); }}
+            onConfirmed={async () => { await reloadProf(); setTab(isVacataire ? 'card' : 's2'); }}
           />
         )}
-        {tab === 's2' && (
+        {tab === 's2' && !isVacataire && (
           <WishesFormPage
             semester={2}
             onConfirmed={async () => { await reloadProf(); setTab('card'); }}
@@ -662,7 +664,7 @@ export default function ProfessorDashboard() {
 }
 
 // ─────────────────────────────────────────────────────────────────────
-function ProfHome({ prof, s1Locked, s2Locked, s2Unlocked, profileComplete, setTab, registrationOpen }: any) {
+function ProfHome({ prof, s1Locked, s2Locked, s2Unlocked, profileComplete, setTab, registrationOpen, isVacataire }: any) {
   const [totalHours, setTotalHours] = useState<number | null>(null);
   useEffect(() => {
     if (!prof?.id) return;
@@ -670,13 +672,14 @@ function ProfHome({ prof, s1Locked, s2Locked, s2Unlocked, profileComplete, setTa
       .eq('academic_year', '2026-2027').eq('semester', 1)
       .then(({ data }) => setTotalHours((data || []).reduce((s: number, a: any) => s + (a.weekly_hours || 0), 0)));
   }, [prof?.id]);
-  const steps = [
+  const allSteps = [
     { n: '1', t: 'أكمل معلوماتك الشخصية', done: profileComplete, c: '#dbeafe', tc: '#1d4ed8', tab: 'profile' },
     { n: '2', t: 'سجّل رغبات السداسي الأول', done: s1Locked, c: 'rgba(26,58,107,.1)', tc: '#1a3a6b', tab: 's1' },
     { n: '3', t: 'سجّل رغبات السداسي الثاني (متاح في أي وقت)', done: s2Locked, c: 'rgba(201,162,39,.15)', tc: '#92400e', tab: 's2' },
     { n: '4', t: 'تأكيد واحد يُقفل السداسيين معاً', done: s2Locked, c: '#dcfce7', tc: '#15803d' },
     { n: '5', t: 'اطبع بطاقتك الموحّدة', done: false, c: '#fee2e2', tc: '#991b1b', tab: 'card', locked: !s1Locked },
   ];
+  const steps = isVacataire ? allSteps.filter(x => x.n !== '3' && x.n !== '4') : allSteps;
 
   return (
     <div className="space-y-5 animate-fade-in">
@@ -753,7 +756,7 @@ function ProfHome({ prof, s1Locked, s2Locked, s2Unlocked, profileComplete, setTa
       <div className="grid grid-cols-2 gap-3">
         {[
           { sem: 1, tab: 's1', color: '#1a3a6b', bg: 'rgba(26,58,107,.07)', locked: s1Locked },
-          { sem: 2, tab: 's2', color: '#c9a227', bg: 'rgba(201,162,39,.1)', locked: s2Locked },
+          ...(!isVacataire ? [{ sem: 2, tab: 's2', color: '#c9a227', bg: 'rgba(201,162,39,.1)', locked: s2Locked }] : []),
         ].map(s => (
           <div key={s.sem}
             className="bg-white rounded-2xl p-4 border-2 shadow-sm transition-all"
