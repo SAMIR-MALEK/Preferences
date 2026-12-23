@@ -57,8 +57,8 @@ export function printAttendance(ctx: PCtx, prog: PProg[], sections: number[]): s
       const list = roomList(ctx, sec, rid);
       if (!list.length) continue;
       const head = exams.map(e => `<th class="c mod"><div>${escHtml(dayName(e.exam_date))} ${escHtml(fmtDay(e.exam_date))}</div><div class="mn">${escHtml(e.module_name || '—')}</div><div class="tm" dir="ltr">${escHtml(periodTime(ctx.period) || periodLabel(ctx.period))}</div></th>`).join('');
-      // 22 طالبا في كل ورقة، ليتسع مكان الإمضاء؛ الرأس يتكرر في كل ورقة
-      const PER = 22, pages = Math.ceil(list.length / PER);
+      // 20 طالبا في كل ورقة، ليتسع مكان الإمضاء؛ الرأس يتكرر في كل ورقة
+      const PER = 20, pages = Math.ceil(list.length / PER);
       for (let pg = 0; pg < pages; pg++) {
       const chunk = list.slice(pg * PER, pg * PER + PER);
       const rows = chunk.map((s, k) => { const i = pg * PER + k; return `<tr><td class="c">${i + 1}</td><td class="nm">${escHtml(s.last_name)}</td><td class="nm">${escHtml(s.first_name)}</td>${
@@ -78,7 +78,7 @@ export function printAttendance(ctx: PCtx, prog: PProg[], sections: number[]): s
     body{font-size:11px}
     .top{display:flex;justify-content:space-between;font-weight:bold;font-size:11px;line-height:1.5;border-bottom:2px solid #000;padding-bottom:4px}
     h1{text-align:center;font-size:16px;margin:6px 0 2px}.sub{text-align:center;font-weight:bold;font-size:13px;margin-bottom:6px}
-    th,td{padding:3px 4px;height:26px}thead th{background:#e5e5e5;font-size:11px;vertical-align:middle}
+    th,td{padding:3px 4px;height:27px}thead th{background:#e5e5e5;font-size:11px;vertical-align:middle}
     thead{display:table-header-group}tr{page-break-inside:avoid}
     th.mod .mn{font-size:12px;font-weight:bold;margin:2px 0}th.mod .tm{font-weight:normal}
     td.nm{font-size:15px;font-weight:bold;white-space:nowrap;overflow:hidden}tbody td.c{font-size:13px}
