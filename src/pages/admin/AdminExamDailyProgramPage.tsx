@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { fmtDay } from '../../lib/attendance';
+import { periodFull } from '../../lib/examPeriods';
 import { Loader2, Plus, Trash2, Users, AlertTriangle, CheckCircle, CalendarDays } from 'lucide-react';
 
 // البرنامج اليومي: الامتحان يُضاف للمستوى كله (كل مجموعاته، نفس اليوم، نفس المقياس، فترة المستوى).
@@ -229,7 +230,7 @@ export default function AdminExamDailyProgramPage() {
                 return (
                   <div key={lid} className="px-4 py-2.5 flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="text-sm font-bold text-gray-800">{levelName(lid)} <span className="text-xs text-gray-400 font-normal">— الفترة {periods[lid] ?? '؟'}</span></p>
+                      <p className="text-sm font-bold text-gray-800">{levelName(lid)} <span className="text-xs text-gray-400 font-normal">— {periods[lid] ? periodFull(periods[lid]) : 'الفترة ؟'}</span></p>
                       <p className="text-sm text-gray-700">{mods.map(moduleName).join(' / ')}</p>
                       <p className="text-[11px] text-gray-500">المسؤولون — {leadLine}</p>
                       {(missing.length > 0 || mods.length > 1) && (

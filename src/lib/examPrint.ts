@@ -4,6 +4,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 import XLSX from 'xlsx-js-style';
 import { escHtml, fmtDay } from './attendance';
+import { periodFull, periodTime, EXAM_PERIODS } from './examPeriods';
 
 export type PStudent = { id: string; last_name: string; first_name: string; mat: string; section: number; room_id: string | null; exclusions: { module_id: string }[] };
 export type PProg = { id: string; section: number; exam_date: string; module_id: string | null; module_name: string | null };
@@ -19,7 +20,7 @@ export function dayName(iso: string) {
   const [y, m, d] = iso.slice(0, 10).split('-').map(Number);
   return DAYS[new Date(y, m - 1, d).getDay()];
 }
-const periodLabel = (p: number | null) => (p ? `الفترة ${p}` : '');
+const periodLabel = (p: number | null) => periodFull(p);
 const deptLine = (d?: string) => (d === 'عام' ? 'قسم القانون العام' : d === 'خاص' ? 'قسم القانون الخاص' : '');
 const byName = (a: PStudent, b: PStudent) => (a.last_name || '').localeCompare(b.last_name || '', 'ar') || (a.first_name || '').localeCompare(b.first_name || '', 'ar');
 export const roomList = (ctx: PCtx, sec: number, rid: string) => ctx.students.filter(s => s.section === sec && s.room_id === rid).sort(byName);
@@ -55,7 +56,7 @@ export function printAttendance(ctx: PCtx, prog: PProg[], sections: number[]): s
     for (const rid of ctx.sectionRooms[sec] || []) {
       const list = roomList(ctx, sec, rid);
       if (!list.length) continue;
-      const head = exams.map(e => `<th class="c mod"><div>${escHtml(dayName(e.exam_date))} ${escHtml(fmtDay(e.exam_date))}</div><div class="mn">${escHtml(e.module_name || '—')}</div><div class="tm">${escHtml(periodLabel(ctx.period))}</div></th>`).join('');
+      const head = exams.map(e => `<th class="c mod"><div>${escHtml(dayName(e.exam_date))} ${escHtml(fmtDay(e.exam_date))}</div><div class="mn">${escHtml(e.module_name || '—')}</div><div class="tm" dir="ltr">${escHtml(periodTime(ctx.period) || periodLabel(ctx.period))}</div></th>`).join('');
       const rows = list.map((s, i) => `<tr><td class="c">${i + 1}</td><td>${escHtml(s.last_name)}</td><td>${escHtml(s.first_name)}</td><td class="c">${escHtml(s.mat)}</td>${
         exams.map(e => isExcluded(s, e.module_id) ? EX_CELL : '<td></td>').join('')}</tr>`).join('');
       sheets.push(`<div class="sheet">
@@ -103,7 +104,7 @@ export function excelAttendance(ctx: PCtx, prog: PProg[], sections: number[], fi
         [{ v: `السنة الجامعية ${ctx.year} — المجموعة ${sec} — ${ctx.roomName(rid)} — عدد الطلبة: ${list.length}`, s: { ...title, font: { name: 'Arial', sz: 12, bold: true } } }],
         [{ v: '', s: head }, { v: '', s: head }, { v: '', s: head }, { v: '', s: head }, ...exams.map(e => ({ v: `${dayName(e.exam_date)} ${fmtDay(e.exam_date)}`, s: head }))],
         [{ v: '', s: head }, { v: '', s: head }, { v: '', s: head }, { v: '', s: head }, ...exams.map(e => ({ v: e.module_name || '—', s: head }))],
-        [{ v: 'الرقم', s: head }, { v: 'اللقب', s: head }, { v: 'الاسم', s: head }, { v: 'رقم التسجيل', s: head }, ...exams.map(() => ({ v: periodLabel(ctx.period), s: head }))],
+        [{ v: 'الرقم', s: head }, { v: 'اللقب', s: head }, { v: 'الاسم', s: head }, { v: 'رقم التسجيل', s: head }, ...exams.map(() => ({ v: periodTime(ctx.period) || periodLabel(ctx.period), s: head }))],
         ...list.map((s, i) => [
           { v: i + 1, t: 'n', s: center }, { v: s.last_name || '', s: base }, { v: s.first_name || '', s: base }, { v: s.mat || '', s: center },
           ...exams.map(e => (isExcluded(s, e.module_id) ? { v: 'مقصى', s: ex } : { v: '', s: base })),
@@ -144,7 +145,7 @@ export function printConduct(ctx: PCtx, exams: PProg[], supervisorsOf: (date: st
         <div class="f"><b>المستوى:</b> ${escHtml(ctx.levelLabel)} — المجموعة ${e.section}</div>
         <div class="f"><b>القاعة:</b> ${escHtml(ctx.roomName(rid))}</div>
         <div class="f"><b>المقياس:</b> ${escHtml(e.module_name || '—')}</div>
-        <div class="f"><b>التوقيت:</b> ${escHtml(periodLabel(ctx.period))} &nbsp; من: ............ إلى: ............</div>
+        <div class="f"><b>التوقيت:</b> ${ctx.period && EXAM_PERIODS[ctx.period] ? `الفترة ${ctx.period} — من <span dir="ltr">${EXAM_PERIODS[ctx.period].from}</span> إلى <span dir="ltr">${EXAM_PERIODS[ctx.period].to}</span>` : 'من: ............ إلى: ............'}</div>
         <div class="f"><b>عدد المسجلين:</b> ${list.length}${nEx ? ` (منهم ${nEx} مقصى)` : ''}</div>
         <div class="f"><b>عدد الأوراق:</b> <span class="dots"></span></div>
         <div class="f"><b>عدد الغائبين:</b> <span class="dots"></span></div>

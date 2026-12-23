@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { escHtml, fmtDay } from '../../lib/attendance';
 import ExamExclusionsTab from './ExamExclusionsTab';
+import { periodFull } from '../../lib/examPeriods';
 import { printAttendance, excelAttendance, printConduct, printHandover, PCtx } from '../../lib/examPrint';
 import { Loader2, AlertTriangle, CheckCircle, Search, Printer, Shuffle, UserX, Undo2, X, ArrowLeftRight, FileSpreadsheet } from 'lucide-react';
 
@@ -186,7 +187,7 @@ export default function AdminExamStudentsPage() {
       const list = roomStudents(sec, rid);
       if (!list.length) continue;
       sheets.push(`<div class="sheet">__HEADER__<h1>${escHtml(roomById.get(rid)?.name)}</h1>
-        <div class="meta"><span>${escHtml(levelLabel)} — المجموعة ${sec}</span><span>${period ? `الفترة ${period}` : ''}</span><span>عدد الطلبة: ${list.length}</span></div>
+        <div class="meta"><span>${escHtml(levelLabel)} — المجموعة ${sec}</span><span>${escHtml(periodFull(period))}</span><span>عدد الطلبة: ${list.length}</span></div>
         <table><thead><tr><th class="c" style="width:36px">الرقم</th><th>اللقب والاسم</th><th class="c" style="width:120px">رقم التسجيل</th><th class="c" style="width:50px">الفوج</th></tr></thead><tbody>
         ${list.map((s, i) => `<tr><td class="c">${i + 1}</td><td>${escHtml(s.last_name)} ${escHtml(s.first_name)}</td><td class="c" dir="ltr">${escHtml(s.mat)}</td><td class="c">${escHtml(s.groupe ?? '')}</td></tr>`).join('')}
         </tbody></table></div>`);

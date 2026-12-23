@@ -1,4 +1,5 @@
 import { escHtml, fmtDay } from '../../lib/attendance';
+import { periodTime } from '../../lib/examPeriods';
 
 // حراساتي: الأيام، الفترات، القاعات، والامتحانات التي يسيّرها مسؤولا عن المقياس. طباعة A4.
 export type SupItem = { date: string; period: number; room: string; room_type: string; leading: boolean; exams: { level: string; section: number; module: string | null }[] };
@@ -25,8 +26,8 @@ export default function ProfSupervisionTab({ items, name }: { items: SupItem[]; 
       const sup = its.filter(i => !i.leading).sort((a, b) => a.period - b.period);
       const leadPeriods = [...new Set(lead.map(i => i.period))];
       return [
-        ...leadPeriods.map(p => { const l = lead.filter(i => i.period === p); return `<tr><td>${escHtml(dayName(d))} ${escHtml(fmtDay(d))}</td><td class="c">${p}</td><td><b>مسؤول المقياس</b>: ${escHtml(l[0] ? examLine(l[0]) : '')}<br><small>${escHtml(l.map(i => i.room).join('، '))}</small></td></tr>`; }),
-        ...sup.map(i => `<tr><td>${escHtml(dayName(d))} ${escHtml(fmtDay(d))}</td><td class="c">${i.period}</td><td>حراسة — <b>${escHtml(i.room)}</b><br><small>${escHtml(examLine(i))}</small></td></tr>`),
+        ...leadPeriods.map(p => { const l = lead.filter(i => i.period === p); return `<tr><td>${escHtml(dayName(d))} ${escHtml(fmtDay(d))}</td><td class="c">${p}<br><small dir="ltr">${periodTime(p)}</small></td><td><b>مسؤول المقياس</b>: ${escHtml(l[0] ? examLine(l[0]) : '')}<br><small>${escHtml(l.map(i => i.room).join('، '))}</small></td></tr>`; }),
+        ...sup.map(i => `<tr><td>${escHtml(dayName(d))} ${escHtml(fmtDay(d))}</td><td class="c">${i.period}<br><small dir="ltr">${periodTime(i.period)}</small></td><td>حراسة — <b>${escHtml(i.room)}</b><br><small>${escHtml(examLine(i))}</small></td></tr>`),
       ].join('');
     }).join('');
     w.document.write(`<!DOCTYPE html><html dir="rtl" lang="ar"><head><meta charset="UTF-8"><title>حراساتي</title><style>
@@ -60,14 +61,14 @@ export default function ProfSupervisionTab({ items, name }: { items: SupItem[]; 
                 const l = lead.filter(i => i.period === p);
                 return (
                   <div key={'l' + p} className="px-4 py-2.5 flex gap-3">
-                    <span className="w-16 shrink-0 text-xs font-bold text-gray-500">الفترة {p}</span>
+                    <span className="w-24 shrink-0 text-xs font-bold text-gray-500">الفترة {p}<span className="block font-normal" dir="ltr">{periodTime(p)}</span></span>
                     <div><p className="text-sm font-bold text-gray-900">مسؤول المقياس: {l[0] ? examLine(l[0]) : ''}</p><p className="text-xs text-gray-500">{l.map(i => i.room).join('، ')}</p></div>
                   </div>
                 );
               })}
               {its.filter(i => !i.leading).sort((a, b) => a.period - b.period).map((i, k) => (
                 <div key={k} className="px-4 py-2.5 flex gap-3">
-                  <span className="w-16 shrink-0 text-xs font-bold text-gray-500">الفترة {i.period}</span>
+                  <span className="w-24 shrink-0 text-xs font-bold text-gray-500">الفترة {i.period}<span className="block font-normal" dir="ltr">{periodTime(i.period)}</span></span>
                   <div><p className="text-sm font-bold text-[#1a3a6b]">حراسة — {i.room}</p><p className="text-xs text-gray-500">{examLine(i)}</p></div>
                 </div>
               ))}
