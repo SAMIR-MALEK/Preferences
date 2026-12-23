@@ -29,6 +29,8 @@ export default function AdminExamDailyProgramPage() {
   const [suggLoading, setSuggLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [fLevel, setFLevel] = useState('');
+  const [fDate, setFDate] = useState('');
 
   async function loadProgram(levelIds: string[]) {
     if (!levelIds.length) { setRows([]); return; }
@@ -126,17 +128,18 @@ export default function AdminExamDailyProgramPage() {
     await loadProgram(levels.map(l => l.id)); setBusy(false);
   }
 
-  // البرنامج مجمَّعا: اليوم → المستوى → (المقياس، المجموعات، المسؤولون)
+  // البرنامج مجمَّعا: اليوم → المستوى → (المقياس، المجموعات، المسؤولون) — مع الفلترة
   const grouped = useMemo(() => {
     const byDate = new Map<string, Map<string, Row[]>>();
     for (const r of rows) {
+      if ((fLevel && r.level_id !== fLevel) || (fDate && r.exam_date !== fDate)) continue;
       if (!byDate.has(r.exam_date)) byDate.set(r.exam_date, new Map());
       const m = byDate.get(r.exam_date)!;
       if (!m.has(r.level_id)) m.set(r.level_id, []);
       m.get(r.level_id)!.push(r);
     }
     return [...byDate.entries()].sort((a, b) => a[0].localeCompare(b[0]));
-  }, [rows]);
+  }, [rows, fLevel, fDate]);
 
   if (loading) return <div className="flex justify-center py-10"><Loader2 className="w-6 h-6 animate-spin text-[#1a3a6b]" /></div>;
 
@@ -150,6 +153,41 @@ export default function AdminExamDailyProgramPage() {
         <h2 className="font-bold text-[#1a3a6b] text-lg">البرنامج اليومي للامتحانات</h2>
         <p className="text-xs text-gray-500">الامتحان يُبرمج للمستوى كله: كل المجموعات، نفس اليوم، نفس المقياس، في فترة المستوى.</p>
       </div>
+
+      {/* ─── فلترة البرنامج ─── */}
+      {(() => {
+        const withSecs = levels.filter(l => (sections[l.id] || []).length);
+        const allDates = [...new Set(rows.map(r => r.exam_date))].sort();
+        const fl = fLevel ? modules.filter(m => m.level_id === fLevel) : [];
+        const fs = fLevel ? scheduledOf(fLevel) : new Map<string, string>();
+        const left = fl.filter(m => !fs.has(m.id));
+        return (
+          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm px-4 py-3 space-y-2">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-xs font-bold text-gray-600">عرض:</span>
+              <select value={fLevel} onChange={e => { setFLevel(e.target.value); if (e.target.value && !level) { setLevel(e.target.value); setModule(''); } }}
+                className="border border-gray-200 rounded-lg px-2 py-1.5 text-sm bg-white min-w-[220px]">
+                <option value="">كل المستويات ({withSecs.length})</option>
+                {withSecs.map(l => {
+                  const n = scheduledOf(l.id).size, t = modules.filter(m => m.level_id === l.id).length;
+                  return <option key={l.id} value={l.id}>{levelName(l.id)} — {n}/{t}</option>;
+                })}
+              </select>
+              <select value={fDate} onChange={e => setFDate(e.target.value)} className="border border-gray-200 rounded-lg px-2 py-1.5 text-sm bg-white">
+                <option value="">كل الأيام ({allDates.length})</option>
+                {allDates.map(d => <option key={d} value={d}>{dayName(d)} {fmtDay(d)}</option>)}
+              </select>
+              {(fLevel || fDate) && <button onClick={() => { setFLevel(''); setFDate(''); }} className="text-xs text-[#1a3a6b] underline mr-auto">إلغاء الفلترة</button>}
+            </div>
+            {fLevel && (
+              <p className="text-[11px] text-gray-600">
+                <b>{levelName(fLevel)}</b>: {fs.size} من {fl.length} مقياس مبرمج{periods[fLevel] ? ` — ${periodFull(periods[fLevel])}` : ' — الفترة لم تُحدَّد'}
+                {left.length > 0 && <span className="text-amber-700"> · لم يُبرمج بعد: {left.map(m => m.name_ar).join('، ')}</span>}
+              </p>
+            )}
+          </div>
+        );
+      })()}
 
       <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 space-y-4">
         <h3 className="font-bold text-gray-700 text-sm">إضافة امتحان</h3>
@@ -215,7 +253,7 @@ export default function AdminExamDailyProgramPage() {
 
       <div className="space-y-3">
         <h3 className="flex items-center gap-1.5 font-bold text-gray-700 text-sm"><CalendarDays className="w-4 h-4" /> البرنامج الكامل</h3>
-        {!grouped.length && <p className="text-sm text-gray-400 bg-white rounded-2xl border border-gray-100 p-6 text-center">لا شيء مبرمج بعد.</p>}
+        {!grouped.length && <p className="text-sm text-gray-400 bg-white rounded-2xl border border-gray-100 p-6 text-center">{fLevel || fDate ? 'لا شيء في هذا الاختيار.' : 'لا شيء مبرمج بعد.'}</p>}
         {grouped.map(([d, byLevel]) => (
           <div key={d} className={`bg-white rounded-2xl border shadow-sm overflow-hidden ${d === date ? 'border-[#1a3a6b]/40' : 'border-gray-100'}`}>
             <button onClick={() => setDate(d)} className="w-full text-right px-4 py-2 bg-gray-50 border-b border-gray-100 font-bold text-sm text-[#1a3a6b]">
