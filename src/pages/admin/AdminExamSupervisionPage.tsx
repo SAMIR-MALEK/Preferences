@@ -14,6 +14,7 @@ const dayName = (iso: string) => { const [y, m, d] = iso.split('-').map(Number);
 const isVac = (p?: Prof) => (p?.username || '').toUpperCase().startsWith('V');
 const norm = (s: string) => String(s || '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').toLowerCase();
 const TYPE_ORDER: Record<string, number> = { 'مدرج': 0, 'قاعة محاضرات': 1, 'قاعة': 2 };
+const toLocalInput = (iso: string) => { const d = new Date(iso); const z = (n: number) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`; };
 
 export default function AdminExamSupervisionPage() {
   const [profs, setProfs] = useState<Prof[]>([]);
@@ -34,6 +35,9 @@ export default function AdminExamSupervisionPage() {
   const [exQ, setExQ] = useState('');
   const [exReason, setExReason] = useState('');
   const [vacQ, setVacQ] = useState('');
+  const [vacList, setVacList] = useState<{ open: boolean; deadline: string | null; eligible: { id: string; submitted_at: string | null; slots: number | null }[] } | null>(null);
+  const [vacFilter, setVacFilter] = useState<'all' | 'sent' | 'not'>('all');
+  const [deadline, setDeadline] = useState('');
 
   async function loadSups() {
     const { data } = await supabase.from('exam_room_supervisors').select('exam_date,period_number,room_id,professor_id,is_leading');
@@ -62,6 +66,8 @@ export default function AdminExamSupervisionPage() {
     setAutoExempt(new Set((ae.data || []).map((x: any) => x.professor_id).filter((id: string) => !manual.has(id))));
     setAvail(new Set((av.data || []).map((a: any) => `${a.professor_id}|${a.exam_date}|${a.period_number}`)));
     setPub(pb.data);
+    const vl = await supabase.rpc('exam_vac_admin_list');
+    if (vl.data) { setVacList(vl.data); if (vl.data.deadline) setDeadline(toLocalInput(vl.data.deadline)); }
     await loadSups();
     setLoading(false);
   }
@@ -72,7 +78,16 @@ export default function AdminExamSupervisionPage() {
   const pname = (id: string) => { const p = profById.get(id); return p ? `${p.last_name || ''} ${p.first_name || ''}`.trim() : '؟'; };
   const isAdmin = !!pub?.can_publish;
   const allExempt = useMemo(() => new Set([...autoExempt, ...exempt.map(e => e.professor_id)]), [autoExempt, exempt]);
-  const vacataires = profs.filter(p => p.is_active !== false && isVac(p));
+  // المؤقتون المعنيون: النشطون الذين يدرّسون (من الخادم)، وإلا كل النشطين
+  const eligibleIds = vacList ? new Set(vacList.eligible.map(e => e.id)) : null;
+  const vacataires = profs.filter(p => p.is_active !== false && isVac(p) && (!eligibleIds || eligibleIds.has(p.id)));
+  const subOf = (id: string) => vacList?.eligible.find(e => e.id === id);
+  async function setVacChoice(open: boolean) {
+    const dl = deadline ? new Date(deadline).toISOString() : null;
+    const { data, error } = await supabase.rpc('exam_set_vac_choice', { p_open: open, p_deadline: dl });
+    if (error) setMsg({ ok: false, text: error.message });
+    else { setVacList(v => v ? { ...v, open: data.open, deadline: data.deadline } : v); setMsg({ ok: true, text: open ? 'فُتح الاختيار للمؤقتين' : 'أُغلق الاختيار' }); }
+  }
   const permanents = profs.filter(p => p.is_active !== false && !isVac(p) && !allExempt.has(p.id));
 
   async function run() {
@@ -188,14 +203,19 @@ export default function AdminExamSupervisionPage() {
   const dayPeriods = [...new Set(daySups.map(s => s.period_number))].sort();
   const busyIn = (d: string, p: number) => new Set(sups.filter(s => s.exam_date === d && s.period_number === p).map(s => s.professor_id));
   const exMatches = exQ.trim().length >= 2 ? profs.filter(p => p.is_active !== false && !allExempt.has(p.id) && norm(`${p.last_name} ${p.first_name}`).includes(norm(exQ))).slice(0, 8) : [];
-  const vacShown = vacataires.filter(v => !vacQ.trim() || norm(`${v.last_name} ${v.first_name}`).includes(norm(vacQ)));
+  const slotsOf = (id: string) => [...avail].filter(k => k.startsWith(id + '|')).length;
+  const vacShown = vacataires
+    .filter(v => !vacQ.trim() || norm(`${v.last_name} ${v.first_name}`).includes(norm(vacQ)))
+    .filter(v => vacFilter === 'all' || (vacFilter === 'sent' ? !!subOf(v.id)?.submitted_at : !subOf(v.id)?.submitted_at))
+    .sort((a, b) => Number(!!subOf(a.id)?.submitted_at) - Number(!!subOf(b.id)?.submitted_at) || `${a.last_name}`.localeCompare(`${b.last_name}`, 'ar'));
+  const nSent = vacataires.filter(v => subOf(v.id)?.submitted_at).length;
 
   return (
     <div dir="rtl" className="space-y-5 max-w-6xl mx-auto">
       <div className="flex items-end justify-between flex-wrap gap-3">
         <div>
           <h2 className="font-bold text-[#1a3a6b] text-lg">الحراسة</h2>
-          <p className="text-xs text-gray-500">الحد الأدنى: مدرج 3، قاعة محاضرات 2، قاعة 1 — وفي كل قاعة أستاذ دائم. الدائم يحرس يوما كاملا، والمؤقتون يسدّون النقص.</p>
+          <p className="text-xs text-gray-500">الحد الأدنى: مدرج 3، قاعة محاضرات 2، قاعة 1 — وفي كل قاعة أستاذ دائم. الدائم يحرس يوما كاملا، والمؤقت يحرس في الحصص التي اختارها.</p>
         </div>
         <div className="flex gap-2 flex-wrap">
           {isAdmin && (
@@ -307,10 +327,23 @@ export default function AdminExamSupervisionPage() {
         <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
           <div className="flex items-center gap-2 flex-wrap px-4 py-3 border-b border-gray-100">
             <Users className="w-4 h-4 text-gray-400" />
-            <p className="text-xs text-gray-600 flex-1">ظلّل أمام كل مؤقت الأيام والفترات التي يمكنه المجيء فيها. من لا يوم له لا يُوزَّع.</p>
+            <p className="text-xs text-gray-600 flex-1">المؤقتون الذين يدرّسون يختارون من فضائهم 12 حصة على الأقل (التزام). يُكلَّف كل واحد في كل حصة اختارها. لمن لم يختر: ظلّل له يدويا.</p>
             <div className="relative"><Search className="w-3.5 h-3.5 text-gray-400 absolute right-2 top-2" />
               <input value={vacQ} onChange={e => setVacQ(e.target.value)} placeholder="بحث" className="border border-gray-200 rounded-lg pr-7 pl-2 py-1 text-xs w-40" /></div>
           </div>
+          {isAdmin && vacList && (
+            <div className="flex items-center gap-2 flex-wrap px-4 py-2.5 border-b border-gray-100 bg-gray-50">
+              <span className={`text-xs font-bold rounded-full px-2.5 py-1 ${vacList.open ? 'bg-green-600 text-white' : 'bg-gray-200 text-gray-600'}`}>الاختيار: {vacList.open ? 'مفتوح' : 'مغلق'}</span>
+              <label className="text-xs text-gray-600">آخر أجل: <input type="datetime-local" value={deadline} onChange={e => setDeadline(e.target.value)} className="border border-gray-200 rounded-lg px-2 py-1 text-xs" /></label>
+              <button onClick={() => setVacChoice(true)} className="bg-[#1a3a6b] text-white px-3 py-1 rounded-lg text-xs font-bold">{vacList.open ? 'تحديث الأجل' : 'فتح الاختيار'}</button>
+              {vacList.open && <button onClick={() => setVacChoice(false)} className="border border-red-300 text-red-600 bg-white px-3 py-1 rounded-lg text-xs font-bold">إغلاق</button>}
+              <div className="flex gap-1 mr-auto">
+                {([['all', `الكل (${vacataires.length})`], ['sent', `أرسلوا (${nSent})`], ['not', `لم يرسلوا (${vacataires.length - nSent})`]] as const).map(([k, l]) => (
+                  <button key={k} onClick={() => setVacFilter(k)} className={`px-2.5 py-1 rounded-lg text-xs font-bold border ${vacFilter === k ? 'bg-[#1a3a6b] text-white border-[#1a3a6b]' : 'bg-white border-gray-200 text-gray-600'}`}>{l}</button>
+                ))}
+              </div>
+            </div>
+          )}
           {!days.length ? <p className="text-sm text-gray-400 p-6 text-center">لا أيام امتحانات في البرنامج اليومي بعد.</p> : (
             <div className="overflow-x-auto">
               <table className="text-xs">
@@ -321,7 +354,12 @@ export default function AdminExamSupervisionPage() {
                 <tbody className="divide-y divide-gray-50">
                   {vacShown.map(v => (
                     <tr key={v.id}>
-                      <td className="px-3 py-1.5 sticky right-0 bg-white font-medium">{v.last_name} {v.first_name}{allExempt.has(v.id) && <span className="text-[10px] text-red-600 mr-1">معفى</span>}</td>
+                      <td className="px-3 py-1.5 sticky right-0 bg-white font-medium">
+                        {v.last_name} {v.first_name}{allExempt.has(v.id) && <span className="text-[10px] text-red-600 mr-1">معفى</span>}
+                        <span className={`block text-[10px] font-normal ${slotsOf(v.id) >= 12 ? 'text-green-700' : 'text-amber-700'}`}>
+                          {slotsOf(v.id)} حصة{subOf(v.id)?.submitted_at ? ` · أرسل ${fmtDay(subOf(v.id)!.submitted_at!)}` : ' · لم يرسل'}
+                        </span>
+                      </td>
                       {days.map(d => {
                         const all = d.periods.length > 0 && d.periods.every(p => avail.has(`${v.id}|${d.date}|${p}`));
                         return (
