@@ -99,8 +99,8 @@ declare
 begin
   if not coalesce(pc_is_admin(), false) then raise exception 'هذه العملية للإدارة فقط'; end if;
 
-  delete from exam_room_supervisors;
-  delete from exam_supervision_days;
+  delete from exam_room_supervisors where true;   -- «where true»: Supabase يرفض DELETE بلا WHERE
+  delete from exam_supervision_days where true;
   drop table if exists t_pos; drop table if exists t_cnt; drop table if exists t_day; drop table if exists t_used;
   create temp table t_pos (day date, room_id uuid, period int, type_key text, need int, filled int default 0, perms int default 0) on commit drop;
   create temp table t_cnt (professor_id uuid primary key, days int default 0, madraj int default 0, mohadarat int default 0, qaaa int default 0, vac int default 0) on commit drop;
@@ -144,7 +144,7 @@ begin
   end loop;
 
   for v_day in select day from t_day order by day loop
-    delete from t_used;
+    delete from t_used where true;
     v_active := array(select distinct period from t_pos where day = v_day order by 1);
     v_leads := '{}';
 
@@ -224,6 +224,21 @@ begin
          order by coalesce(c.vac, 0), random() limit 1;
         exit when r.pid is null;
         perform exam_sup_assign(v_day, v_p, r.room, r.pid, false);
+        v_pid := null;
+      end loop;
+      -- هـ) التزام المؤقت: يُكلَّف في كل حصة اختارها — الزائد مراقب إضافي في المدرجات ثم قاعات المحاضرات
+      loop
+        r := null;
+        select a.professor_id as pid into r from exam_vacataire_availability a
+          join professors pr on pr.id = a.professor_id and coalesce(pr.is_active, true)
+         where a.exam_date = v_day and a.period_number = v_p and a.professor_id <> all(v_excl)
+           and not exists (select 1 from t_used u where u.professor_id = a.professor_id and u.period = v_p)
+         order by random() limit 1;
+        exit when r.pid is null;
+        select t.room_id into v_pid from t_pos t where t.day = v_day and t.period = v_p
+         order by case t.type_key when 'madraj' then 0 when 'mohadarat' then 1 else 2 end, t.filled::numeric / t.need, random() limit 1;
+        exit when v_pid is null;
+        perform exam_sup_assign(v_day, v_p, v_pid, r.pid, false);
         v_pid := null;
       end loop;
       v_pid := null;

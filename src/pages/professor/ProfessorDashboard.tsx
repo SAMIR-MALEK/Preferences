@@ -23,6 +23,7 @@ import FieldOpinionTab from './FieldOpinionTab';
 import FieldOpinionsView, { FO_DEADLINE_LABEL } from '../../components/FieldOpinionsView';
 import ThesisRequests from './ThesisRequests';
 import ProfSupervisionTab, { type SupItem } from './ProfSupervisionTab';
+import VacChoiceTab from './VacChoiceTab';
 import { TUT_YEAR, TUT_TITLE, tutRpc } from '../../lib/tutorat';
 import { roleTitle } from '../../lib/roles';
 import type { Wish } from '../../types';
@@ -32,7 +33,7 @@ import jsPDF from 'jspdf';
 import XLSX from 'xlsx-js-style';
 import { unzipSync, strToU8, zipSync } from 'fflate';
 
-type ProfTab = 'home' | 'profile' | 's1' | 's2' | 'card' | 'results' | 'schedule' | 'thesis' | 'disciplinary' | 'makeup' | 'tutorat' | 'tutorat_review' | 'absences' | 'pchecks' | 'committee' | 'thesis_req' | 'amirak' | 'field_opinion' | 'field_opinions_view' | 'supervision';
+type ProfTab = 'home' | 'profile' | 's1' | 's2' | 'card' | 'results' | 'schedule' | 'thesis' | 'disciplinary' | 'makeup' | 'tutorat' | 'tutorat_review' | 'absences' | 'pchecks' | 'committee' | 'thesis_req' | 'amirak' | 'field_opinion' | 'field_opinions_view' | 'supervision' | 'vacchoice';
 
 function isProfileComplete(p: any): boolean {
   if (!p) return false;
@@ -450,7 +451,9 @@ export default function ProfessorDashboard() {
   const [sup, setSup] = useState<SupItem[] | null>(null);
   useEffect(() => {
     supabase.rpc('exam_my_supervision').then(({ data }) => { if (data?.published) setSup(data.items || []); });
+    supabase.rpc('exam_vac_choice_get').then(({ data }) => { if (data?.eligible && (data.days || []).length && (data.open || data.submitted_at)) setVacChoice(data); });
   }, []);
+  const [vacChoice, setVacChoice] = useState<any>(null);
 
   // اختيار المذكرات: يظهر حين يشغّله المشرف العام
   useEffect(() => {
@@ -547,6 +550,16 @@ export default function ProfessorDashboard() {
           </div>
         )}
         <CommitteeMeetingCard depts={committeeDepts} />
+        {vacChoice && tab !== 'vacchoice' && (
+          <div className={`mb-4 rounded-2xl border-2 bg-white px-4 py-3.5 flex items-center gap-3 flex-wrap ${vacChoice.submitted_at ? 'border-green-200' : 'border-[#c9a227]/60'}`}>
+            <span className="text-2xl shrink-0">✍️</span>
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-bold text-[#1a3a6b]">اختيار حصص الحراسة — امتحانات السداسي الأول</p>
+              <p className="text-xs text-gray-500 mt-0.5">{vacChoice.submitted_at ? `أرسلت اختيارك (${(vacChoice.chosen || []).length} حصة)` : '12 حصة على الأقل، توزعها كما تشاء'}</p>
+            </div>
+            <button onClick={() => setTab('vacchoice')} className="shrink-0 bg-[#c9a227] text-white rounded-xl px-4 py-2 text-xs font-bold">{vacChoice.submitted_at ? 'عرض / تعديل' : 'اختيار الحصص'}</button>
+          </div>
+        )}
         {sup && tab !== 'supervision' && (
           <div className="mb-4 rounded-2xl border-2 border-[#c9a227]/40 bg-white px-4 py-3.5 flex items-center gap-3 flex-wrap">
             <span className="text-2xl shrink-0">🗓️</span>
@@ -644,6 +657,7 @@ export default function ProfessorDashboard() {
         {tab === 'card' && <WishCard prof={profData} />}
         {tab === 'results' && profData && resultsPublished && <AssignmentCard prof={profData} />}
         {tab === 'schedule' && profData && <ProfScheduleTab prof={profData} />}
+        {tab === 'vacchoice' && vacChoice && <VacChoiceTab onDone={() => { supabase.rpc('exam_vac_choice_get').then(({ data }) => setVacChoice(data)); }} />}
         {tab === 'supervision' && sup && <ProfSupervisionTab items={sup} name={profData ? `${profData.last_name || ''} ${profData.first_name || ''}`.trim() : ''} />}
         {tab === 'absences' && profData && <AbsencesHub prof={profData} />}
         {tab === 'pchecks' && pcVisible && <ProfChecksMine />}
