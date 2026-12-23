@@ -135,7 +135,7 @@ begin
   -- كل الدائمين يُوزَّعون بالتساوي: T أيام لكل واحد، والفائض يتوزع على الأيام بالتناسب
   v_T := ceil(v_sneed::numeric / v_np);
   v_extra := v_np * v_T - v_sneed;
-  update t_day set slots = need;
+  update t_day set slots = need where true;
   while v_extra > 0 loop
     update t_day set slots = slots + 1
      where day = (select day from t_day where slots < v_np order by slots::numeric / greatest(need, 1), day limit 1);
