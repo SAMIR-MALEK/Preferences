@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../../lib/supabase';
-import { escHtml, fmtDay } from '../../lib/attendance';
+import { escHtml, fmtDay, fetchAll } from '../../lib/attendance';
 import ExamExclusionsTab from './ExamExclusionsTab';
 import { periodFull } from '../../lib/examPeriods';
 import { printAttendance, excelAttendance, printConduct, printHandover, PCtx } from '../../lib/examPrint';
@@ -214,7 +214,7 @@ export default function AdminExamStudentsPage() {
     const exams = printExams();
     if (!exams.length) { report('لا يوجد امتحان مبرمج لهذا الاختيار في البرنامج اليومي'); return; }
     const dates = [...new Set(exams.map(e => e.exam_date))];
-    const { data } = await supabase.from('exam_room_supervisors').select('exam_date,period_number,room_id,professor_id,is_leading').in('exam_date', dates).eq('is_leading', false);
+    const data = await fetchAll(() => supabase.from('exam_room_supervisors').select('exam_date,period_number,room_id,professor_id,is_leading').in('exam_date', dates).eq('is_leading', false).order('exam_date').order('room_id').order('professor_id'));
     const rows = (data || []).filter((r: any) => !period || r.period_number === period);
     const names = await namesOf([...new Set(rows.map((r: any) => r.professor_id))]);
     report(printConduct(printCtx(), exams, (d, rid) => rows.filter((r: any) => r.exam_date === d && r.room_id === rid).map((r: any) => names.get(r.professor_id) || '')));
