@@ -555,7 +555,7 @@ export default function ProfessorDashboard() {
             <span className="text-2xl shrink-0">✍️</span>
             <div className="flex-1 min-w-0">
               <p className="text-sm font-bold text-[#1a3a6b]">اختيار أيام الحراسة — امتحانات السداسي الأول</p>
-              <p className="text-xs text-gray-500 mt-0.5">{vacChoice.submitted_at ? `أرسلت اختيارك (${new Set((vacChoice.chosen || []).map((c: any) => c.date)).size} أيام)` : '3 أيام على الأقل، تختارها كما تشاء'}</p>
+              <p className="text-xs text-gray-500 mt-0.5">{vacChoice.submitted_at ? `أرسلت اختيارك (${new Set((vacChoice.chosen || []).map((c: any) => c.date)).size} أيام)` : '4 أيام على الأقل، تختارها كما تشاء'}</p>
             </div>
             <button onClick={() => setTab('vacchoice')} className="shrink-0 bg-[#c9a227] text-white rounded-xl px-4 py-2 text-xs font-bold">{vacChoice.submitted_at ? 'عرض / تعديل' : 'اختيار الأيام'}</button>
           </div>
