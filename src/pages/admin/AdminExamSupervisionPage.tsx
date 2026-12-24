@@ -100,7 +100,7 @@ export default function AdminExamSupervisionPage() {
     setBusy(true); setMsg(null);
     const { data, error } = await supabase.rpc('exam_build_supervision');
     if (error) setMsg({ ok: false, text: error.message });
-    else { setResult(data); setMsg({ ok: !(data.warnings || []).length, text: `تم التوزيع: ${data.permanents} أستاذا دائما، ${data.days} يوما — كل دائم بين ${data.min_days} و${data.max_days} أيام؛ المؤقتون: ${data.vacataire_slots} حراسة.` }); await loadSups(); setTab('results'); }
+    else { setResult(data); setMsg({ ok: !(data.warnings || []).length, text: `تم التوزيع: ${data.permanents} أستاذا دائما، ${data.days} أيام — كل دائم بين ${data.min_days} و${data.max_days} أيام${data.week2_three != null ? ` (3+2: ${data.permanents - data.week2_three}، 2+3: ${data.week2_three})` : ''}؛ المؤقتون: ${data.vacataire_slots} حراسة.` }); await loadSups(); setTab('results'); }
     setBusy(false);
   }
 
@@ -147,14 +147,18 @@ export default function AdminExamSupervisionPage() {
     for (const s of sups) {
       if (!m.has(s.professor_id)) m.set(s.professor_id, { days: new Set(), t: { 'مدرج': 0, 'قاعة محاضرات': 0, 'قاعة': 0 }, lead: 0 });
       const x = m.get(s.professor_id)!;
+      x.days.add(s.exam_date);   // يوم المسؤولية يوم عمل كامل
       if (s.is_leading) { x.lead++; continue; }
-      x.days.add(s.exam_date);
       const ty = roomById.get(s.room_id)?.type || 'قاعة';
       x.t[ty in x.t ? ty : 'قاعة']++;
     }
-    return [...m.entries()].map(([id, v]) => ({ id, name: pname(id), vac: isVac(profById.get(id)), days: v.days.size, madraj: v.t['مدرج'], mohadarat: v.t['قاعة محاضرات'], qaaa: v.t['قاعة'], lead: v.lead }))
+    const firstDay = days[0]?.date;
+    const sunday = firstDay ? (() => { const [y, mo, d] = firstDay.split('-').map(Number); const t = new Date(y, mo - 1, d); t.setDate(t.getDate() - t.getDay()); return t; })() : null;
+    const weekOf = (iso: string) => { if (!sunday) return 1; const [y, mo, d] = iso.split('-').map(Number); return Math.floor((new Date(y, mo - 1, d).getTime() - sunday.getTime()) / (7 * 864e5)) + 1; };
+    return [...m.entries()].map(([id, v]) => ({ id, name: pname(id), vac: isVac(profById.get(id)), days: v.days.size,
+      split: `${[...v.days].filter(d => weekOf(d) === 1).length}+${[...v.days].filter(d => weekOf(d) !== 1).length}`, madraj: v.t['مدرج'], mohadarat: v.t['قاعة محاضرات'], qaaa: v.t['قاعة'], lead: v.lead }))
       .sort((a, b) => Number(a.vac) - Number(b.vac) || b.days - a.days || a.name.localeCompare(b.name, 'ar'));
-  }, [sups, profById, roomById]);
+  }, [sups, profById, roomById, days]);
   const idlePerms = permanents.filter(p => !fairness.some(f => f.id === p.id && f.days > 0));
 
   // ─── الطباعة ───
@@ -223,7 +227,7 @@ export default function AdminExamSupervisionPage() {
       <div className="flex items-end justify-between flex-wrap gap-3">
         <div>
           <h2 className="font-bold text-[#1a3a6b] text-lg">الحراسة</h2>
-          <p className="text-xs text-gray-500">دائم واحد فقط في كل قاعة، يوما كاملا وبالتساوي؛ باقي العدد (المدرج 3، قاعة المحاضرات 2) للمؤقتين في أيامهم، وما لم يُغطَّ يظهر «؟».</p>
+          <p className="text-xs text-gray-500">كل دائم 5 أيام بالضبط (3 في أسبوع و2 في الآخر، يوم المسؤولية يُحسب)، ودائم واحد على الأقل في كل قاعة؛ باقي العدد (المدرج 3، قاعة المحاضرات 2) للمؤقتين في أيامهم، وما لم يُغطَّ يظهر «؟».</p>
         </div>
         <div className="flex gap-2 flex-wrap">
           {isAdmin && (
@@ -319,12 +323,13 @@ export default function AdminExamSupervisionPage() {
         <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-x-auto">
           {idlePerms.length > 0 && sups.length > 0 && <p className="text-xs text-amber-700 bg-amber-50 px-4 py-2">دائمون بلا حراسة: {idlePerms.map(p => `${p.last_name} ${p.first_name}`).join('، ')}</p>}
           <table className="w-full text-sm">
-            <thead className="bg-gray-50 text-xs text-gray-500"><tr><th className="px-3 py-2 text-right">الأستاذ</th><th className="px-3 py-2">الأيام</th><th className="px-3 py-2">مدرج</th><th className="px-3 py-2">ق. محاضرات</th><th className="px-3 py-2">قاعة</th><th className="px-3 py-2">مسؤول مقياس</th></tr></thead>
+            <thead className="bg-gray-50 text-xs text-gray-500"><tr><th className="px-3 py-2 text-right">الأستاذ</th><th className="px-3 py-2">الأيام</th><th className="px-3 py-2">أسبوع 1+2</th><th className="px-3 py-2">مدرج</th><th className="px-3 py-2">ق. محاضرات</th><th className="px-3 py-2">قاعة</th><th className="px-3 py-2">مسؤول مقياس</th></tr></thead>
             <tbody className="divide-y divide-gray-50">
               {fairness.map(f => (
                 <tr key={f.id} className={f.vac ? 'bg-amber-50/40' : ''}>
                   <td className="px-3 py-1.5">{f.name}{f.vac && <span className="text-[10px] text-amber-700 mr-1">مؤقت</span>}</td>
-                  <td className="px-3 py-1.5 text-center font-bold">{f.days}</td>
+                  <td className={`px-3 py-1.5 text-center font-bold ${!f.vac && f.days !== 5 ? 'text-red-600' : ''}`}>{f.days}</td>
+                  <td className={`px-3 py-1.5 text-center ${!f.vac && f.split !== '3+2' && f.split !== '2+3' ? 'text-red-600 font-bold' : 'text-gray-600'}`}>{f.split}</td>
                   <td className="px-3 py-1.5 text-center">{f.madraj}</td><td className="px-3 py-1.5 text-center">{f.mohadarat}</td><td className="px-3 py-1.5 text-center">{f.qaaa}</td>
                   <td className="px-3 py-1.5 text-center text-gray-500">{f.lead || ''}</td>
                 </tr>
