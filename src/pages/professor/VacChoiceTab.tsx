@@ -3,7 +3,7 @@ import { supabase } from '../../lib/supabase';
 import { fmtDay } from '../../lib/attendance';
 import { periodTime } from '../../lib/examPeriods';
 
-// اختيار المؤقت لأيام الحراسة: 3 أيام على الأقل (اليوم كله)، التزام يُراعى في تكليف السداسي الثاني.
+// اختيار المؤقت لأيام الحراسة: 4 أيام على الأقل (اليوم كله)، التزام يُراعى في تكليف السداسي الثاني.
 const DAYS = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 const dayName = (iso: string) => { const [y, m, d] = iso.split('-').map(Number); return DAYS[new Date(y, m - 1, d).getDay()]; };
 
@@ -22,7 +22,7 @@ export default function VacChoiceTab({ onDone }: { onDone?: () => void }) {
   if (!info) return <p className="text-sm text-gray-400 text-center py-8">جارٍ التحميل…</p>;
   if (!info.eligible) return <p className="text-sm text-gray-400 text-center py-8">هذا الفضاء للأساتذة المؤقتين.</p>;
 
-  const min = info.min_days || 3;
+  const min = info.min_days || 4;
   const days: { date: string; periods: number[] }[] = info.days || [];
   const chosenDays = new Set([...sel].map(k => k.split('|')[0]));
   const n = chosenDays.size;

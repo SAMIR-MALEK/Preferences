@@ -216,7 +216,7 @@ export default function AdminExamSupervisionPage() {
       <div className="flex items-end justify-between flex-wrap gap-3">
         <div>
           <h2 className="font-bold text-[#1a3a6b] text-lg">الحراسة</h2>
-          <p className="text-xs text-gray-500">الحد الأدنى: مدرج 3، قاعة محاضرات 2، قاعة 1 — وفي كل قاعة أستاذ دائم. الدائم يحرس يوما كاملا، والمؤقت يحرس في الحصص التي اختارها.</p>
+          <p className="text-xs text-gray-500">الحد الأدنى: مدرج 3، قاعة محاضرات 2، قاعة 1 — وفي كل قاعة أستاذ دائم. المؤقتون أولا في أيامهم (المقعدان الثاني والثالث في المدرج، والثاني في قاعة المحاضرات)، والدائمون ما بقي، يوما كاملا وبالتساوي.</p>
         </div>
         <div className="flex gap-2 flex-wrap">
           {isAdmin && (
@@ -328,7 +328,7 @@ export default function AdminExamSupervisionPage() {
         <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
           <div className="flex items-center gap-2 flex-wrap px-4 py-3 border-b border-gray-100">
             <Users className="w-4 h-4 text-gray-400" />
-            <p className="text-xs text-gray-600 flex-1">المؤقتون الذين يدرّسون يختارون من فضائهم 3 أيام على الأقل (التزام، اليوم كاملا). يُكلَّف كل واحد في كل يوم اختاره. لمن لم يختر: ظلّل له يدويا («ي» = اليوم كله).</p>
+            <p className="text-xs text-gray-600 flex-1">المؤقتون الذين يدرّسون يختارون من فضائهم 4 أيام على الأقل (التزام، اليوم كاملا). يُكلَّف كل واحد في كل يوم اختاره. لمن لم يختر: اضغط على أيامه يدويا.</p>
             <div className="relative"><Search className="w-3.5 h-3.5 text-gray-400 absolute right-2 top-2" />
               <input value={vacQ} onChange={e => setVacQ(e.target.value)} placeholder="بحث" className="border border-gray-200 rounded-lg pr-7 pl-2 py-1 text-xs w-40" /></div>
           </div>
@@ -357,7 +357,7 @@ export default function AdminExamSupervisionPage() {
                     <tr key={v.id}>
                       <td className="px-3 py-1.5 sticky right-0 bg-white font-medium">
                         {v.last_name} {v.first_name}{allExempt.has(v.id) && <span className="text-[10px] text-red-600 mr-1">معفى</span>}
-                        <span className={`block text-[10px] font-normal ${daysOf(v.id) >= 3 ? 'text-green-700' : 'text-amber-700'}`}>
+                        <span className={`block text-[10px] font-normal ${daysOf(v.id) >= 4 ? 'text-green-700' : 'text-amber-700'}`}>
                           {daysOf(v.id)} أيام ({slotsOf(v.id)} حصة){subOf(v.id)?.submitted_at ? ` · أرسل ${fmtDay(subOf(v.id)!.submitted_at!)}` : ' · لم يرسل'}
                         </span>
                       </td>
@@ -366,13 +366,8 @@ export default function AdminExamSupervisionPage() {
                         return (
                           <td key={d.date} className="px-1.5 py-1 text-center">
                             <div className="flex gap-0.5 justify-center">
-                              {d.periods.length > 1 && <button disabled={!isAdmin} onClick={() => setDayAll(v.id, d.date, d.periods, !all)} title="اليوم كله"
-                                className={`w-5 h-6 rounded text-[10px] font-bold ${all ? 'bg-[#1a3a6b] text-white' : 'bg-gray-100 text-gray-400'}`}>ي</button>}
-                              {d.periods.map(p => {
-                                const on = avail.has(`${v.id}|${d.date}|${p}`);
-                                return <button key={p} disabled={!isAdmin} onClick={() => toggleAvail(v.id, d.date, p)}
-                                  className={`w-6 h-6 rounded text-[10px] font-bold ${on ? 'bg-[#c9a227] text-white' : 'bg-gray-100 text-gray-400'}`}>{p}</button>;
-                              })}
+                              <button disabled={!isAdmin} onClick={() => setDayAll(v.id, d.date, d.periods, !all)} title="اليوم كاملا"
+                                className={`w-10 h-7 rounded text-[11px] font-bold ${all ? 'bg-[#c9a227] text-white' : 'bg-gray-100 text-gray-400'}`}>{all ? '✓' : '—'}</button>
                             </div>
                           </td>
                         );
@@ -383,7 +378,7 @@ export default function AdminExamSupervisionPage() {
               </table>
             </div>
           )}
-          <p className="text-[11px] text-gray-400 px-4 py-2">«ي»: اليوم كله. الأرقام: الفترات المبرمجة في ذلك اليوم.</p>
+          <p className="text-[11px] text-gray-400 px-4 py-2">الاختيار باليوم كاملا (كل فترات ذلك اليوم).</p>
         </div>
       )}
 
