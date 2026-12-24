@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../../lib/supabase';
-import { escHtml, fmtDay } from '../../lib/attendance';
+import { escHtml, fmtDay, fetchAll } from '../../lib/attendance';
 import { periodFull } from '../../lib/examPeriods';
 import { Loader2, ShieldCheck, Users, Play, Printer, AlertTriangle, CheckCircle, X, Plus, Search } from 'lucide-react';
 
@@ -40,8 +40,11 @@ export default function AdminExamSupervisionPage() {
   const [deadline, setDeadline] = useState('');
 
   async function loadSups() {
-    const { data } = await supabase.from('exam_room_supervisors').select('exam_date,period_number,room_id,professor_id,is_leading');
-    setSups(data || []);
+    // أكثر من 1000 سطر: قراءة بالصفحات (Supabase يرجع 1000 سطر على الأكثر في الطلب الواحد)
+    const data = await fetchAll<Sup>(() => supabase.from('exam_room_supervisors')
+      .select('exam_date,period_number,room_id,professor_id,is_leading')
+      .order('exam_date').order('period_number').order('room_id').order('professor_id'));
+    setSups(data);
   }
 
   async function load() {
@@ -52,7 +55,7 @@ export default function AdminExamSupervisionPage() {
       supabase.from('exam_level_period').select('level_id,period_number'),
       supabase.from('exam_supervision_exempt').select('professor_id,reason'),
       supabase.rpc('exam_excluded_professors'),
-      supabase.from('exam_vacataire_availability').select('professor_id,exam_date,period_number'),
+      fetchAll(() => supabase.from('exam_vacataire_availability').select('professor_id,exam_date,period_number').order('professor_id').order('exam_date').order('period_number')).then(data => ({ data })),
       supabase.rpc('exam_publication_get'),
     ]);
     setProfs(pr.data || []); setRooms(rm.data || []);
