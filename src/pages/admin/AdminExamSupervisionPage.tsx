@@ -14,6 +14,8 @@ const dayName = (iso: string) => { const [y, m, d] = iso.split('-').map(Number);
 const isVac = (p?: Prof) => (p?.username || '').toUpperCase().startsWith('V');
 const norm = (s: string) => String(s || '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').toLowerCase();
 const TYPE_ORDER: Record<string, number> = { 'مدرج': 0, 'قاعة محاضرات': 1, 'قاعة': 2 };
+const NEED: Record<string, number> = { 'مدرج': 3, 'قاعة محاضرات': 2 };
+const needOf = (type?: string) => NEED[type || ''] ?? 1;
 const toLocalInput = (iso: string) => { const d = new Date(iso); const z = (n: number) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`; };
 
 export default function AdminExamSupervisionPage() {
@@ -179,7 +181,9 @@ export default function AdminExamSupervisionPage() {
           .sort((a, b) => (TYPE_ORDER[roomById.get(a)?.type || ''] ?? 9) - (TYPE_ORDER[roomById.get(b)?.type || ''] ?? 9) || (roomById.get(a)?.name || '').localeCompare(roomById.get(b)?.name || '', 'ar', { numeric: true }));
         return `<h2>${escHtml(periodFull(p))}</h2><table><thead><tr><th style="width:22%">القاعة</th><th>المراقبون</th><th style="width:26%">مسؤول المقياس</th></tr></thead><tbody>${rs.map(rid => {
           const list = ds.filter(s => s.period_number === p && s.room_id === rid);
-          return `<tr><td><b>${escHtml(roomById.get(rid)?.name)}</b></td><td>${list.filter(s => !s.is_leading).map(s => escHtml(pname(s.professor_id))).join('، ')}</td><td>${list.filter(s => s.is_leading).map(s => escHtml(pname(s.professor_id))).join('، ')}</td></tr>`;
+          const reg = list.filter(s => !s.is_leading);
+          const miss = Math.max(0, needOf(roomById.get(rid)?.type) - reg.length);
+          return `<tr><td><b>${escHtml(roomById.get(rid)?.name)}</b></td><td>${[...reg.map(s => escHtml(pname(s.professor_id))), ...Array(miss).fill('<b>؟</b>')].join('، ')}</td><td>${list.filter(s => s.is_leading).map(s => escHtml(pname(s.professor_id))).join('، ')}</td></tr>`;
         }).join('')}</tbody></table>`;
       }).join('')}</div>`;
     }).join('');
@@ -219,7 +223,7 @@ export default function AdminExamSupervisionPage() {
       <div className="flex items-end justify-between flex-wrap gap-3">
         <div>
           <h2 className="font-bold text-[#1a3a6b] text-lg">الحراسة</h2>
-          <p className="text-xs text-gray-500">الحد الأدنى: مدرج 3، قاعة محاضرات 2، قاعة 1 — وفي كل قاعة أستاذ دائم. المؤقتون أولا في أيامهم (المقعدان الثاني والثالث في المدرج، والثاني في قاعة المحاضرات)، والدائمون ما بقي، يوما كاملا وبالتساوي.</p>
+          <p className="text-xs text-gray-500">دائم واحد فقط في كل قاعة، يوما كاملا وبالتساوي؛ باقي العدد (المدرج 3، قاعة المحاضرات 2) للمؤقتين في أيامهم، وما لم يُغطَّ يظهر «؟».</p>
         </div>
         <div className="flex gap-2 flex-wrap">
           {isAdmin && (
@@ -294,6 +298,9 @@ export default function AdminExamSupervisionPage() {
                               <button key={s.professor_id} onClick={() => isAdmin && setReplace({ sup: s, q: '' })} title={isAdmin ? 'تبديل' : ''}
                                 className={`text-xs rounded-lg px-2 py-1 border ${isVac(profById.get(s.professor_id)) ? 'bg-amber-50 border-amber-200 text-amber-800' : 'bg-blue-50 border-blue-100 text-[#1a3a6b]'}`}>{pname(s.professor_id)}</button>
                             ))}
+                            {Array.from({ length: Math.max(0, needOf(roomById.get(rid)?.type) - regular.length) }).map((_, k) => (
+                              <span key={'q' + k} title="ينقص مؤقت" className="text-xs rounded-lg px-2.5 py-1 border border-dashed border-amber-400 text-amber-600 font-bold">؟</span>
+                            ))}
                             {list.filter(s => s.is_leading).map(s => <span key={'l' + s.professor_id} className="text-xs rounded-lg px-2 py-1 bg-gray-800 text-white">مسؤول: {pname(s.professor_id)}</span>)}
                           </div>
                         </div>
@@ -303,7 +310,7 @@ export default function AdminExamSupervisionPage() {
                 </div>
               );
             })}
-            <p className="text-[11px] text-gray-400">أزرق: دائم — أصفر: مؤقت — أسود: مسؤول المقياس. {isAdmin ? 'اضغط على اسم مراقب لتبديله.' : ''}</p>
+            <p className="text-[11px] text-gray-400">أزرق: دائم — أصفر: مؤقت — «؟»: ينقص مؤقت — أسود: مسؤول المقياس. {isAdmin ? 'اضغط على اسم مراقب لتبديله.' : ''}</p>
           </div>
         )
       )}
