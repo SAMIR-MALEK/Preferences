@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { periodTime } from '../../lib/examPeriods';
+
+// هامش التجاوز المقبول في المحل: 5% (محل 50 → 52)
+const capT = (c?: number | null) => Math.floor((c || 0) * 1.05);
 import { Loader2, AlertTriangle, Shuffle, ChevronDown, Wand2, RotateCcw, LayoutGrid } from 'lucide-react';
 
 // الإعداد لامتحانات السداسي الأول: فترة ثابتة لكل مستوى، وقاعات ثابتة لكل (مستوى+مجموعة).
@@ -144,7 +147,7 @@ export default function AdminExamSetupPage() {
 
   const sectionShort = (levelId: string, sec: number, n: number) => {
     const ids = roomAssign[`${levelId}:${sec}`] || [];
-    return rooms.filter(r => ids.includes(r.id)).reduce((t, r) => t + (r.exam_capacity || 0), 0) < n;
+    return rooms.filter(r => ids.includes(r.id)).reduce((t, r) => t + capT(r.exam_capacity), 0) < n;
   };
 
   // ─── ملخص الفترات واقتراح التوزيع ───
@@ -174,7 +177,9 @@ export default function AdminExamSetupPage() {
   // لا تُعطى قاعة كبيرة لمجموعة يكفي باقيها قاعة من الصنف الموالي. لا تجتمع مجموعتان في قاعة.
   // لا يمس المجموعات التي اختيرت قاعاتها، ولا يأخذ قاعاتها في نفس الفترة.
   const TIERS = ['مدرج', 'قاعة محاضرات', 'قاعة'];
+  const SMALL_GROUP = 45, MIN_PER_ROOM = 15;
   const tierOf = (r: Room) => { const i = TIERS.indexOf(r.type); return i < 0 ? TIERS.length : i; };
+  // القواعد: هامش تجاوز 5%؛ المجموعة الصغيرة (≤ 45) في محل واحد (قاعة أو قاعة محاضرات)؛ لا محل لأقل من 15 طالبا
   function proposeRooms() {
     const plans: RoomPlan[] = [];
     const free: Record<number, string[]> = {};
@@ -194,6 +199,16 @@ export default function AdminExamSetupPage() {
         }
       }
       if (!todo.length) continue;
+      // 1) المجموعات الصغيرة أولا: أصغر محل واحد يسعها (بالهامش)، دون المدرجات
+      for (const x of todo.filter(y => y.n > 0 && y.n <= SMALL_GROUP).sort((a, b) => b.n - a.n)) {
+        const one = usable.filter(r => !used.has(r.id) && r.type !== 'مدرج' && capT(r.exam_capacity) >= x.n)
+          .sort((a, b) => cap(a) - cap(b) || a.name.localeCompare(b.name, 'ar', { numeric: true }))[0];
+        if (one) { x.rooms.push(one.id); x.left = 0; used.add(one.id); }
+      }
+      // البقايا القليلة: لا محل جديد إذا كان هامش محلات المجموعة يسعها
+      const absorbed = (x: { left: number; rooms: string[] }) =>
+        x.left > 0 && x.left < MIN_PER_ROOM && x.rooms.length > 0 &&
+        x.rooms.reduce((t, id) => { const r = rooms.find(z => z.id === id); return t + (r ? capT(r.exam_capacity) - (r.exam_capacity || 0) : 0); }, 0) >= x.left;
       for (let t = 0; t <= TIERS.length; t++) {
         const pool = () => usable.filter(r => !used.has(r.id) && tierOf(r) === t);
         const laterFits = (need: number) => usable.some(r => !used.has(r.id) && tierOf(r) > t && cap(r) >= need);
@@ -201,7 +216,7 @@ export default function AdminExamSetupPage() {
         while (true) {
           const pl = pool();
           if (!pl.length) break;
-          const cand = todo.filter(x => x.left > 0 && !(t < TIERS.length && laterFits(x.left)));
+          const cand = todo.filter(x => x.left > 0 && !absorbed(x) && !(t < TIERS.length && laterFits(x.left)));
           if (!cand.length) break;
           // العدل: الأقل حصولا على هذا الصنف أولا، ثم الأكثر حاجة، ثم ترتيب المستوى والمجموعة
           // القاعات العادية: مجموعة بعد مجموعة، بقاعات متتالية بالترقيم (نفس الرواق)
@@ -216,7 +231,7 @@ export default function AdminExamSetupPage() {
           x.rooms.push(r.id); x.perTier[t]++; x.left -= cap(r); used.add(r.id);
         }
       }
-      for (const x of todo) plans.push({ key: x.key, period: p, students: x.n, rooms: x.rooms, short: Math.max(0, x.left) });
+      for (const x of todo) plans.push({ key: x.key, period: p, students: x.n, rooms: x.rooms, short: absorbed(x) ? 0 : Math.max(0, x.left) });
       free[p] = usable.filter(r => !used.has(r.id)).map(r => r.id);
     }
     for (const l of levels) if (!periods[l.id] && (sectionsByLevel[l.id] || []).length) skipped.push(levelName(l.id));
@@ -423,7 +438,7 @@ export default function AdminExamSetupPage() {
                 <p className="text-xs font-bold text-[#1a3a6b]">الفترة {p}{short.length ? <span className="text-red-600"> — {short.length} مجموعة لم تكفها القاعات</span> : null}</p>
                 <div className="divide-y divide-gray-50 text-xs">
                   {pls.map(pl => {
-                    const cap = pl.rooms.reduce((s, id) => s + (rooms.find(r => r.id === id)?.exam_capacity || 0), 0);
+                    const cap = pl.rooms.reduce((s, id) => s + (rooms.find(r => r.id === id)?.exam_capacity || 0), 0);  // الطاقة (يُقبل تجاوز 5%)
                     return (
                       <div key={pl.key} className={`flex justify-between gap-3 py-1.5 ${pl.short ? 'text-red-700' : ''}`}>
                         <span className="font-medium shrink-0">{keyLabel(pl.key)} <span className="text-gray-400">({pl.students})</span></span>
@@ -477,7 +492,7 @@ export default function AdminExamSetupPage() {
               const key = `${level.id}:${s.section}`;
               const assigned = roomAssign[key] || [];
               const totalCap = rooms.filter(r => assigned.includes(r.id)).reduce((sum, r) => sum + (r.exam_capacity || 0), 0);
-              const short = totalCap < s.student_count;
+              const short = rooms.filter(r => assigned.includes(r.id)).reduce((sum, r) => sum + capT(r.exam_capacity), 0) < s.student_count;
               return (
                 <div key={key} className="border-t border-gray-100 pt-3 space-y-2">
                   <div className="flex items-center justify-between flex-wrap gap-2">
