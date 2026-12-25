@@ -8,7 +8,7 @@ import { Loader2, ShieldCheck, Users, Play, Printer, AlertTriangle, CheckCircle,
 type Prof = { id: string; last_name: string; first_name: string; username: string | null; is_active: boolean | null };
 type Sup = { exam_date: string; period_number: number; room_id: string; professor_id: string; is_leading: boolean };
 type Room = { id: string; name: string; type: string };
-type Tab = 'results' | 'byprof' | 'fairness' | 'vacataires' | 'exempt';
+type Tab = 'results' | 'byprof' | 'byroom' | 'bygroup' | 'fairness' | 'vacataires' | 'exempt';
 const DAYS = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 const dayName = (iso: string) => { const [y, m, d] = iso.split('-').map(Number); return DAYS[new Date(y, m - 1, d).getDay()]; };
 const isVac = (p?: Prof) => (p?.username || '').toUpperCase().startsWith('V');
@@ -31,6 +31,13 @@ export default function AdminExamSupervisionPage() {
   const [examAt, setExamAt] = useState<Map<string, string[]>>(new Map()); // `${date}|${period}|${room}` → «المستوى م1 — المقياس»
   const [profSel, setProfSel] = useState('');
   const [profQ, setProfQ] = useState('');
+  // للعرض حسب القاعة وحسب المستوى/المجموعة
+  type PRow = { date: string; period: number; level_id: string; section: number; module: string; rooms: string[] };
+  const [progRows, setProgRows] = useState<PRow[]>([]);
+  const [lvNames, setLvNames] = useState<Map<string, string>>(new Map());
+  const [roomSel, setRoomSel] = useState('');
+  const [grpLevel, setGrpLevel] = useState('');
+  const [grpSection, setGrpSection] = useState(0);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -94,6 +101,11 @@ export default function AdminExamSupervisionPage() {
       }
     }
     setExamAt(ea);
+    setLvNames(lvName as Map<string, string>);
+    setProgRows((dp.data || []).filter((r: any) => per.get(r.level_id)).map((r: any) => ({
+      date: r.exam_date, period: per.get(r.level_id) as number, level_id: r.level_id, section: r.section,
+      module: (mdName.get(r.module_id) as string) || '', rooms: roomsOf.get(`${r.level_id}|${r.section}`) || [],
+    })).sort((a: PRow, b: PRow) => a.date.localeCompare(b.date)));
     const vl = await supabase.rpc('exam_vac_admin_list');
     if (vl.data) { setVacList(vl.data); if (vl.data.deadline) setDeadline(toLocalInput(vl.data.deadline)); }
     await loadSups();
@@ -244,6 +256,41 @@ export default function AdminExamSupervisionPage() {
       <style>.blk{page-break-inside:avoid;margin-bottom:14px}h2{background:#f0f0f0;padding:4px 6px}</style>`);
   }
 
+  // ─── حسب القاعة ───
+  const supNames = (d: string, p: number, rid: string, leading: boolean) =>
+    sups.filter(x => x.exam_date === d && x.period_number === p && x.room_id === rid && x.is_leading === leading).map(x => pname(x.professor_id));
+  const missingIn = (d: string, p: number, rid: string) => Math.max(0, needOf(roomById.get(rid)?.type) - supNames(d, p, rid, false).length);
+  function roomSlots(rid: string) {
+    const keys = [...new Set(sups.filter(x => x.room_id === rid).map(x => `${x.exam_date}|${x.period_number}`))];
+    for (const r of progRows) if (r.rooms.includes(rid)) keys.push(`${r.date}|${r.period}`);
+    return [...new Set(keys)].map(k => { const [d, p] = k.split('|'); return { d, p: Number(p) }; })
+      .sort((a, b) => a.d.localeCompare(b.d) || a.p - b.p);
+  }
+  function roomHtml(rid: string) {
+    const rows = roomSlots(rid).map(({ d, p }) => `<tr><td>${escHtml(dayName(d))} ${escHtml(fmtDay(d))}</td><td class="c">${p}<br><small dir="ltr">${periodTime(p)}</small></td>
+      <td>${escHtml((examAt.get(`${d}|${p}|${rid}`) || []).join(' / '))}</td>
+      <td>${[...supNames(d, p, rid, false).map(escHtml), ...Array(missingIn(d, p, rid)).fill('<b>؟</b>')].join('، ')}</td>
+      <td>${escHtml(supNames(d, p, rid, true).join('، '))}</td></tr>`).join('');
+    return `<div class="blk"><h2>${escHtml(roomById.get(rid)?.name)} <small>(${escHtml(roomById.get(rid)?.type)})</small></h2>
+      <table><thead><tr><th style="width:17%">اليوم</th><th class="c" style="width:10%">الفترة</th><th style="width:28%">المستوى والمجموعة — المقياس</th><th>المراقبون</th><th style="width:16%">مسؤول المقياس</th></tr></thead><tbody>${rows || '<tr><td colspan="5" class="c">لا امتحانات</td></tr>'}</tbody></table></div>`;
+  }
+  function printRooms(ids: string[]) {
+    openPrint('الحراسة حسب القاعة', `<div class="sheet">${HEAD}<h1>الحراسة حسب القاعة</h1>${ids.map(roomHtml).join('')}</div>
+      <style>.blk{page-break-inside:avoid;margin-bottom:14px}h2{background:#f0f0f0;padding:4px 6px}</style>`, true);
+  }
+  // ─── حسب المستوى والمجموعة ───
+  function groupRows(levelId: string, section: number) { return progRows.filter(r => r.level_id === levelId && (!section || r.section === section)); }
+  function groupHtml(levelId: string, section: number) {
+    const rows = groupRows(levelId, section).map(r => r.rooms
+      .slice().sort((a, b) => (TYPE_ORDER[roomById.get(a)?.type || ''] ?? 9) - (TYPE_ORDER[roomById.get(b)?.type || ''] ?? 9) || (roomById.get(a)?.name || '').localeCompare(roomById.get(b)?.name || '', 'ar', { numeric: true }))
+      .map((rid, i, arr) => `<tr>${i === 0 ? `<td rowspan="${arr.length}">${escHtml(dayName(r.date))} ${escHtml(fmtDay(r.date))}<br><small dir="ltr">${periodTime(r.period)}</small></td><td rowspan="${arr.length}">م${r.section}<br><b>${escHtml(r.module)}</b></td>` : ''}
+        <td><b>${escHtml(roomById.get(rid)?.name)}</b></td>
+        <td>${[...supNames(r.date, r.period, rid, false).map(escHtml), ...Array(missingIn(r.date, r.period, rid)).fill('<b>؟</b>')].join('، ')}</td>
+        ${i === 0 ? `<td rowspan="${arr.length}">${escHtml(supNames(r.date, r.period, rid, true).join('، '))}</td>` : ''}</tr>`).join('')).join('');
+    return `<div class="blk"><h2>${escHtml(lvNames.get(levelId) || '')}${section ? ` — المجموعة ${section}` : ''}</h2>
+      <table><thead><tr><th style="width:15%">اليوم</th><th style="width:20%">المجموعة — المقياس</th><th style="width:14%">القاعة</th><th>المراقبون</th><th style="width:16%">مسؤول المقياس</th></tr></thead><tbody>${rows || '<tr><td colspan="5" class="c">لا امتحانات</td></tr>'}</tbody></table></div>`;
+  }
+
   function printByProfessor() {
     const ids = [...new Set(sups.map(s => s.professor_id))].sort((a, b) => Number(isVac(profById.get(a))) - Number(isVac(profById.get(b))) || pname(a).localeCompare(pname(b), 'ar'));
     const rows = ids.map((id, i) => {
@@ -314,7 +361,7 @@ export default function AdminExamSupervisionPage() {
       )}
 
       <div className="flex gap-1 border-b border-gray-200 overflow-x-auto">
-        {([['results', 'التوزيع'], ['byprof', 'حسب الأستاذ'], ['fairness', 'العدالة'], ['vacataires', `المؤقتون (${vacataires.length})`], ['exempt', `المعفون (${allExempt.size})`]] as [Tab, string][]).map(([k, l]) => (
+        {([['results', 'التوزيع'], ['byprof', 'حسب الأستاذ'], ['byroom', 'حسب القاعة'], ['bygroup', 'حسب المجموعة'], ['fairness', 'العدالة'], ['vacataires', `المؤقتون (${vacataires.length})`], ['exempt', `المعفون (${allExempt.size})`]] as [Tab, string][]).map(([k, l]) => (
           <button key={k} onClick={() => setTab(k)} className={`px-4 py-2 text-sm font-bold border-b-2 -mb-px whitespace-nowrap ${tab === k ? 'border-[#1a3a6b] text-[#1a3a6b]' : 'border-transparent text-gray-500'}`}>{l}</button>
         ))}
       </div>
@@ -429,6 +476,98 @@ export default function AdminExamSupervisionPage() {
                 );
               })}
             </div>
+          </div>
+        );
+      })()}
+
+      {tab === 'byroom' && (() => {
+        const usedRooms = [...new Set([...sups.map(x => x.room_id), ...progRows.flatMap(r => r.rooms)])]
+          .sort((a, b) => (TYPE_ORDER[roomById.get(a)?.type || ''] ?? 9) - (TYPE_ORDER[roomById.get(b)?.type || ''] ?? 9) || (roomById.get(a)?.name || '').localeCompare(roomById.get(b)?.name || '', 'ar', { numeric: true }));
+        const sel = roomSel || usedRooms[0] || '';
+        const slots = sel ? roomSlots(sel) : [];
+        const uniqSup = new Set(sups.filter(x => x.room_id === sel && !x.is_leading).map(x => x.professor_id));
+        return (
+          <div className="space-y-3">
+            <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-3 flex items-center gap-2 flex-wrap">
+              <span className="text-xs font-bold text-gray-600">القاعة:</span>
+              <select value={sel} onChange={e => setRoomSel(e.target.value)} className="border border-gray-200 rounded-lg px-2 py-1.5 text-sm bg-white min-w-[200px]">
+                {usedRooms.map(rid => <option key={rid} value={rid}>{roomById.get(rid)?.name} ({roomById.get(rid)?.type})</option>)}
+              </select>
+              {sel && <span className="text-xs text-gray-500">{slots.length} فترة امتحان · {uniqSup.size} مراقبا مختلفا</span>}
+              <div className="flex gap-2 mr-auto">
+                <button onClick={() => printRooms([sel])} disabled={!sel} className="flex items-center gap-1 bg-[#1a3a6b] text-white px-3 py-1.5 rounded-lg text-xs font-bold"><Printer className="w-3.5 h-3.5" />هذه القاعة</button>
+                <button onClick={() => printRooms(usedRooms)} className="flex items-center gap-1 border border-gray-200 bg-white px-3 py-1.5 rounded-lg text-xs font-bold"><Printer className="w-3.5 h-3.5" />كل القاعات</button>
+              </div>
+            </div>
+            <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-gray-50 text-xs text-gray-500"><tr><th className="px-3 py-2 text-right">اليوم والفترة</th><th className="px-3 py-2 text-right">المستوى والمجموعة — المقياس</th><th className="px-3 py-2 text-right">المراقبون</th><th className="px-3 py-2 text-right">مسؤول المقياس</th></tr></thead>
+                <tbody className="divide-y divide-gray-50">
+                  {slots.map(({ d, p }) => (
+                    <tr key={d + p}>
+                      <td className="px-3 py-2 whitespace-nowrap"><b>{dayName(d)} {fmtDay(d).slice(0, 5)}</b><span className="block text-[11px] text-gray-500">الفترة {p} <span dir="ltr">{periodTime(p)}</span></span></td>
+                      <td className="px-3 py-2 text-xs">{(examAt.get(`${d}|${p}|${sel}`) || []).join(' / ') || '—'}</td>
+                      <td className="px-3 py-2"><div className="flex flex-wrap gap-1">
+                        {sups.filter(x => x.exam_date === d && x.period_number === p && x.room_id === sel && !x.is_leading).map(x => (
+                          <span key={x.professor_id} className={`text-xs rounded px-1.5 py-0.5 ${isVac(profById.get(x.professor_id)) ? 'bg-amber-50 text-amber-800' : 'bg-blue-50 text-[#1a3a6b]'}`}>{pname(x.professor_id)}</span>
+                        ))}
+                        {Array.from({ length: missingIn(d, p, sel) }).map((_, k) => <span key={'q' + k} className="text-xs rounded px-2 py-0.5 border border-dashed border-amber-400 text-amber-600 font-bold">؟</span>)}
+                      </div></td>
+                      <td className="px-3 py-2 text-xs">{supNames(d, p, sel, true).join('، ')}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {!slots.length && <p className="text-center text-xs text-gray-400 py-6">لا امتحانات في هذه القاعة.</p>}
+            </div>
+          </div>
+        );
+      })()}
+
+      {tab === 'bygroup' && (() => {
+        const lvIds = [...new Set(progRows.map(r => r.level_id))].sort((a, b) => (lvNames.get(a) || '').localeCompare(lvNames.get(b) || '', 'ar'));
+        const lv = grpLevel || lvIds[0] || '';
+        const secs = [...new Set(progRows.filter(r => r.level_id === lv).map(r => r.section))].sort((a, b) => a - b);
+        const rows = lv ? groupRows(lv, grpSection) : [];
+        return (
+          <div className="space-y-3">
+            <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-3 flex items-center gap-2 flex-wrap">
+              <select value={lv} onChange={e => { setGrpLevel(e.target.value); setGrpSection(0); }} className="border border-gray-200 rounded-lg px-2 py-1.5 text-sm bg-white min-w-[220px]">
+                {lvIds.map(id => <option key={id} value={id}>{lvNames.get(id)}</option>)}
+              </select>
+              <select value={grpSection} onChange={e => setGrpSection(Number(e.target.value))} className="border border-gray-200 rounded-lg px-2 py-1.5 text-sm bg-white">
+                <option value={0}>كل المجموعات</option>
+                {secs.map(x => <option key={x} value={x}>المجموعة {x}</option>)}
+              </select>
+              <div className="flex gap-2 mr-auto">
+                <button onClick={() => openPrint('الحراسة حسب المجموعة', `<div class="sheet">${HEAD}<h1>الحراسة حسب المستوى والمجموعة</h1>${(grpSection ? [grpSection] : secs).map(x => groupHtml(lv, x)).join('')}</div><style>.blk{page-break-inside:avoid;margin-bottom:14px}h2{background:#f0f0f0;padding:4px 6px}</style>`, true)}
+                  className="flex items-center gap-1 bg-[#1a3a6b] text-white px-3 py-1.5 rounded-lg text-xs font-bold"><Printer className="w-3.5 h-3.5" />طباعة</button>
+                <button onClick={() => openPrint('الحراسة حسب المجموعة', `<div class="sheet">${HEAD}<h1>الحراسة حسب المستوى والمجموعة</h1>${lvIds.flatMap(id => [...new Set(progRows.filter(r => r.level_id === id).map(r => r.section))].sort((a, b) => a - b).map(x => groupHtml(id, x))).join('')}</div><style>.blk{page-break-inside:avoid;margin-bottom:14px}h2{background:#f0f0f0;padding:4px 6px}</style>`, true)}
+                  className="flex items-center gap-1 border border-gray-200 bg-white px-3 py-1.5 rounded-lg text-xs font-bold"><Printer className="w-3.5 h-3.5" />كل المستويات</button>
+              </div>
+            </div>
+            {rows.map(r => (
+              <div key={r.date + r.section} className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+                <div className="px-4 py-2 bg-gray-50 border-b border-gray-100 flex justify-between flex-wrap gap-2">
+                  <p className="text-sm font-bold text-[#1a3a6b]">{dayName(r.date)} {fmtDay(r.date)} — {periodFull(r.period)}</p>
+                  <p className="text-sm text-gray-700">المجموعة {r.section} — <b>{r.module}</b>{supNames(r.date, r.period, r.rooms[0] || '', true).length ? <span className="text-xs text-gray-500"> · مسؤول: {supNames(r.date, r.period, r.rooms[0] || '', true).join('، ')}</span> : null}</p>
+                </div>
+                <div className="divide-y divide-gray-50">
+                  {r.rooms.slice().sort((a, b) => (TYPE_ORDER[roomById.get(a)?.type || ''] ?? 9) - (TYPE_ORDER[roomById.get(b)?.type || ''] ?? 9) || (roomById.get(a)?.name || '').localeCompare(roomById.get(b)?.name || '', 'ar', { numeric: true })).map(rid => (
+                    <div key={rid} className="px-4 py-2 flex items-start gap-3 flex-wrap">
+                      <span className="w-36 shrink-0 text-sm font-bold text-gray-800">{roomById.get(rid)?.name}</span>
+                      <div className="flex-1 flex flex-wrap gap-1">
+                        {sups.filter(x => x.exam_date === r.date && x.period_number === r.period && x.room_id === rid && !x.is_leading).map(x => (
+                          <span key={x.professor_id} className={`text-xs rounded px-1.5 py-0.5 ${isVac(profById.get(x.professor_id)) ? 'bg-amber-50 text-amber-800' : 'bg-blue-50 text-[#1a3a6b]'}`}>{pname(x.professor_id)}</span>
+                        ))}
+                        {Array.from({ length: missingIn(r.date, r.period, rid) }).map((_, k) => <span key={'q' + k} className="text-xs rounded px-2 py-0.5 border border-dashed border-amber-400 text-amber-600 font-bold">؟</span>)}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+            {!rows.length && <p className="text-sm text-gray-400 bg-white rounded-2xl border border-gray-100 p-8 text-center">لا امتحانات مبرمجة لهذا الاختيار.</p>}
           </div>
         );
       })()}
