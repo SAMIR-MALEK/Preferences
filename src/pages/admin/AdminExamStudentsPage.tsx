@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { escHtml, fmtDay, fetchAll } from '../../lib/attendance';
 import ExamExclusionsTab from './ExamExclusionsTab';
+import ExamAppealsTab from './ExamAppealsTab';
 import { periodFull } from '../../lib/examPeriods';
 import { printAttendance, excelAttendance, printConduct, printHandover, PCtx } from '../../lib/examPrint';
 import { Loader2, AlertTriangle, CheckCircle, Search, Printer, Shuffle, UserX, Undo2, X, ArrowLeftRight, FileSpreadsheet } from 'lucide-react';
@@ -17,7 +18,7 @@ type Student = {
   withdrawn: boolean; withdrawn_note: string | null; exclusions: Excl[];
 };
 type Prog = { id: string; section: number; exam_date: string; module_id: string | null; module_name: string | null };
-type Tab = 'rooms' | 'exclusion' | 'withdrawal' | 'print';
+type Tab = 'rooms' | 'exclusion' | 'appeals' | 'withdrawal' | 'print';
 
 const norm = (s: string) => String(s || '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim().toLowerCase();
 
@@ -36,6 +37,11 @@ export default function AdminExamStudentsPage() {
   const [period, setPeriod] = useState<number | null>(null);
   const [section, setSection] = useState<number | null>(null);
   const [tab, setTab] = useState<Tab>('rooms');
+  const [appealsPending, setAppealsPending] = useState<Record<string, number>>({});
+  const loadAppealsPending = () => supabase.rpc('exam_appeals_pending').then(({ data }) => {
+    const m: Record<string, number> = {}; for (const r of (data || []) as any[]) m[r.level_id] = r.pending; setAppealsPending(m);
+  });
+  useEffect(() => { loadAppealsPending(); }, []);
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [target, setTarget] = useState('');
@@ -266,7 +272,7 @@ export default function AdminExamStudentsPage() {
           <select value={levelId} onChange={e => { setLevelId(e.target.value); setSearch(''); setMsg(null); loadLevel(e.target.value); }}
             className="border border-gray-200 rounded-xl px-3 py-2 text-sm bg-white min-w-[240px]">
             <option value="">— اختر المستوى —</option>
-            {levels.map(l => <option key={l.id} value={l.id}>{l.name_ar}{l.speciality ? ` — ${l.speciality}` : ''}</option>)}
+            {levels.map(l => <option key={l.id} value={l.id}>{l.name_ar}{l.speciality ? ` — ${l.speciality}` : ''}{appealsPending[l.id] ? ` — ${appealsPending[l.id]} طعن` : ''}</option>)}
           </select>
           {levelId && (
             <div className="relative">
@@ -341,7 +347,7 @@ export default function AdminExamStudentsPage() {
           ) : (
             <>
               <div className="flex gap-1 border-b border-gray-200">
-                {([['rooms', 'القاعات'], ['exclusion', 'الإقصاء'], ['withdrawal', `الانقطاع${stats.candidates ? ` (${stats.candidates} مرشح)` : ''}`], ['print', 'الطباعة']] as [Tab, string][]).map(([k, label]) => (
+                {([['rooms', 'القاعات'], ['exclusion', 'الإقصاء'], ['appeals', `الطعون${appealsPending[levelId] ? ` (${appealsPending[levelId]})` : ''}`], ['withdrawal', `الانقطاع${stats.candidates ? ` (${stats.candidates} مرشح)` : ''}`], ['print', 'الطباعة']] as [Tab, string][]).map(([k, label]) => (
                   <button key={k} onClick={() => setTab(k)}
                     className={`px-4 py-2 text-sm font-bold border-b-2 -mb-px ${tab === k ? 'border-[#1a3a6b] text-[#1a3a6b]' : 'border-transparent text-gray-500'}`}>{label}</button>
                 ))}
@@ -447,6 +453,11 @@ export default function AdminExamStudentsPage() {
               {tab === 'exclusion' && (
                 <ExamExclusionsTab levelId={levelId} levelLabel={levelLabel} department={level?.department}
                   students={active} program={program} onChanged={() => loadLevel(levelId, true)} />
+              )}
+
+              {tab === 'appeals' && (
+                <ExamAppealsTab levelId={levelId} levelLabel={levelLabel} department={level?.department}
+                  onChanged={() => { loadAppealsPending(); loadLevel(levelId, true); }} />
               )}
 
               {tab === 'print' && (

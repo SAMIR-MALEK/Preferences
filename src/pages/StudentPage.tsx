@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase';
 import { studentRpc, setStudentToken, getStudentToken, onStudentSessionExpired } from '../lib/studentRpc';
 import StudentAbsences from './StudentAbsences';
 import StudentExams from './StudentExams';
+import StudentExclusions from './StudentExclusions';
 import StudentMoodle from './StudentMoodle';
 import StudentRepPanel, { useRep } from './StudentRepPanel';
 import StudentThesis, { useThesis } from './StudentThesis';
@@ -756,6 +757,8 @@ export default function StudentPage() {
               <StatusBanner sit_ins={student.sit_ins} />
             </div>
           )}
+
+          {student.sit_ins === 'Validée' && <StudentExclusions student={student} />}
 
           {student.sit_ins === 'Validée' && <RemoteLiveBanner student={student} />}
 
