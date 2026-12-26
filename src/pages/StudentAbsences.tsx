@@ -30,6 +30,7 @@ export default function StudentAbsences({ student }: Props) {
 
   // نموذج التبرير
   const [open, setOpen] = useState(false);
+  const [justOpen, setJustOpen] = useState(true);
   const [kind, setKind] = useState('');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
@@ -49,6 +50,9 @@ export default function StudentAbsences({ student }: Props) {
       const r1 = await studentRpc('student_me', { });
       if (!r1.error) meRow = r1.data;
       setMe(meRow || { id: student.id, groupe: student.groupe, groupe_since: null });
+
+      const ex = await studentRpc('student_exclusion_info', { });
+      if (!ex.error && ex.data) setJustOpen(ex.data.justifications_open !== false);
 
       const ab = await studentRpc('student_absences', { });
       if (ab.error) throw ab.error;
@@ -181,7 +185,8 @@ export default function StudentAbsences({ student }: Props) {
         </div>
       )}
 
-      {/* إيداع تبرير */}
+      {/* إيداع تبرير (تُغلقه الإدارة وقت الطعون) */}
+      {justOpen && (
       <div className="border border-gray-100 rounded-2xl overflow-hidden">
         <button onClick={() => setOpen(v => !v)}
           className="w-full flex items-center justify-between px-4 py-3.5 text-sm font-bold text-[#1a3a6b] hover:bg-gray-50">
@@ -233,6 +238,7 @@ export default function StudentAbsences({ student }: Props) {
           </form>
         )}
       </div>
+      )}
 
       {/* تبريراتي */}
       {justs.length > 0 && (
