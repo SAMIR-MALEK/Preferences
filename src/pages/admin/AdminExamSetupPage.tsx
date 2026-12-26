@@ -192,7 +192,7 @@ export default function AdminExamSetupPage() {
       const todo: { key: string; n: number; left: number; rooms: string[]; perTier: number[]; order: number }[] = [];
       for (const l of levels) {
         if (periods[l.id] !== p) continue;
-        for (const s of sectionsByLevel[l.id] || []) {
+        for (const s of (sectionsByLevel[l.id] || []).slice().sort((a, b) => a.section - b.section)) {
           const key = `${l.id}:${s.section}`;
           if ((roomAssign[key] || []).length) continue;
           todo.push({ key, n: s.student_count, left: s.student_count, rooms: [], perTier: [0, 0, 0, 0], order: todo.length });
@@ -220,14 +220,15 @@ export default function AdminExamSetupPage() {
           if (!cand.length) break;
           // العدل: الأقل حصولا على هذا الصنف أولا، ثم الأكثر حاجة، ثم ترتيب المستوى والمجموعة
           // القاعات العادية: مجموعة بعد مجموعة، بقاعات متتالية بالترقيم (نفس الرواق)
+          // المدرجات وقاعات المحاضرات: الأقل حصولا أولا ثم ترتيب المستوى والمجموعة (المجموعة 1 ← المدرج 1 …)
           if (t >= 2) cand.sort((a, b) => a.order - b.order);
-          else cand.sort((a, b) => a.perTier[t] - b.perTier[t] || b.left - a.left || a.order - b.order);
+          else cand.sort((a, b) => a.perTier[t] - b.perTier[t] || a.order - b.order);
           const x = cand[0];
           const fits = pl.filter(r => cap(r) >= x.left).sort((a, b) => cap(a) - cap(b) || a.name.localeCompare(b.name, 'ar', { numeric: true }));
           const byName = pl.slice().sort((a, b) => cap(b) - cap(a) || a.name.localeCompare(b.name, 'ar', { numeric: true }));
           const r = t >= 2
             ? (x.left <= cap(byName[0]) && fits.length ? fits[0] : byName[0])
-            : (fits[0] || pl.sort((a, b) => cap(b) - cap(a) || a.name.localeCompare(b.name, 'ar', { numeric: true }))[0]);
+            : pl.slice().sort((a, b) => a.name.localeCompare(b.name, 'ar', { numeric: true }))[0];
           x.rooms.push(r.id); x.perTier[t]++; x.left -= cap(r); used.add(r.id);
         }
       }
