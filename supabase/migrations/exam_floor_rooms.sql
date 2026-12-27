@@ -6,6 +6,7 @@
 --     2) متتالية داخل الطابق: قاعات المحاضرات أولا ثم القاعات بالترقيم.
 --     3) المجموعة الصغيرة (≤ 45 طالبا في غير المدرجات) في محل واحد يسعها إن وُجد.
 --     4) تُستعمل القاعات الشاغرة في الفترة عند الحاجة؛ الطاقة = طاقة الامتحان + 5%.
+--   (طلبة قاعة لم تعد محجوزة لمجموعتهم — مدرج سُحب — يُعاد توزيعهم أيضا)
 --   الطلبة: طلبة كل مجموعة تغيرت قاعاتها يُعاد توزيعهم (عشوائيا، بالتناسب مع الطاقة)
 --   على قاعاتها الجديدة؛ طلبة المدرجات لا يُمسّون.
 --   إن لم تتسع القاعات لمجموعة يُرفض كل شيء ولا يتغير شيء.
@@ -61,8 +62,8 @@ begin
                           (select count(*) from students s where exam_norm(s.specialite) = exam_norm(lv.name_ar)
                               and s.section = sec.section and s.sit_ins = 'Validée'))::int as total,
                  case when exists (select 1 from exam_student_room st where st.level_id = lv.id and st.section = sec.section)
-                      then (select count(*) from exam_student_room st join rooms r on r.id = st.room_id
-                             where st.level_id = lv.id and st.section = sec.section and r.type = 'مدرج')
+                      then (select count(*) from exam_student_room st
+                             where st.level_id = lv.id and st.section = sec.section and exists (select 1 from exam_section_rooms sx join rooms rx on rx.id = sx.room_id where sx.room_id = st.room_id and sx.level_id = st.level_id and sx.section = st.section and rx.type = 'مدرج'))
                       else (select coalesce(sum(floor(r.exam_capacity * 1.05)), 0) from exam_section_rooms sr join rooms r on r.id = sr.room_id
                              where sr.level_id = lv.id and sr.section = sec.section and r.type = 'مدرج')
                  end::int as amphi_seats,
@@ -147,7 +148,11 @@ begin
        where exists (select room_id from t_old o where o.level_id = tg.level_id and o.section = tg.section
                      except select room_id from t_new n where n.level_id = tg.level_id and n.section = tg.section)
           or exists (select room_id from t_new n where n.level_id = tg.level_id and n.section = tg.section
-                     except select room_id from t_old o where o.level_id = tg.level_id and o.section = tg.section);
+                     except select room_id from t_old o where o.level_id = tg.level_id and o.section = tg.section)
+          -- طلبة في قاعة لم تعد محجوزة لمجموعتهم (مدرج سُحب مثلا)
+          or exists (select 1 from exam_student_room st where st.level_id = tg.level_id and st.section = tg.section
+                       and not exists (select 1 from exam_section_rooms sx where sx.room_id = st.room_id
+                                        and sx.level_id = st.level_id and sx.section = st.section));
 
     if not exists (select 1 from t_rep where t_rep.p = v_p) then continue; end if;
 
@@ -167,8 +172,7 @@ begin
       ), stu as (
         select st.student_id, row_number() over (order by random()) as k, count(*) over () as n
           from exam_student_room st
-          left join rooms r on r.id = st.room_id
-         where st.level_id = g.level_id and st.section = g.section and coalesce(r.type, '') <> 'مدرج'
+         where st.level_id = g.level_id and st.section = g.section and not exists (select 1 from exam_section_rooms sx join rooms rx on rx.id = sx.room_id where sx.room_id = st.room_id and sx.level_id = st.level_id and sx.section = st.section and rx.type = 'مدرج')
       ), base as (
         select rm.*, (select max(n) from stu) as n,
                least(rm.capt, floor((select max(n) from stu) * rm.capt::numeric / nullif(rm.totcap, 0)))::int as b,
@@ -187,8 +191,8 @@ begin
         from stu, rng
        where st.student_id = stu.student_id and stu.k > rng.lo and stu.k <= rng.hi;
 
-      if exists (select 1 from exam_student_room st left join rooms r on r.id = st.room_id
-                  where st.level_id = g.level_id and st.section = g.section and coalesce(r.type, '') <> 'مدرج'
+      if exists (select 1 from exam_student_room st
+                  where st.level_id = g.level_id and st.section = g.section and not exists (select 1 from exam_section_rooms sx join rooms rx on rx.id = sx.room_id where sx.room_id = st.room_id and sx.level_id = st.level_id and sx.section = st.section and rx.type = 'مدرج')
                     and st.room_id not in (select room_id from t_new where level_id = g.level_id and section = g.section)) then
         raise exception 'تعذّر توزيع طلبة % على قاعاتها الجديدة — لم يتغير شيء', g.nm;
       end if;
