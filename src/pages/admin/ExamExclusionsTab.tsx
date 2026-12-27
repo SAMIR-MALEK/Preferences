@@ -16,7 +16,7 @@ const norm = (s: string) => String(s || '').replace(/[أإآ]/g, 'ا').replace(/
 
 export default function ExamExclusionsTab({ levelId, levelLabel, department, students, program, onChanged }: {
   levelId: string; levelLabel: string; department: string | undefined;
-  students: { id: string; last_name: string; first_name: string; mat: string; section: number }[];
+  students: { id: string; last_name: string; first_name: string; mat: string; section: number; groupe?: number | null }[];
   program: { module_id: string | null; exam_date: string }[];
   onChanged: () => void;
 }) {
@@ -33,12 +33,20 @@ export default function ExamExclusionsTab({ levelId, levelLabel, department, stu
   const [reason, setReason] = useState('');
   const [showDates, setShowDates] = useState<string | null>(null);
   const [manual, setManual] = useState({ open: false, student: '', module: '', reason: '', search: '' });
+  // مقاييس الأعمال الموجهة وإسنادها لكل فوج (والأستاذ)
+  const [td, setTd] = useState<{ module_id: string; module: string; section: number; groupe: number | null; professor: string | null }[] | null>(null);
 
   async function load() {
     setLoading(true); setErr(null);
     const { data, error } = await supabase.rpc('exam_exclusion_board', { p_level: levelId });
     if (error) setErr(error.message);
-    setRows(data?.rows || []); setModules(data?.modules || []); setCanDecide(!!data?.can_decide);
+    setRows(data?.rows || []); setCanDecide(!!data?.can_decide);
+    const t = await supabase.rpc('exam_td_modules', { p_level: levelId });
+    const tdList = t.error ? null : (t.data || []);
+    setTd(tdList);
+    const all = (data?.modules || []) as { id: string; name: string }[];
+    // فلتر المقاييس: مقاييس الأعمال الموجهة فقط (إن لم تتوفر الدالة بعد تبقى كل المقاييس)
+    setModules(tdList ? all.filter(m => tdList.some((x: any) => x.module_id === m.id)) : all);
     setLoading(false);
   }
   useEffect(() => { load(); }, [levelId]);
@@ -94,6 +102,12 @@ export default function ExamExclusionsTab({ levelId, levelLabel, department, stu
 
   if (loading) return <div className="flex justify-center py-10"><Loader2 className="w-6 h-6 animate-spin text-[#1a3a6b]" /></div>;
 
+  // مقاييس الإقصاء اليدوي: الأعمال الموجهة المسندة لفوج الطالب، مع اسم الأستاذ
+  const manualStudent = students.find(x => x.id === manual.student);
+  const manualModules: { id: string; label: string }[] = !manualStudent ? [] : td
+    ? td.filter(x => x.section === manualStudent.section && x.groupe === (manualStudent.groupe ?? null))
+        .map(x => ({ id: x.module_id, label: `${x.module} — ${x.professor || 'بلا أستاذ'}` }))
+    : modules.map(m => ({ id: m.id, label: m.name }));
   const manualMatches = manual.search.trim().length >= 2
     ? students.filter(s => norm(`${s.last_name} ${s.first_name}`).includes(norm(manual.search)) || String(s.mat || '').includes(manual.search.trim())).slice(0, 8)
     : [];
@@ -134,7 +148,7 @@ export default function ExamExclusionsTab({ levelId, levelLabel, department, stu
             <div className="relative">
               {manual.student ? (
                 <div className="flex items-center justify-between bg-white border border-gray-200 rounded-lg px-2 py-1.5 text-xs">
-                  <span>{(() => { const s = students.find(x => x.id === manual.student); return s ? `${s.last_name} ${s.first_name} (${s.mat})` : ''; })()}</span>
+                  <span>{(() => { const s = students.find(x => x.id === manual.student); return s ? `${s.last_name} ${s.first_name} (${s.mat}) · ${s.groupe ? 'ف' + s.groupe : 'بلا فوج'}` : ''; })()}</span>
                   <button onClick={() => setManual(m => ({ ...m, student: '', search: '' }))} className="text-gray-400">×</button>
                 </div>
               ) : (
@@ -145,7 +159,7 @@ export default function ExamExclusionsTab({ levelId, levelLabel, department, stu
                     <div className="absolute z-10 mt-1 w-full bg-white border border-gray-200 rounded-lg shadow-lg max-h-56 overflow-y-auto">
                       {manualMatches.map(s => (
                         <button key={s.id} onClick={() => setManual(m => ({ ...m, student: s.id }))} className="block w-full text-right px-2 py-1.5 text-xs hover:bg-gray-50">
-                          {s.last_name} {s.first_name} <span className="text-gray-400" dir="ltr">{s.mat}</span> · م{s.section}
+                          {s.last_name} {s.first_name} <span className="text-gray-400" dir="ltr">{s.mat}</span> · {s.groupe ? `ف${s.groupe}` : 'بلا فوج'}
                         </button>
                       ))}
                     </div>
@@ -153,9 +167,10 @@ export default function ExamExclusionsTab({ levelId, levelLabel, department, stu
                 </>
               )}
             </div>
-            <select value={manual.module} onChange={e => setManual(m => ({ ...m, module: e.target.value }))} className="border border-gray-200 rounded-lg px-2 py-1.5 text-xs bg-white">
-              <option value="">المقياس…</option>
-              {modules.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+            <select value={manual.module} onChange={e => setManual(m => ({ ...m, module: e.target.value }))} disabled={!manual.student}
+              className="border border-gray-200 rounded-lg px-2 py-1.5 text-xs bg-white disabled:opacity-50">
+              <option value="">{manual.student ? (manualModules.length ? 'مقياس الأعمال الموجهة…' : 'لا أعمال موجهة مسندة لفوجه') : 'اختر الطالب أولا'}</option>
+              {manualModules.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}
             </select>
             <input value={manual.reason} onChange={e => setManual(m => ({ ...m, reason: e.target.value }))} placeholder="السبب (إجباري)"
               className="border border-gray-200 rounded-lg px-2 py-1.5 text-xs" />

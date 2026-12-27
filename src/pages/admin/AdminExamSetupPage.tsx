@@ -24,6 +24,8 @@ export default function AdminExamSetupPage() {
   const [openRoster, setOpenRoster] = useState<string | null>(null);
   const [fLevel, setFLevel] = useState('');
   const [fSection, setFSection] = useState(0);
+  const [fPeriod, setFPeriod] = useState('');   // '' | '1' | '2' | '3' | 'none'
+  const [fRoom, setFRoom] = useState('');
   const [fIncomplete, setFIncomplete] = useState(false);
   const [pub, setPub] = useState<{ program: boolean; rooms: boolean; can_publish: boolean; program_at?: string; rooms_at?: string } | null>(null);
   useEffect(() => { supabase.rpc('exam_publication_get').then(({ data }) => setPub(data)); }, []);
@@ -415,11 +417,34 @@ export default function AdminExamSetupPage() {
               <option value={0}>كل المجموعات</option>
               {secs.map(x => <option key={x.section} value={x.section}>المجموعة {x.section} ({x.student_count})</option>)}
             </select>
+            <select value={fPeriod} onChange={e => setFPeriod(e.target.value)} className="border border-gray-200 rounded-lg px-2 py-1.5 text-sm bg-white">
+              <option value="">كل الفترات</option>
+              {[1, 2, 3].map(p => <option key={p} value={String(p)}>الفترة {p} ({levels.filter(l => periods[l.id] === p && (sectionsByLevel[l.id] || []).length).length})</option>)}
+              <option value="none">بلا فترة</option>
+            </select>
+            <select value={fRoom} onChange={e => setFRoom(e.target.value)} className="border border-gray-200 rounded-lg px-2 py-1.5 text-sm bg-white max-w-[200px]">
+              <option value="">كل القاعات</option>
+              {rooms.filter(r => (r.exam_capacity || 0) > 0).slice().sort((a, b) => a.name.localeCompare(b.name, 'ar', { numeric: true })).map(r => {
+                const uses = Object.entries(roomAssign).filter(([, ids]) => ids.includes(r.id)).length;
+                return <option key={r.id} value={r.id}>{r.name}{uses ? ` (${uses})` : ' — شاغرة'}</option>;
+              })}
+            </select>
             <label className="flex items-center gap-1.5 text-xs text-gray-600 mr-2">
               <input type="checkbox" checked={fIncomplete} onChange={e => setFIncomplete(e.target.checked)} />
               غير المكتملة فقط (بلا فترة أو قاعات غير كافية)
             </label>
-            {(fLevel || fIncomplete) && <button onClick={() => { setFLevel(''); setFSection(0); setFIncomplete(false); }} className="text-xs text-[#1a3a6b] underline mr-auto">إلغاء الفلترة</button>}
+            {(fLevel || fIncomplete || fPeriod || fRoom) && <button onClick={() => { setFLevel(''); setFSection(0); setFIncomplete(false); setFPeriod(''); setFRoom(''); }} className="text-xs text-[#1a3a6b] underline mr-auto">مسح الفلاتر</button>}
+            {fRoom && (() => {
+              const uses = Object.entries(roomAssign).filter(([, ids]) => ids.includes(fRoom))
+                .map(([key]) => ({ key, p: periods[key.split(':')[0]] })).sort((a, b) => (a.p || 9) - (b.p || 9));
+              return (
+                <p className="basis-full text-xs text-gray-700 bg-gray-50 rounded-lg px-3 py-2">
+                  <b>{roomName(fRoom)}</b>: {uses.length
+                    ? [1, 2, 3].map(p => `الفترة ${p}: ${uses.filter(u => u.p === p).map(u => keyLabel(u.key)).join('، ') || 'شاغرة'}`).join(' — ')
+                    : 'شاغرة في كل الفترات'}
+                </p>
+              );
+            })()}
           </div>
         );
       })()}
@@ -467,13 +492,17 @@ export default function AdminExamSetupPage() {
 
       {levels.filter(level => {
         const secs = sectionsByLevel[level.id] || [];
-        if (fLevel) return level.id === fLevel;
+        if (fLevel && level.id !== fLevel) return false;
         if (!secs.length) return false;
+        if (fPeriod === 'none' && periods[level.id]) return false;
+        if (fPeriod && fPeriod !== 'none' && periods[level.id] !== Number(fPeriod)) return false;
+        if (fRoom && !secs.some(x => (roomAssign[`${level.id}:${x.section}`] || []).includes(fRoom))) return false;
         if (fIncomplete) return !periods[level.id] || secs.some(x => sectionShort(level.id, x.section, x.student_count));
         return true;
       }).map(level => {
         const sections = (sectionsByLevel[level.id] || []).filter(x =>
           (!fSection || x.section === fSection) &&
+          (!fRoom || (roomAssign[`${level.id}:${x.section}`] || []).includes(fRoom)) &&
           (!fIncomplete || !periods[level.id] || sectionShort(level.id, x.section, x.student_count)));
         const period = periods[level.id];
         return (
