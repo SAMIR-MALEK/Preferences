@@ -37,9 +37,10 @@ serve(async (req) => {
       .select('*')
       .eq('user_id', user.id)
       .maybeSingle()
-    const isSuper = !!admin && admin.is_active !== false &&
-      (admin.role === 'super_admin' || admin.is_super === true)
-    if (!isSuper) throw new Error('إعادة تعيين كلمات المرور من صلاحية المشرف العام فقط')
+    // المشرف العام، أو حساب إدارة مُنح الصلاحية صراحة (نائب العميد للبيداغوجيا: can_reset_passwords)
+    const allowed = !!admin && admin.is_active !== false && admin.readOnly !== true &&
+      (admin.role === 'super_admin' || admin.is_super === true || admin.can_reset_passwords === true)
+    if (!allowed) throw new Error('إعادة تعيين كلمات المرور غير مسموحة لهذا الحساب')
 
     const { user_id, custom_password } = await req.json()
     if (!user_id) throw new Error('user_id مطلوب')
