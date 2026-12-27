@@ -246,9 +246,14 @@ export default function AdminExamSetupPage() {
     const rows = roomPlan.plans.flatMap(pl => { const [level_id, sec] = pl.key.split(':'); return pl.rooms.map(room_id => ({ level_id, section: Number(sec), room_id })); });
     const { error } = await supabase.from('exam_section_rooms').insert(rows);
     if (error) { setMsg('لم يُطبَّق اقتراح القاعات: ' + error.message); setSavingKey(null); return; }
-    const ra = { ...roomAssign };
-    for (const pl of roomPlan.plans) ra[pl.key] = [...(ra[pl.key] || []), ...pl.rooms];
-    setRoomAssign(ra); setRoomPlan(null); setSavingKey(null);
+    // ترتيب القاعات وقاعات المحاضرات حسب الطوابق (متتالية، طابق واحد لكل مجموعة) — المدرجات لا تُمس
+    const touched = [...new Set(roomPlan.plans.map(pl => periods[pl.key.split(':')[0]]).filter(Boolean))] as number[];
+    for (const pr of touched) {
+      const { error: fe } = await supabase.rpc('exam_floor_rooms', { p_period: pr });
+      if (fe) { setMsg('طُبّق الاقتراح، لكن تعذّر ترتيبه حسب الطوابق: ' + fe.message); break; }
+    }
+    setRoomPlan(null); setSavingKey(null);
+    await load();
   }
 
   async function applyProposal() {
@@ -422,7 +427,10 @@ export default function AdminExamSetupPage() {
       {roomPlan && (
         <div className="bg-white rounded-2xl border-2 border-[#1a3a6b]/20 shadow-sm p-5 space-y-4">
           <div className="flex items-center justify-between flex-wrap gap-2">
-            <p className="font-bold text-gray-800 text-sm">اقتراح القاعات — معاينة قبل الحفظ</p>
+            <div>
+              <p className="font-bold text-gray-800 text-sm">اقتراح القاعات — معاينة قبل الحفظ</p>
+              <p className="text-[11px] text-gray-500 mt-0.5">عند التطبيق تُرتَّب القاعات وقاعات المحاضرات حسب الطوابق: متتالية، وطابق واحد لكل مجموعة. المدرجات كما هي.</p>
+            </div>
             <div className="flex gap-2">
               <button onClick={applyRoomPlan} disabled={savingKey === 'roomplan'}
                 className="bg-[#c9a227] text-white px-3 py-1.5 rounded-lg text-xs font-bold disabled:opacity-50">تطبيق الاقتراح</button>
