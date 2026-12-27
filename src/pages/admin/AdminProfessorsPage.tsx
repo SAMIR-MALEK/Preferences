@@ -250,7 +250,7 @@ export default function AdminProfessorsPage() {
   const isDeptHead = user?.admin?.role === 'dept_head' || user?.admin?.readOnly === true;
   const isStaff = user?.admin?.readOnly === true;
   // إعادة تعيين كلمة المرور: المشرف العام فقط (يُفحص أيضا في دالة الخادم)
-  const canResetPw = !isStaff && (user?.admin?.role === 'super_admin' || (user?.admin as any)?.is_super === true);
+  const canResetPw = !isStaff && (user?.admin?.role === 'super_admin' || (user?.admin as any)?.is_super === true || (user?.admin as any)?.can_reset_passwords === true);
   const [resetTarget, setResetTarget] = useState<Professor | null>(null);
   const [resetPw, setResetPw] = useState('');
   const [resetBusy, setResetBusy] = useState(false);
