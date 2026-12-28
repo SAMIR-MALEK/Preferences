@@ -2,7 +2,8 @@
 -- التوزيع الأمثل: التخصصات على الفترات + القاعات لكل مجموعة بمقاسها (أقل ضياع للمقاعد)
 --   • لا خلط بين مجموعتين في قاعة، ولا بين تخصصين.
 --   • الطاقة = طاقة الامتحان + 5%؛ المحلات ذات الطاقة 0 (المدرجان 3 و4) لا تُستعمل.
---   • الطوابق لا تؤثر.
+--   • الطوابق لا تؤثر في الحساب؛ وعند تساوي الضياع تُختار المحلات المتقاربة (الطابق ثم الترقيم).
+--   • أولى ليسانس وماستر 2 قانون جنائي ليسا في الفترة 1 (exam_period_rules).
 --   • لكل مجموعة: أقل مجموع مقاعد يسعها من مقاسات المحلات الشاغرة (حساب دقيق)، مع تجربة عدة ترتيبات
 --     للمجموعات في كل فترة والاحتفاظ بأقلها ضياعا.
 --   • إن بقي عجز: يُحاكى رفع طاقة القاعات العادية +1 ثم +2 ثم +3، ويُقترح أقل رفع يزيل العجز.
@@ -12,6 +13,25 @@
 --   التطبيق يمسح الفترات والقاعات وتوزيع الطلبة الحالية ويضع الجديدة، ويُرفض إن بقي عجز.
 --   بعده: «توزيع عشوائي لكل المستويات» في صفحة الإعداد لتوزيع الطلبة.
 -- ═══════════════════════════════════════════════════════════════════════════
+
+
+-- فترات ممنوعة: التخصص لا يُوضع في هذه الفترة
+create table if not exists public.exam_period_rules (
+  level_id uuid not null references public.levels(id) on delete cascade,
+  period int not null check (period between 1 and 3),
+  primary key (level_id, period)
+);
+alter table public.exam_period_rules enable row level security;
+do $$
+declare v_n int;
+begin
+  insert into exam_period_rules (level_id, period)
+    select id, 1 from levels where trim(name_ar) in ('أولى ليسانس', 'ماستر 2 قانون جنائي')
+  on conflict do nothing;
+  select count(*) into v_n from exam_period_rules r join levels l on l.id = r.level_id
+   where r.period = 1 and trim(l.name_ar) in ('أولى ليسانس', 'ماستر 2 قانون جنائي');
+  if v_n <> 2 then raise exception 'لم أجد «أولى ليسانس» و«ماستر 2 قانون جنائي» بالاسم — أرسل الخطأ لـ Claude'; end if;
+end $$;
 
 -- تعبئة فترة واحدة (تعمل على الجداول المؤقتة لـ exam_optimize) — تعيد عدد المقاعد الناقصة
 create or replace function public.exam_opt_pack(p int) returns int
@@ -49,12 +69,13 @@ revoke all on function public.exam_opt_pack(int) from public, anon, authenticate
 
 
 -- تعبئة دقيقة لفترة: لكل مجموعة أقل مجموع مقاعد يسعها من المحلات الشاغرة (حقيبة محدودة على المقاسات)،
--- بترتيب مجموعات محدد (p_mode: 0 الأكبر أولا، 1 الأصغر أولا، ≥2 ترتيب شبه عشوائي ثابت). تعيد: العجز*10000 + الضياع
+-- بترتيب مجموعات محدد (p_mode: 0 الأكبر أولا، 1 الأصغر أولا، ≥2 ترتيب شبه عشوائي ثابت).
+-- تعيد: العجز×1000000 + الضياع×1000 + تباعد المحلات (للمفاضلة عند التساوي)
 create or replace function public.exam_opt_pack_dp(p int, p_mode int) returns int
 language plpgsql set search_path = public as $$
 declare
   g record; v_rem int; sz int[]; ct int[]; ni int; U int; i int; s int; k int; v int; best int; bk int;
-  cur int[]; prev int[]; ch int[]; v_inf int := 100000; v_tot int; v_s int; v_def int := 0; v_waste int := 0; v_take int; r record;
+  cur int[]; prev int[]; ch int[]; tk int[]; v_c int; v_bc int; v_span int; v_bspan int; v_spans int := 0; v_inf int := 100000; v_tot int; v_s int; v_def int := 0; v_waste int := 0; v_take int; r record;
 begin
   delete from t_plan where period = p;
   delete from t_def where period = p;
@@ -98,28 +119,38 @@ begin
     end loop;
     v_waste := v_waste + v_s - v_rem;
     -- استرجاع عدد المحلات من كل مقاس
-    s := v_s;
+    s := v_s; tk := array_fill(0, array[ni]);
     for i in reverse ni..1 loop
       v_take := ch[(i - 1) * (U + 1) + s + 1];
-      if v_take > 0 then
-        insert into t_plan
-          select p, g.level_id, g.section, rm.id, rm.capt from t_rm rm
-           where rm.capt = sz[i] and not exists (select 1 from t_plan pl where pl.period = p and pl.room_id = rm.id)
-           order by rm.ord limit v_take;
-      end if;
+      tk[i] := v_take;
       s := s - v_take * sz[i];
     end loop;
+    -- بنفس المقاسات: أقرب المحلات بعضها من بعض (أصغر مدى في الترتيب)
+    v_bc := null; v_bspan := null;
+    for v_c in select rm.ord from t_rm rm where not exists (select 1 from t_plan pl where pl.period = p and pl.room_id = rm.id) loop
+      select max(x.ord) - min(x.ord) into v_span from (
+        select rm.ord, rm.capt, row_number() over (partition by rm.capt order by abs(rm.ord - v_c), rm.ord) as rn
+          from t_rm rm where not exists (select 1 from t_plan pl where pl.period = p and pl.room_id = rm.id)
+      ) x join unnest(sz, tk) t(c2, k2) on x.capt = t.c2 and x.rn <= t.k2;
+      if v_bspan is null or v_span < v_bspan then v_bspan := v_span; v_bc := v_c; end if;
+    end loop;
+    v_spans := v_spans + coalesce(v_bspan, 0);
+    insert into t_plan
+      select p, g.level_id, g.section, x.id, x.capt from (
+        select rm.id, rm.capt, row_number() over (partition by rm.capt order by abs(rm.ord - v_bc), rm.ord) as rn
+          from t_rm rm where not exists (select 1 from t_plan pl where pl.period = p and pl.room_id = rm.id)
+      ) x join unnest(sz, tk) t(c2, k2) on x.capt = t.c2 and x.rn <= t.k2;
   end loop;
-  return v_def * 10000 + v_waste;
+  return v_def * 1000000 + v_waste * 1000 + least(v_spans, 999);
 end $$;
 revoke all on function public.exam_opt_pack_dp(int, int) from public, anon, authenticated;
 
--- أفضل تعبئة دقيقة لفترة بين عدة ترتيبات للمجموعات؛ تترك أفضلها في t_plan/t_def وتعيد العجز*10000+الضياع
+-- أفضل تعبئة دقيقة لفترة بين عدة ترتيبات للمجموعات (أقل عجز ثم ضياع ثم تباعد)؛ تتركها في t_plan/t_def
 create or replace function public.exam_opt_refine(p int) returns int
 language plpgsql set search_path = public as $$
 declare m int; v int; v_best int := null; v_bm int := 0;
 begin
-  for m in 0..7 loop
+  for m in 0..11 loop
     v := exam_opt_pack_dp(p, m);
     if v_best is null or v < v_best then v_best := v; v_bm := m; end if;
   end loop;
@@ -136,7 +167,7 @@ declare
 begin
   if auth.uid() is not null and not coalesce(pc_is_admin(), false) then raise exception 'للإدارة فقط'; end if;
 
-  drop table if exists t_lv, t_gr, t_rm, t_plan, t_def, t_sug;
+  drop table if exists t_lv, t_gr, t_rm, t_plan, t_def, t_sug, t_forb;
   create temp table t_lv (level_id uuid primary key, nm text, ord int, n int, period int) on commit drop;
   create temp table t_gr (level_id uuid, section int, n int) on commit drop;
   create temp table t_rm (id uuid primary key, nm text, typ text, cap int, capt int, ord int) on commit drop;
@@ -155,13 +186,17 @@ begin
       from levels l join t_gr g on g.level_id = l.id group by l.id, l.name_ar, l.display_order;
   insert into t_rm
     select r.id, r.name, r.type, r.exam_capacity, floor(r.exam_capacity * 1.05)::int,
-           row_number() over (order by (r.type <> 'مدرج'), coalesce(substring(r.name from '\d+')::int, 9999), r.name)
+           row_number() over (order by (r.type <> 'مدرج'), coalesce(r.floor, 0), coalesce(substring(r.name from '\d+')::int, 9999), r.name)
       from rooms r where coalesce(r.is_active, true) and coalesce(r.exam_capacity, 0) > 0;
 
-  -- 1) توزيع أولي متوازن: الأكبر أولا إلى الفترة الأقل حِملا
+  -- فترات ممنوعة لبعض التخصصات (exam_period_rules)
+  create temp table t_forb on commit drop as select level_id, period from exam_period_rules;
+
+  -- 1) توزيع أولي متوازن: الأكبر أولا إلى الفترة الأقل حِملا (من الفترات المسموحة)
   for v_lv in select * from t_lv order by n desc, ord loop
     update t_lv set period = (
       select x from generate_series(1, 3) x
+       where not exists (select 1 from t_forb f where f.level_id = v_lv.level_id and f.period = x)
        order by (select coalesce(sum(n), 0) from t_lv where period = x), x limit 1)
      where level_id = v_lv.level_id;
   end loop;
@@ -175,6 +210,7 @@ begin
       -- نقل
       for q in 1..3 loop
         continue when q = v_lv.period;
+        continue when exists (select 1 from t_forb f where f.level_id = v_lv.level_id and f.period = q);
         update t_lv set period = q where level_id = v_lv.level_id;
         v_try := v_cur - d[v_lv.period] - d[q] + exam_opt_pack(v_lv.period) + exam_opt_pack(q);
         update t_lv set period = v_lv.period where level_id = v_lv.level_id;
@@ -182,7 +218,9 @@ begin
         if v_try < v_best then v_best := v_try; v_kind := 'move'; v_bl := v_lv.level_id; v_bq := q; end if;
       end loop;
       -- تبديل
-      for v_lv2 in select * from t_lv where period > v_lv.period loop
+      for v_lv2 in select * from t_lv l2 where l2.period > v_lv.period
+                     and not exists (select 1 from t_forb f where f.level_id = v_lv.level_id and f.period = l2.period)
+                     and not exists (select 1 from t_forb f where f.level_id = l2.level_id and f.period = v_lv.period) loop
         update t_lv set period = v_lv2.period where level_id = v_lv.level_id;
         update t_lv set period = v_lv.period where level_id = v_lv2.level_id;
         v_try := v_cur - d[v_lv.period] - d[v_lv2.period] + exam_opt_pack(v_lv.period) + exam_opt_pack(v_lv2.period);
@@ -207,14 +245,14 @@ begin
 
   -- 3) تعبئة دقيقة لكل فترة (أقل ضياع)
   v_cur := 0;
-  for q in 1..3 loop d[q] := exam_opt_refine(q) / 10000; v_cur := v_cur + d[q]; end loop;
+  for q in 1..3 loop d[q] := exam_opt_refine(q) / 1000000; v_cur := v_cur + d[q]; end loop;
 
   -- 4) إن بقي عجز: أقل زيادة في طاقة القاعات العادية تزيله (محاكاة فقط، لا تغيّر شيئا)
   if v_cur > 0 then
     for v_it in 1..3 loop
       update t_rm set capt = floor((cap + v_it) * 1.05)::int where typ = 'قاعة';
       v_try := 0;
-      for q in 1..3 loop v_try := v_try + exam_opt_refine(q) / 10000; end loop;
+      for q in 1..3 loop v_try := v_try + exam_opt_refine(q) / 1000000; end loop;
       insert into t_sug values (v_it, v_try);
       exit when v_try = 0;
     end loop;
