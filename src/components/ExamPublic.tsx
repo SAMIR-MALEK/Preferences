@@ -13,7 +13,7 @@ type Prog = { published: boolean; rooms_published?: boolean; period?: number | n
 // ملاحظات البرنامج: المقاييس غير المبرمجة (عن بعد) + إعلان القوائم
 export const LISTS_NOTE = 'سيتم عرض قوائم الطلبة والطلبة المقصيين لاحقا.';
 export const remoteNote = (remote?: string[] | null) =>
-  remote && remote.length ? `${remote.length === 1 ? 'المقياس' : 'المقاييس'} الآتية ${remote.length === 1 ? 'غير مبرمج وسيجرى امتحانه' : 'غير مبرمجة وستجرى امتحاناتها'} عن بعد: ${remote.join('، ')}.` : null;
+  remote && remote.length ? `المقاييس المبرمجة عن بعد: ${remote.join('، ')}.` : null;
 
 export function printExamProgram(opts: { title: string; lines: [string, string][]; period: number | null | undefined; exams: { date: string; module: string | null; excluded?: boolean; professor?: string | null }[]; note?: string; notes?: (string | null)[] }) {
   const w = window.open('', '_blank');
