@@ -1,12 +1,13 @@
 -- ═══════════════════════════════════════════════════════════════════════════
 -- إضافة المؤقتين الجدد إلى الحراسة دون أي تغيير في التوزيع الحالي (ولا في التعديلات اليدوية)
---   • المعنيون: كل مؤقت (اسم المستخدم يبدأ بـ V) نشط، غير معفى، له أيام متاحة، وليس له أي حراسة بعد.
+--   • المعنيون: كل مؤقت (اسم المستخدم يبدأ بـ V) نشط، غير معفى، في كل فترة اختارها ولم يُكلَّف فيها بعد
+--     (المؤقت الجديد، أو من أضيفت له أيام بعد التوزيع).
 --   • لكل فترة متاحة له: يوضع في قاعة ينقصها مراقب («؟») — المدرجات ثم قاعات المحاضرات ثم القاعات،
 --     والأقل امتلاء أولا. إن لم يبق «؟»: مراقب إضافي في مدرج أو قاعة محاضرات (حتى الحاجة + 1).
 --   • لا يُحذف أحد ولا يُنقل أحد. إن لم يجد مكانا يُذكر في التقرير فقط.
 -- المعاينة (لا تغير شيئا):  select * from exam_add_vacataires(false);
 -- التطبيق:                 select * from exam_add_vacataires(true);
--- لمؤقتين بعينهم (حتى لو كانت لهم حراسة): select * from exam_add_vacataires(false, array['مصطفاوي','زيداني']);
+-- لمؤقتين بعينهم فقط: select * from exam_add_vacataires(false, array['مصطفاوي','زيداني']);
 -- ═══════════════════════════════════════════════════════════════════════════
 drop function if exists public.exam_add_vacataires(boolean);
 create or replace function public.exam_add_vacataires(p_apply boolean default false, p_names text[] default null)
@@ -41,9 +42,9 @@ begin
               and pr.id <> all(v_excl)
               and exists (select 1 from exam_vacataire_availability a where a.professor_id = pr.id)
               -- دون أسماء: من ليس له أي حراسة؛ بأسماء (ألقاب): هؤلاء فقط، في فتراتهم المتاحة غير المكلفين فيها
-              and (case when p_names is null then not exists (select 1 from exam_room_supervisors rs where rs.professor_id = pr.id)
-                        else exists (select 1 from unnest(p_names) nm
-                                      where trim(pr.last_name) = trim(nm) or trim(pr.last_name || ' ' || pr.first_name) = trim(nm)) end)
+              -- كل المؤقتين (أو الأسماء المحددة فقط): فتراتهم المتاحة التي لم يُكلَّفوا فيها بعد
+              and (p_names is null or exists (select 1 from unnest(p_names) nm
+                                      where trim(pr.last_name) = trim(nm) or trim(pr.last_name || ' ' || pr.first_name) = trim(nm)))
             order by pr.last_name, pr.first_name loop
     for s in select a.exam_date, a.period_number from exam_vacataire_availability a
               where a.professor_id = v.id order by a.exam_date, a.period_number loop
@@ -95,5 +96,4 @@ end $$;
 revoke all on function public.exam_add_vacataires(boolean, text[]) from public, anon;
 grant execute on function public.exam_add_vacataires(boolean, text[]) to authenticated;
 
--- المعاينة الآن (لا تغير شيئا)
-select * from exam_add_vacataires(false);
+select 'exam_add_vacataires ok' as status;

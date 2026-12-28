@@ -130,6 +130,24 @@ export default function AdminExamSupervisionPage() {
   }
   const permanents = profs.filter(p => p.is_active !== false && !isVac(p) && !allExempt.has(p.id));
 
+  // إضافة المؤقتين في أيامهم التي لم يُكلَّفوا فيها — دون أي تغيير في التوزيع الحالي
+  const [addPlan, setAddPlan] = useState<{ المؤقت: string; التاريخ: string; الفترة: number; القاعة: string | null; ملاحظة: string }[] | null>(null);
+  async function addVacataires(apply: boolean) {
+    setBusy(true); setMsg(null);
+    const { data, error } = await supabase.rpc('exam_add_vacataires', { p_apply: apply, p_names: null });
+    setBusy(false);
+    if (error) { setMsg({ ok: false, text: error.message.includes('exam_add_vacataires') ? 'شغّل ملف exam_add_vacataires.sql أولا' : error.message }); return; }
+    const rows = (data || []) as any[];
+    if (!apply) {
+      if (!rows.length) { setMsg({ ok: true, text: 'لا مؤقت ينتظر الإضافة: كل الفترات المختارة مكلَّف فيها أصحابها.' }); setAddPlan(null); return; }
+      setAddPlan(rows); return;
+    }
+    const n = rows.filter(r => r.القاعة).length;
+    setAddPlan(null);
+    setMsg({ ok: true, text: `أُضيف المؤقتون في ${n} حراسة، دون تغيير التوزيع${rows.length - n ? ` — ${rows.length - n} فترة بلا مقعد شاغر` : ''}.` });
+    await loadSups();
+  }
+
   async function run() {
     if (!window.confirm('توزيع المراقبين من جديد لكل أيام الامتحانات؟\nيُستبدل التوزيع السابق كاملا، بما فيه التبديلات اليدوية.')) return;
     setBusy(true); setMsg(null);
@@ -600,6 +618,35 @@ export default function AdminExamSupervisionPage() {
             <div className="relative"><Search className="w-3.5 h-3.5 text-gray-400 absolute right-2 top-2" />
               <input value={vacQ} onChange={e => setVacQ(e.target.value)} placeholder="بحث" className="border border-gray-200 rounded-lg pr-7 pl-2 py-1 text-xs w-40" /></div>
           </div>
+          {isAdmin && (
+            <div className="px-4 py-3 border-b border-gray-100 bg-blue-50/60 space-y-2">
+              <div className="flex items-center gap-2 flex-wrap">
+                <p className="text-xs text-gray-700 flex-1">أضفت مؤقتا أو أياما لمؤقت بعد التوزيع؟ هذا الزر يضيفه في أيامه فقط (أماكن «؟» أولا)، <b>دون أي تغيير في التوزيع أو في التعديلات اليدوية</b>.</p>
+                <button onClick={() => addVacataires(false)} disabled={busy}
+                  className="bg-[#1a3a6b] text-white px-3 py-1.5 rounded-lg text-xs font-bold disabled:opacity-50">إضافة المؤقتين في أيامهم</button>
+              </div>
+              {addPlan && (
+                <div className="bg-white border border-blue-200 rounded-xl p-3 space-y-2">
+                  <p className="text-xs font-bold text-gray-800">معاينة: {addPlan.filter(r => r.القاعة).length} حراسة ستضاف{addPlan.some(r => !r.القاعة) ? ` — ${addPlan.filter(r => !r.القاعة).length} فترة بلا مقعد` : ''}</p>
+                  <div className="max-h-60 overflow-y-auto text-xs divide-y divide-gray-50">
+                    {addPlan.map((r, i) => (
+                      <div key={i} className={`flex gap-2 py-1 ${r.القاعة ? '' : 'text-gray-400'}`}>
+                        <span className="w-32 shrink-0 font-bold">{r.المؤقت}</span>
+                        <span className="w-24 shrink-0" dir="ltr">{r.التاريخ}</span>
+                        <span className="w-14 shrink-0">ف{r.الفترة}</span>
+                        <span className="flex-1">{r.القاعة || '—'} <span className="text-gray-400">({r.ملاحظة})</span></span>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="flex gap-2">
+                    <button onClick={() => addVacataires(true)} disabled={busy || !addPlan.some(r => r.القاعة)}
+                      className="bg-green-700 text-white px-3 py-1.5 rounded-lg text-xs font-bold disabled:opacity-50">تأكيد الإضافة</button>
+                    <button onClick={() => setAddPlan(null)} className="border border-gray-200 bg-white px-3 py-1.5 rounded-lg text-xs text-gray-600">إلغاء</button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
           {isAdmin && vacList && (
             <div className="flex items-center gap-2 flex-wrap px-4 py-2.5 border-b border-gray-100 bg-gray-50">
               <span className={`text-xs font-bold rounded-full px-2.5 py-1 ${vacList.open ? 'bg-green-600 text-white' : 'bg-gray-200 text-gray-600'}`}>الاختيار: {vacList.open ? 'مفتوح' : 'مغلق'}</span>
