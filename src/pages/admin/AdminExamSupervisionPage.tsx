@@ -165,6 +165,15 @@ export default function AdminExamSupervisionPage() {
     setBusy(false);
   }
 
+  async function doRemove(sup: Sup) {
+    if (!window.confirm(`حذف ${pname(sup.professor_id)} من ${roomById.get(sup.room_id)?.name || 'القاعة'} (الفترة ${sup.period_number}، ${fmtDay(sup.exam_date)}) وترك المكان فارغا «؟»؟`)) return;
+    setBusy(true);
+    const { error } = await supabase.rpc('exam_supervisor_remove', { p_date: sup.exam_date, p_period: sup.period_number, p_room: sup.room_id, p_prof: sup.professor_id });
+    if (error) setMsg({ ok: false, text: error.message.includes('exam_supervisor_remove') ? 'شغّل ملف exam_supervisor_remove.sql أولا' : error.message });
+    else { setMsg({ ok: true, text: `حُذفت حراسة ${pname(sup.professor_id)} — المكان فارغ «؟»` }); setReplace(null); await loadSups(); }
+    setBusy(false);
+  }
+
   async function toggleAvail(pid: string, date: string, period: number) {
     const k = `${pid}|${date}|${period}`;
     const on = !avail.has(k);
@@ -414,7 +423,7 @@ export default function AdminExamSupervisionPage() {
                           <span className="w-36 shrink-0 text-sm font-bold text-gray-800">{roomById.get(rid)?.name}<span className="block text-[10px] font-normal text-gray-400">{roomById.get(rid)?.type}</span></span>
                           <div className="flex-1 flex flex-wrap gap-1.5">
                             {regular.map(s => (
-                              <button key={s.professor_id} onClick={() => isAdmin && setReplace({ sup: s, q: '' })} title={isAdmin ? 'تبديل' : ''}
+                              <button key={s.professor_id} onClick={() => isAdmin && setReplace({ sup: s, q: '' })} title={isAdmin ? 'تبديل أو حذف' : ''}
                                 className={`text-xs rounded-lg px-2 py-1 border ${isVac(profById.get(s.professor_id)) ? 'bg-amber-50 border-amber-200 text-amber-800' : 'bg-blue-50 border-blue-100 text-[#1a3a6b]'}`}>{pname(s.professor_id)}</button>
                             ))}
                             {Array.from({ length: Math.max(0, needOf(roomById.get(rid)?.type) - regular.length) }).map((_, k) => (
@@ -733,6 +742,10 @@ export default function AdminExamSupervisionPage() {
         <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={() => setReplace(null)}>
           <div className="bg-white rounded-2xl p-4 w-full max-w-md space-y-3" onClick={e => e.stopPropagation()} dir="rtl">
             <p className="text-sm font-bold">تبديل {pname(replace.sup.professor_id)} — {roomById.get(replace.sup.room_id)?.name}، الفترة {replace.sup.period_number}، {fmtDay(replace.sup.exam_date)}</p>
+            <button disabled={busy} onClick={() => doRemove(replace.sup)}
+              className="w-full flex justify-between items-center px-3 py-2 text-sm rounded-lg border border-red-200 bg-red-50 text-red-700 font-bold hover:bg-red-100 disabled:opacity-50">
+              <span>بدون حراسة — ترك المكان فارغا</span><span className="text-base">؟</span>
+            </button>
             <input autoFocus value={replace.q} onChange={e => setReplace({ ...replace, q: e.target.value })} placeholder="ابحث عن البديل" className="w-full border border-gray-200 rounded-lg px-2 py-1.5 text-sm" />
             <div className="max-h-72 overflow-y-auto divide-y divide-gray-50">
               {(() => {
