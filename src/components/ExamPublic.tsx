@@ -8,9 +8,14 @@ export const examDay = (iso: string) => { const [y, m, d] = iso.slice(0, 10).spl
 export const examDate = (iso: string) => { const [y, m, d] = iso.slice(0, 10).split('-'); return `${d}/${m}/${y}`; };
 const esc = (s: any) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-type Prog = { published: boolean; rooms_published?: boolean; period?: number | null; exams?: { date: string; module: string | null; lecturers?: Record<string, string | null> | null }[]; rooms?: Record<string, string[]> | null };
+type Prog = { published: boolean; rooms_published?: boolean; period?: number | null; remote?: string[] | null; exams?: { date: string; module: string | null; lecturers?: Record<string, string | null> | null }[]; rooms?: Record<string, string[]> | null };
 
-export function printExamProgram(opts: { title: string; lines: [string, string][]; period: number | null | undefined; exams: { date: string; module: string | null; excluded?: boolean; professor?: string | null }[]; note?: string }) {
+// ملاحظات البرنامج: المقاييس غير المبرمجة (عن بعد) + إعلان القوائم
+export const LISTS_NOTE = 'سيتم عرض قوائم الطلبة والطلبة المقصيين لاحقا.';
+export const remoteNote = (remote?: string[] | null) =>
+  remote && remote.length ? `${remote.length === 1 ? 'المقياس' : 'المقاييس'} الآتية ${remote.length === 1 ? 'غير مبرمج وسيجرى امتحانه' : 'غير مبرمجة وستجرى امتحاناتها'} عن بعد: ${remote.join('، ')}.` : null;
+
+export function printExamProgram(opts: { title: string; lines: [string, string][]; period: number | null | undefined; exams: { date: string; module: string | null; excluded?: boolean; professor?: string | null }[]; note?: string; notes?: (string | null)[] }) {
   const w = window.open('', '_blank');
   if (!w) return false;
   const hasEx = opts.exams.some(e => e.excluded);
@@ -33,6 +38,7 @@ export function printExamProgram(opts: { title: string; lines: [string, string][
     </tbody></table>
     ${hasEx ? '<div class="note">«مقصى»: لا يحق لك اجتياز امتحان هذا المقياس.</div>' : ''}
     ${opts.note ? `<div class="note">${esc(opts.note)}</div>` : ''}
+    ${(opts.notes || []).filter(Boolean).length ? `<div class="note"><div style="margin-bottom:4px">ملاحظات:</div>${(opts.notes || []).filter(Boolean).map(n => `<div>• ${esc(n)}</div>`).join('')}</div>` : ''}
     <div class="foot">طُبع من المنصة البيداغوجية — يُرجى متابعة الإعلانات الرسمية للكلية</div>
     <script>window.onload=function(){window.print();}<\/script></body></html>`);
   w.document.close();
@@ -106,7 +112,7 @@ export default function ExamPublic({ levelId, levelName, section }: { levelId: s
               <p className="font-bold text-[#1a3a6b]">برنامج امتحانات السداسي الأول</p>
               <p className="text-xs text-gray-500">{levelName}{prog.period ? ` — ${periodFull(prog.period)}` : ''}</p>
             </div>
-            <button onClick={() => printExamProgram({ title: 'برنامج امتحانات السداسي الأول', lines: [['المستوى', levelName], ...(section && rooms?.[String(section)] ? [['المجموعة', String(section)] as [string, string], ['القاعات', rooms[String(section)].join('، ')] as [string, string]] : [])], period: prog.period, exams })}
+            <button onClick={() => printExamProgram({ title: 'برنامج امتحانات السداسي الأول', lines: [['المستوى', levelName], ...(section && rooms?.[String(section)] ? [['المجموعة', String(section)] as [string, string], ['القاعات', rooms[String(section)].join('، ')] as [string, string]] : [])], period: prog.period, exams, notes: [remoteNote(prog.remote), LISTS_NOTE] })}
               className="bg-[#c9a227] hover:bg-[#b8911f] text-white px-4 py-2 rounded-xl text-xs font-bold">طباعة البرنامج</button>
           </div>
           <div className="overflow-x-auto">
@@ -118,6 +124,11 @@ export default function ExamPublic({ levelId, levelName, section }: { levelId: s
                 ))}
               </tbody>
             </table>
+          </div>
+          <div className="border-t border-gray-100 px-5 py-3 bg-amber-50/60 space-y-1">
+            <p className="text-xs font-bold text-amber-800">ملاحظات</p>
+            {remoteNote(prog.remote) && <p className="text-sm text-gray-800">• {remoteNote(prog.remote)}</p>}
+            <p className="text-sm text-gray-800">• {LISTS_NOTE}</p>
           </div>
           {prog.rooms_published && rooms && Object.keys(rooms).length > 0 && (
             <div className="border-t border-gray-100 px-5 py-4 space-y-1.5">

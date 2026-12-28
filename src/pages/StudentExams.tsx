@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { studentRpc } from '../lib/studentRpc';
-import { examDay, examDate, printExamProgram } from '../components/ExamPublic';
+import { examDay, examDate, printExamProgram, remoteNote, LISTS_NOTE } from '../components/ExamPublic';
 import { periodFull } from '../lib/examPeriods';
 
 // فضاء الطالب — امتحاناتي: القاعة، الجدول، الإقصاء، الانقطاع، وطباعة البرنامج التفصيلي A4.
@@ -53,7 +53,7 @@ export default function StudentExams({ student }: { student: { last_name: string
               lines: [['الاسم واللقب', `${student.last_name} ${student.first_name}`], ['رقم التسجيل', student.mat_etudiant || student.mat_bac],
                       ['المستوى', info.level || ''], ['المجموعة', String(info.section ?? '')],
                       ...(info.rooms_published ? [['القاعة', info.room || '—'] as [string, string]] : [])],
-              period: info.period, exams,
+              period: info.period, exams, notes: [remoteNote(info.remote), LISTS_NOTE],
             })}
             className="text-xs font-bold text-white bg-[#c9a227] px-3 py-1.5 rounded-lg">طباعة البرنامج</button>
         </div>
@@ -75,6 +75,11 @@ export default function StudentExams({ student }: { student: { last_name: string
             ))}
           </div>
         )}
+        <div className="border-t border-gray-100 px-4 py-3 bg-amber-50/60 space-y-1">
+          <p className="text-xs font-bold text-amber-800">ملاحظات</p>
+          {remoteNote(info.remote) && <p className="text-sm text-gray-800">• {remoteNote(info.remote)}</p>}
+          <p className="text-sm text-gray-800">• {LISTS_NOTE}</p>
+        </div>
       </div>
     </div>
   );
