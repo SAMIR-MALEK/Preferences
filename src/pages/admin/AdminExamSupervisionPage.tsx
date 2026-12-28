@@ -762,17 +762,27 @@ export default function AdminExamSupervisionPage() {
               {(() => {
                 const taken = busyIn(replace.sup.exam_date, replace.sup.period_number);
                 const cnt = new Map(fairness.map(f => [f.id, f.days]));
-                return profs.filter(p => p.is_active !== false && !taken.has(p.id) && !allExempt.has(p.id) && (!replace.q.trim() || norm(`${p.last_name} ${p.first_name}`).includes(norm(replace.q))))
-                  .sort((a, b) => (cnt.get(a.id) || 0) - (cnt.get(b.id) || 0) || Number(isVac(a)) - Number(isVac(b)))
-                  .slice(0, 40)
-                  .map(p => (
-                    <button key={p.id} disabled={busy} onClick={() => replace.sup.professor_id ? doReplace(replace.sup, p.id) : doAdd(replace.sup, p.id)} className="w-full flex justify-between px-2 py-1.5 text-sm hover:bg-gray-50">
-                      <span>{p.last_name} {p.first_name}{isVac(p) ? ' (مؤقت)' : ''}</span><span className="text-xs text-gray-400">{cnt.get(p.id) || 0} يوم</span>
-                    </button>
-                  ));
+                // المؤقت يظهر فقط إن اختار هذا اليوم وهذه الفترة (وليس مكلفا فيها)؛ الدائمون بعدهم من الأقل حراسة
+                const chose = (p: any) => avail.has(`${p.id}|${replace.sup.exam_date}|${replace.sup.period_number}`);
+                const list = profs.filter(p => p.is_active !== false && !taken.has(p.id) && !allExempt.has(p.id)
+                    && (!isVac(p) || chose(p))
+                    && (!replace.q.trim() || norm(`${p.last_name} ${p.first_name}`).includes(norm(replace.q))))
+                  .sort((a, b) => Number(!isVac(a)) - Number(!isVac(b)) || (cnt.get(a.id) || 0) - (cnt.get(b.id) || 0));
+                const vac = list.filter(p => isVac(p)), perm = list.filter(p => !isVac(p)).slice(0, 40);
+                const row = (p: any) => (
+                  <button key={p.id} disabled={busy} onClick={() => replace.sup.professor_id ? doReplace(replace.sup, p.id) : doAdd(replace.sup, p.id)} className="w-full flex justify-between px-2 py-1.5 text-sm hover:bg-gray-50">
+                    <span>{p.last_name} {p.first_name}</span><span className="text-xs text-gray-400">{cnt.get(p.id) || 0} يوم</span>
+                  </button>
+                );
+                return (<>
+                  <p className="text-[11px] font-bold text-amber-700 bg-amber-50 px-2 py-1">مؤقتون اختاروا هذه الفترة ولم يُكلَّفوا فيها ({vac.length})</p>
+                  {vac.length ? vac.map(row) : <p className="text-xs text-gray-400 px-2 py-2">لا مؤقت متاح في هذه الفترة.</p>}
+                  <p className="text-[11px] font-bold text-[#1a3a6b] bg-blue-50 px-2 py-1">أساتذة دائمون (من الأقل حراسة)</p>
+                  {perm.map(row)}
+                </>);
               })()}
             </div>
-            <p className="text-[11px] text-gray-400">مرتبون من الأقل حراسة؛ لا يظهر المكلفون في نفس الفترة ولا المعفون.</p>
+            <p className="text-[11px] text-gray-400">لا يظهر المكلفون في نفس الفترة ولا المعفون، ولا المؤقت الذي لم يختر هذه الفترة.</p>
           </div>
         </div>
       )}
