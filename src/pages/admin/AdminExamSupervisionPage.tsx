@@ -166,6 +166,14 @@ export default function AdminExamSupervisionPage() {
     setBusy(false);
   }
 
+  async function doAdd(sup: Sup, newId: string) {
+    setBusy(true);
+    const { error } = await supabase.rpc('exam_supervisor_add', { p_date: sup.exam_date, p_period: sup.period_number, p_room: sup.room_id, p_prof: newId });
+    if (error) setMsg({ ok: false, text: error.message.includes('exam_supervisor_add') ? 'شغّل ملف exam_supervisor_add.sql أولا' : error.message });
+    else { setMsg({ ok: true, text: `أُضيف ${pname(newId)} في ${roomById.get(sup.room_id)?.name || 'القاعة'}` }); setReplace(null); await loadSups(); }
+    setBusy(false);
+  }
+
   async function doRemove(sup: Sup) {
     if (!window.confirm(`حذف ${pname(sup.professor_id)} من ${roomById.get(sup.room_id)?.name || 'القاعة'} (الفترة ${sup.period_number}، ${fmtDay(sup.exam_date)}) وترك المكان فارغا «؟»؟`)) return;
     setBusy(true);
@@ -428,7 +436,9 @@ export default function AdminExamSupervisionPage() {
                                 className={`text-xs rounded-lg px-2 py-1 border ${isVac(profById.get(s.professor_id)) ? 'bg-amber-50 border-amber-200 text-amber-800' : 'bg-blue-50 border-blue-100 text-[#1a3a6b]'}`}>{pname(s.professor_id)}</button>
                             ))}
                             {Array.from({ length: Math.max(0, needOf(roomById.get(rid)?.type) - regular.length) }).map((_, k) => (
-                              <span key={'q' + k} title="ينقص مؤقت" className="text-xs rounded-lg px-2.5 py-1 border border-dashed border-amber-400 text-amber-600 font-bold">؟</span>
+                              <button key={'q' + k} title={isAdmin ? 'إضافة مراقب' : 'مكان فارغ'}
+                                onClick={() => isAdmin && setReplace({ sup: { exam_date: day, period_number: p, room_id: rid, professor_id: '', is_leading: false }, q: '' })}
+                                className="text-xs rounded-lg px-2.5 py-1 border border-dashed border-amber-400 text-amber-600 font-bold hover:bg-amber-50">؟</button>
                             ))}
                             {list.filter(s => s.is_leading).map(s => <span key={'l' + s.professor_id} className="text-xs rounded-lg px-2 py-1 bg-gray-800 text-white">مسؤول: {pname(s.professor_id)}</span>)}
                           </div>
@@ -742,11 +752,11 @@ export default function AdminExamSupervisionPage() {
       {replace && (
         <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={() => setReplace(null)}>
           <div className="bg-white rounded-2xl p-4 w-full max-w-md space-y-3" onClick={e => e.stopPropagation()} dir="rtl">
-            <p className="text-sm font-bold">تبديل {pname(replace.sup.professor_id)} — {roomById.get(replace.sup.room_id)?.name}، الفترة {replace.sup.period_number}، {fmtDay(replace.sup.exam_date)}</p>
-            <button disabled={busy} onClick={() => doRemove(replace.sup)}
+            <p className="text-sm font-bold">{replace.sup.professor_id ? `تبديل ${pname(replace.sup.professor_id)}` : 'إضافة مراقب في مكان «؟»'} — {roomById.get(replace.sup.room_id)?.name}، الفترة {replace.sup.period_number}، {fmtDay(replace.sup.exam_date)}</p>
+            {replace.sup.professor_id && <button disabled={busy} onClick={() => doRemove(replace.sup)}
               className="w-full flex justify-between items-center px-3 py-2 text-sm rounded-lg border border-red-200 bg-red-50 text-red-700 font-bold hover:bg-red-100 disabled:opacity-50">
               <span>بدون حراسة — ترك المكان فارغا</span><span className="text-base">؟</span>
-            </button>
+            </button>}
             <input autoFocus value={replace.q} onChange={e => setReplace({ ...replace, q: e.target.value })} placeholder="ابحث عن البديل" className="w-full border border-gray-200 rounded-lg px-2 py-1.5 text-sm" />
             <div className="max-h-72 overflow-y-auto divide-y divide-gray-50">
               {(() => {
@@ -756,7 +766,7 @@ export default function AdminExamSupervisionPage() {
                   .sort((a, b) => (cnt.get(a.id) || 0) - (cnt.get(b.id) || 0) || Number(isVac(a)) - Number(isVac(b)))
                   .slice(0, 40)
                   .map(p => (
-                    <button key={p.id} disabled={busy} onClick={() => doReplace(replace.sup, p.id)} className="w-full flex justify-between px-2 py-1.5 text-sm hover:bg-gray-50">
+                    <button key={p.id} disabled={busy} onClick={() => replace.sup.professor_id ? doReplace(replace.sup, p.id) : doAdd(replace.sup, p.id)} className="w-full flex justify-between px-2 py-1.5 text-sm hover:bg-gray-50">
                       <span>{p.last_name} {p.first_name}{isVac(p) ? ' (مؤقت)' : ''}</span><span className="text-xs text-gray-400">{cnt.get(p.id) || 0} يوم</span>
                     </button>
                   ));
