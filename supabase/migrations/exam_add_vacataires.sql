@@ -6,8 +6,10 @@
 --   • لا يُحذف أحد ولا يُنقل أحد. إن لم يجد مكانا يُذكر في التقرير فقط.
 -- المعاينة (لا تغير شيئا):  select * from exam_add_vacataires(false);
 -- التطبيق:                 select * from exam_add_vacataires(true);
+-- لمؤقتين بعينهم (حتى لو كانت لهم حراسة): select * from exam_add_vacataires(false, array['مصطفاوي','زيداني']);
 -- ═══════════════════════════════════════════════════════════════════════════
-create or replace function public.exam_add_vacataires(p_apply boolean default false)
+drop function if exists public.exam_add_vacataires(boolean);
+create or replace function public.exam_add_vacataires(p_apply boolean default false, p_names text[] default null)
 returns table (المؤقت text, التاريخ date, الفترة int, القاعة text, ملاحظة text)
 language plpgsql security definer set search_path = public as $$
 declare v record; s record; v_room uuid; v_excl uuid[];
@@ -38,7 +40,10 @@ begin
             where coalesce(pr.is_active, true) and upper(coalesce(pr.username, '')) like 'V%'
               and pr.id <> all(v_excl)
               and exists (select 1 from exam_vacataire_availability a where a.professor_id = pr.id)
-              and not exists (select 1 from exam_room_supervisors rs where rs.professor_id = pr.id)
+              -- دون أسماء: من ليس له أي حراسة؛ بأسماء (ألقاب): هؤلاء فقط، في فتراتهم المتاحة غير المكلفين فيها
+              and (case when p_names is null then not exists (select 1 from exam_room_supervisors rs where rs.professor_id = pr.id)
+                        else exists (select 1 from unnest(p_names) nm
+                                      where trim(pr.last_name) = trim(nm) or trim(pr.last_name || ' ' || pr.first_name) = trim(nm)) end)
             order by pr.last_name, pr.first_name loop
     for s in select a.exam_date, a.period_number from exam_vacataire_availability a
               where a.professor_id = v.id order by a.exam_date, a.period_number loop
@@ -87,8 +92,8 @@ begin
 
   return query select r.nm, r.day, r.period, r.room, r.note from t_rep r order by r.nm, r.day, r.period;
 end $$;
-revoke all on function public.exam_add_vacataires(boolean) from public, anon;
-grant execute on function public.exam_add_vacataires(boolean) to authenticated;
+revoke all on function public.exam_add_vacataires(boolean, text[]) from public, anon;
+grant execute on function public.exam_add_vacataires(boolean, text[]) to authenticated;
 
 -- المعاينة الآن (لا تغير شيئا)
 select * from exam_add_vacataires(false);
