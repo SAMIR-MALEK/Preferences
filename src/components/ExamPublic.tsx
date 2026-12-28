@@ -8,12 +8,13 @@ export const examDay = (iso: string) => { const [y, m, d] = iso.slice(0, 10).spl
 export const examDate = (iso: string) => { const [y, m, d] = iso.slice(0, 10).split('-'); return `${d}/${m}/${y}`; };
 const esc = (s: any) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-type Prog = { published: boolean; rooms_published?: boolean; period?: number | null; exams?: { date: string; module: string | null }[]; rooms?: Record<string, string[]> | null };
+type Prog = { published: boolean; rooms_published?: boolean; period?: number | null; exams?: { date: string; module: string | null; lecturers?: Record<string, string | null> | null }[]; rooms?: Record<string, string[]> | null };
 
-export function printExamProgram(opts: { title: string; lines: [string, string][]; period: number | null | undefined; exams: { date: string; module: string | null; excluded?: boolean }[]; note?: string }) {
+export function printExamProgram(opts: { title: string; lines: [string, string][]; period: number | null | undefined; exams: { date: string; module: string | null; excluded?: boolean; professor?: string | null }[]; note?: string }) {
   const w = window.open('', '_blank');
   if (!w) return false;
   const hasEx = opts.exams.some(e => e.excluded);
+  const hasProf = opts.exams.some(e => e.professor);
   w.document.write(`<!DOCTYPE html><html dir="rtl" lang="ar"><head><meta charset="UTF-8"><title>${esc(opts.title)}</title><style>
     @page{size:A4 portrait;margin:16mm}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}
     body{font-family:Arial,sans-serif;direction:rtl;color:#000;font-size:14px;margin:0}
@@ -27,8 +28,8 @@ export function printExamProgram(opts: { title: string; lines: [string, string][
     <div class="h">جامعة محمد البشير الإبراهيمي — برج بوعريريج<br>كلية الحقوق والعلوم السياسية<br>السنة الجامعية <span dir="ltr">2026/2027</span></div>
     <h1>${esc(opts.title)}</h1>
     <div class="info">${opts.lines.map(([k, v]) => `<div><b>${esc(k)}:</b>${esc(v)}</div>`).join('')}</div>
-    <table><thead><tr><th style="width:8%">الرقم</th><th style="width:16%">اليوم</th><th style="width:18%">التاريخ</th><th>المقياس</th><th style="width:24%">التوقيت</th></tr></thead><tbody>
-    ${opts.exams.map((e, i) => `<tr><td>${i + 1}</td><td>${esc(examDay(e.date))}</td><td>${esc(examDate(e.date))}</td><td>${e.excluded ? `<s>${esc(e.module || '—')}</s> <span class="tag">مقصى</span>` : esc(e.module || '—')}</td><td>${opts.period ? esc(periodFull(opts.period)) : '—'}</td></tr>`).join('')}
+    <table><thead><tr><th style="width:8%">الرقم</th><th style="width:16%">اليوم</th><th style="width:18%">التاريخ</th><th>المقياس</th>${hasProf ? '<th style="width:22%">الأستاذ</th>' : ''}<th style="width:20%">التوقيت</th></tr></thead><tbody>
+    ${opts.exams.map((e, i) => `<tr><td>${i + 1}</td><td>${esc(examDay(e.date))}</td><td>${esc(examDate(e.date))}</td><td>${e.excluded ? `<s>${esc(e.module || '—')}</s> <span class="tag">مقصى</span>` : esc(e.module || '—')}</td>${hasProf ? `<td>${esc(e.professor || '—')}</td>` : ''}<td>${opts.period ? esc(periodFull(opts.period)) : '—'}</td></tr>`).join('')}
     </tbody></table>
     ${hasEx ? '<div class="note">«مقصى»: لا يحق لك اجتياز امتحان هذا المقياس.</div>' : ''}
     ${opts.note ? `<div class="note">${esc(opts.note)}</div>` : ''}
@@ -65,7 +66,13 @@ export default function ExamPublic({ levelId, levelName, section }: { levelId: s
     : l?.status === 'no_room' ? 'لم توزَّع بعد على قاعة. راجع القسم.'
     : 'راجع القسم أو فضاءك الطلابي.';
 
-  const exams = prog?.exams || [];
+  // أستاذ المحاضرة: للمجموعة المختارة، وإلا كل الأساتذة المختلفين
+  const lecturerOf = (e: { lecturers?: Record<string, string | null> | null }) => {
+    const l = e.lecturers || {};
+    if (section && l[String(section)]) return l[String(section)] as string;
+    return [...new Set(Object.values(l).filter(Boolean))].join('، ') || null;
+  };
+  const exams = (prog?.exams || []).map(e => ({ ...e, professor: lecturerOf(e) }));
   const rooms = prog?.rooms || null;
 
   return (
@@ -104,10 +111,10 @@ export default function ExamPublic({ levelId, levelName, section }: { levelId: s
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead className="bg-gray-50 text-xs text-gray-500"><tr><th className="px-4 py-2 text-right">اليوم</th><th className="px-4 py-2 text-right">التاريخ</th><th className="px-4 py-2 text-right">المقياس</th><th className="px-4 py-2 text-right">التوقيت</th></tr></thead>
+              <thead className="bg-gray-50 text-xs text-gray-500"><tr><th className="px-4 py-2 text-right">اليوم</th><th className="px-4 py-2 text-right">التاريخ</th><th className="px-4 py-2 text-right">المقياس</th><th className="px-4 py-2 text-right">الأستاذ</th><th className="px-4 py-2 text-right">التوقيت</th></tr></thead>
               <tbody className="divide-y divide-gray-50">
                 {exams.map((e, i) => (
-                  <tr key={i}><td className="px-4 py-2.5 font-medium">{examDay(e.date)}</td><td className="px-4 py-2.5" dir="ltr" style={{ textAlign: 'right' }}>{examDate(e.date)}</td><td className="px-4 py-2.5 font-bold text-gray-800">{e.module || '—'}</td><td className="px-4 py-2.5 text-gray-600">{prog.period ? periodFull(prog.period) : '—'}</td></tr>
+                  <tr key={i}><td className="px-4 py-2.5 font-medium">{examDay(e.date)}</td><td className="px-4 py-2.5" dir="ltr" style={{ textAlign: 'right' }}>{examDate(e.date)}</td><td className="px-4 py-2.5 font-bold text-gray-800">{e.module || '—'}</td><td className="px-4 py-2.5 text-gray-700">{e.professor || '—'}</td><td className="px-4 py-2.5 text-gray-600">{prog.period ? periodFull(prog.period) : '—'}</td></tr>
                 ))}
               </tbody>
             </table>

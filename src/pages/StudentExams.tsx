@@ -23,7 +23,7 @@ export default function StudentExams({ student }: { student: { last_name: string
     </div>
   );
 
-  const exams: { date: string; module: string | null; excluded: boolean }[] = info.exams || [];
+  const exams: { date: string; module: string | null; excluded: boolean; professor?: string | null }[] = info.exams || [];
   const nEx = exams.filter(e => e.excluded).length;
 
   return (
@@ -67,6 +67,7 @@ export default function StudentExams({ student }: { student: { last_name: string
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className={`text-sm font-bold ${e.excluded ? 'text-red-700 line-through' : 'text-gray-800'}`}>{e.module || '—'}</p>
+                  {e.professor && <p className="text-xs text-gray-500">{e.professor}</p>}
                   {e.excluded && <p className="text-xs font-bold text-red-700">مقصى — لا يحق لك الاجتياز</p>}
                 </div>
                 <span className="text-xs text-gray-500">{periodFull(info.period)}</span>
