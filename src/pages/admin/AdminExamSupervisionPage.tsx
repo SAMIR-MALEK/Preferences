@@ -60,6 +60,8 @@ export default function AdminExamSupervisionPage() {
     setSups(data);
   }
 
+  // أسماء المعفين غير الظاهرين في قائمة الأساتذة (استيداع...)
+  const [extraNames, setExtraNames] = useState<Record<string, string>>({});
   async function load() {
     const [pr, rm, dp, lp, ex, ae, av, pb] = await Promise.all([
       supabase.from('professors').select('id,last_name,first_name,username,is_active').order('last_name'),
@@ -72,6 +74,14 @@ export default function AdminExamSupervisionPage() {
       supabase.rpc('exam_publication_get'),
     ]);
     setProfs(pr.data || []); setRooms(rm.data || []);
+    {
+      const known = new Set((pr.data || []).map((p: any) => p.id));
+      const missing = ((ae.data || []) as any[]).map(x => x.professor_id).filter((id: string) => !known.has(id));
+      if (missing.length) {
+        const { data: nm } = await supabase.rpc('exam_professor_names', { p_ids: missing });
+        if (nm) setExtraNames(Object.fromEntries((nm as any[]).map(x => [x.id, x.name])));
+      }
+    }
     const per = new Map((lp.data || []).map((r: any) => [r.level_id, r.period_number]));
     const dm = new Map<string, Set<number>>();
     for (const r of dp.data || []) { const p = per.get(r.level_id); if (!dm.has(r.exam_date)) dm.set(r.exam_date, new Set()); if (p) dm.get(r.exam_date)!.add(p); }
@@ -116,7 +126,7 @@ export default function AdminExamSupervisionPage() {
 
   const profById = useMemo(() => new Map(profs.map(p => [p.id, p])), [profs]);
   const roomById = useMemo(() => new Map(rooms.map(r => [r.id, r])), [rooms]);
-  const pname = (id: string) => { const p = profById.get(id); return p ? `${p.last_name || ''} ${p.first_name || ''}`.trim() : '؟'; };
+  const pname = (id: string) => { const p = profById.get(id); return p ? `${p.last_name || ''} ${p.first_name || ''}`.trim() : (extraNames[id] || '؟'); };
   const isAdmin = !!pub?.can_publish;
   const allExempt = useMemo(() => new Set([...autoExempt, ...exempt.map(e => e.professor_id)]), [autoExempt, exempt]);
   // المؤقتون المعنيون: النشطون الذين يدرّسون (من الخادم)، وإلا كل النشطين
@@ -793,7 +803,7 @@ export default function AdminExamSupervisionPage() {
               .map(x => (
                 <div key={x.id} className="flex items-center gap-2 px-4 py-2">
                   <ShieldCheck className={`w-4 h-4 ${x.auto ? 'text-gray-400' : 'text-[#1a3a6b]'}`} />
-                  <span className="text-sm flex-1">{pname(x.id)}<span className="text-[11px] text-gray-500 mr-2">{x.auto ? 'تلقائي (العميد، نوابه، رئيسا القسمين)' : x.reason || ''}</span></span>
+                  <span className="text-sm flex-1">{pname(x.id)}<span className="text-[11px] text-gray-500 mr-2">{x.auto ? 'تلقائي (منصب: العميد، نوابه، رئيسا القسمين — أو استيداع)' : x.reason || ''}</span></span>
                   {!x.auto && isAdmin && <button onClick={() => removeExempt(x.id)} className="text-xs text-red-600">إزالة</button>}
                 </div>
               ))}
