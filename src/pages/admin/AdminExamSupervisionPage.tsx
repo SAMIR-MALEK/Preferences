@@ -166,6 +166,19 @@ export default function AdminExamSupervisionPage() {
     setBusy(false);
   }
 
+  const [cpPlan, setCpPlan] = useState<any[] | null>(null);
+  async function completePerms(apply: boolean) {
+    setBusy(true); setMsg(null);
+    const { data, error } = await supabase.rpc('exam_complete_permanents', { p_apply: apply });
+    setBusy(false);
+    if (error) { setMsg({ ok: false, text: error.message.includes('exam_complete_permanents') ? 'شغّل ملف exam_complete_permanents.sql أولا' : error.message }); return; }
+    const rows = (data || []) as any[];
+    if (!apply) { if (!rows.length) { setMsg({ ok: true, text: 'كل الدائمين مكتملون: 15 حصة على 5 أيام.' }); setCpPlan(null); } else setCpPlan(rows); return; }
+    setCpPlan(null);
+    setMsg({ ok: true, text: `تم التكميل: ${rows.filter(r => r.العملية !== 'لم يكتمل').length} عملية.${rows.some(r => r.العملية === 'لم يكتمل') ? ` ${rows.filter(r => r.العملية === 'لم يكتمل').length} أستاذ لم يكتمل (لا مكان).` : ''}` });
+    await loadSups();
+  }
+
   async function doAdd(sup: Sup, newId: string) {
     setBusy(true);
     const { error } = await supabase.rpc('exam_supervisor_add', { p_date: sup.exam_date, p_period: sup.period_number, p_room: sup.room_id, p_prof: newId });
@@ -214,12 +227,13 @@ export default function AdminExamSupervisionPage() {
 
   // ─── العدالة ───
   const fairness = useMemo(() => {
-    const m = new Map<string, { days: Set<string>; t: Record<string, number>; lead: number }>();
+    const m = new Map<string, { days: Set<string>; t: Record<string, number>; lead: number; sup: number }>();
     for (const s of sups) {
-      if (!m.has(s.professor_id)) m.set(s.professor_id, { days: new Set(), t: { 'مدرج': 0, 'قاعة محاضرات': 0, 'قاعة': 0 }, lead: 0 });
+      if (!m.has(s.professor_id)) m.set(s.professor_id, { days: new Set(), t: { 'مدرج': 0, 'قاعة محاضرات': 0, 'قاعة': 0 }, lead: 0, sup: 0 });
       const x = m.get(s.professor_id)!;
       x.days.add(s.exam_date);   // يوم المسؤولية يوم عمل كامل
       if (s.is_leading) { x.lead++; continue; }
+      x.sup++;
       const ty = roomById.get(s.room_id)?.type || 'قاعة';
       x.t[ty in x.t ? ty : 'قاعة']++;
     }
@@ -227,10 +241,15 @@ export default function AdminExamSupervisionPage() {
     const sunday = firstDay ? (() => { const [y, mo, d] = firstDay.split('-').map(Number); const t = new Date(y, mo - 1, d); t.setDate(t.getDate() - t.getDay()); return t; })() : null;
     const weekOf = (iso: string) => { if (!sunday) return 1; const [y, mo, d] = iso.split('-').map(Number); return Math.floor((new Date(y, mo - 1, d).getTime() - sunday.getTime()) / (7 * 864e5)) + 1; };
     return [...m.entries()].map(([id, v]) => ({ id, name: pname(id), vac: isVac(profById.get(id)), days: v.days.size,
-      split: `${[...v.days].filter(d => weekOf(d) === 1).length}+${[...v.days].filter(d => weekOf(d) !== 1).length}`, madraj: v.t['مدرج'], mohadarat: v.t['قاعة محاضرات'], qaaa: v.t['قاعة'], lead: v.lead }))
+      split: `${[...v.days].filter(d => weekOf(d) === 1).length}+${[...v.days].filter(d => weekOf(d) !== 1).length}`, madraj: v.t['مدرج'], mohadarat: v.t['قاعة محاضرات'], qaaa: v.t['قاعة'], lead: v.lead, sup: v.sup }))
       .sort((a, b) => Number(a.vac) - Number(b.vac) || b.days - a.days || a.name.localeCompare(b.name, 'ar'));
   }, [sups, profById, roomById, days]);
   const idlePerms = permanents.filter(p => !fairness.some(f => f.id === p.id && f.days > 0));
+  // الاحتياط في يوم وفترة: مؤقتون اختاروا الفترة ولم يُكلَّفوا فيها
+  const reservesIn = (d: string, p: number) => {
+    const taken = new Set(sups.filter(s => s.exam_date === d && s.period_number === p).map(s => s.professor_id));
+    return vacataires.filter(v => avail.has(`${v.id}|${d}|${p}`) && !taken.has(v.id)).map(v => v.id);
+  };
 
   // ─── الطباعة ───
   function openPrint(title: string, body: string, landscape = false) {
@@ -259,7 +278,7 @@ export default function AdminExamSupervisionPage() {
           const reg = list.filter(s => !s.is_leading);
           const miss = Math.max(0, needOf(roomById.get(rid)?.type) - reg.length);
           return `<tr><td><b>${escHtml(roomById.get(rid)?.name)}</b></td><td>${[...reg.map(s => escHtml(pname(s.professor_id))), ...Array(miss).fill('<b>؟</b>')].join('، ')}</td><td>${list.filter(s => s.is_leading).map(s => escHtml(pname(s.professor_id))).join('، ')}</td></tr>`;
-        }).join('')}</tbody></table>`;
+        }).join('')}</tbody></table><p style="margin:4px 0 0"><b>الاحتياط:</b> ${reservesIn(d, p).map(id => escHtml(pname(id))).join('، ') || '—'}</p>`;
       }).join('')}</div>`;
     }).join('');
     openPrint('جدول الحراسة', sheets);
@@ -446,6 +465,9 @@ export default function AdminExamSupervisionPage() {
                       );
                     })}
                   </div>
+                  {(() => { const r = reservesIn(day, p); return (
+                    <p className="px-4 py-2 border-t border-gray-100 bg-gray-50 text-xs text-gray-700"><b>الاحتياط ({r.length}):</b> {r.length ? r.map(pname).join('، ') : '—'}</p>
+                  ); })()}
                 </div>
               );
             })}
@@ -610,11 +632,39 @@ export default function AdminExamSupervisionPage() {
         );
       })()}
 
+      {tab === 'fairness' && isAdmin && (
+        <div className="bg-blue-50/60 border border-blue-100 rounded-2xl px-4 py-3 space-y-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            <p className="text-xs text-gray-700 flex-1">كل دائم: 5 أيام كاملة، 3+2، والمجموع <b>15</b> (حراسة + مسؤولية). «تكميل الدائمين» يكمل الناقصين فقط — قاعة بلا مراقب، ثم مكان مؤقت (يصير احتياطا)، ثم دائم ثان في مدرج أو قاعة محاضرات — وينقل اليوم الذي استُعمل فيه الدائم مرة واحدة. <b>لا يمس من بلغ 15 ولا المسؤولين.</b></p>
+            <button onClick={() => completePerms(false)} disabled={busy} className="bg-[#1a3a6b] text-white px-3 py-1.5 rounded-lg text-xs font-bold disabled:opacity-50">تكميل الدائمين</button>
+          </div>
+          {cpPlan && (
+            <div className="bg-white border border-blue-200 rounded-xl p-3 space-y-2">
+              <p className="text-xs font-bold text-gray-800">معاينة: {cpPlan.filter(r => r.العملية !== 'لم يكتمل').length} عملية — {new Set(cpPlan.filter(r => r.العملية !== 'لم يكتمل').map(r => r.الأستاذ)).size} أستاذا{cpPlan.some(r => r.العملية === 'لم يكتمل') ? ` — ${cpPlan.filter(r => r.العملية === 'لم يكتمل').length} لم يكتمل` : ''}</p>
+              <div className="max-h-72 overflow-y-auto text-xs divide-y divide-gray-50">
+                {cpPlan.map((r, i) => (
+                  <div key={i} className={`flex gap-2 py-1 flex-wrap ${r.العملية === 'لم يكتمل' ? 'text-red-700' : ''}`}>
+                    <span className="w-32 shrink-0 font-bold">{r.الأستاذ}</span>
+                    <span className="w-40 shrink-0 text-gray-500" dir="ltr">{r.قبل} → {r.بعد}</span>
+                    <span className="w-24 shrink-0">{r.العملية}</span>
+                    <span className="w-28 shrink-0" dir="ltr">{r.التاريخ || ''} {r.الفترة ? `ف${r.الفترة}` : ''}</span>
+                    <span className="flex-1">{r.القاعة || ''} <span className="text-gray-400">{r.ملاحظة}</span></span>
+                  </div>
+                ))}
+              </div>
+              <div className="flex gap-2">
+                <button onClick={() => completePerms(true)} disabled={busy || !cpPlan.some(r => r.العملية !== 'لم يكتمل')} className="bg-green-700 text-white px-3 py-1.5 rounded-lg text-xs font-bold disabled:opacity-50">تأكيد التكميل</button>
+                <button onClick={() => setCpPlan(null)} className="border border-gray-200 bg-white px-3 py-1.5 rounded-lg text-xs text-gray-600">إلغاء</button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
       {tab === 'fairness' && (
         <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-x-auto">
           {idlePerms.length > 0 && sups.length > 0 && <p className="text-xs text-amber-700 bg-amber-50 px-4 py-2">دائمون بلا حراسة: {idlePerms.map(p => `${p.last_name} ${p.first_name}`).join('، ')}</p>}
           <table className="w-full text-sm">
-            <thead className="bg-gray-50 text-xs text-gray-500"><tr><th className="px-3 py-2 text-right">الأستاذ</th><th className="px-3 py-2">الأيام</th><th className="px-3 py-2">أسبوع 1+2</th><th className="px-3 py-2">مدرج</th><th className="px-3 py-2">ق. محاضرات</th><th className="px-3 py-2">قاعة</th><th className="px-3 py-2">مسؤول مقياس</th></tr></thead>
+            <thead className="bg-gray-50 text-xs text-gray-500"><tr><th className="px-3 py-2 text-right">الأستاذ</th><th className="px-3 py-2">الأيام</th><th className="px-3 py-2">أسبوع 1+2</th><th className="px-3 py-2">مدرج</th><th className="px-3 py-2">ق. محاضرات</th><th className="px-3 py-2">قاعة</th><th className="px-3 py-2">مسؤول مقياس</th><th className="px-3 py-2">الحصص (حراسة + مسؤولية)</th></tr></thead>
             <tbody className="divide-y divide-gray-50">
               {fairness.map(f => (
                 <tr key={f.id} className={f.vac ? 'bg-amber-50/40' : ''}>
@@ -623,6 +673,7 @@ export default function AdminExamSupervisionPage() {
                   <td className={`px-3 py-1.5 text-center ${!f.vac && f.split !== '3+2' && f.split !== '2+3' ? 'text-red-600 font-bold' : 'text-gray-600'}`}>{f.split}</td>
                   <td className="px-3 py-1.5 text-center">{f.madraj}</td><td className="px-3 py-1.5 text-center">{f.mohadarat}</td><td className="px-3 py-1.5 text-center">{f.qaaa}</td>
                   <td className="px-3 py-1.5 text-center text-gray-500">{f.lead || ''}</td>
+                  <td className={`px-3 py-1.5 text-center font-bold ${!f.vac && f.sup + f.lead !== 15 ? 'text-red-600' : 'text-gray-700'}`} dir="ltr">{f.sup} + {f.lead} = {f.sup + f.lead}</td>
                 </tr>
               ))}
             </tbody>
