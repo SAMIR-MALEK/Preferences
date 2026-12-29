@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../../lib/supabase';
+import { useAuth } from '../../hooks/useAuth';
 import { escHtml, fmtDay, fetchAll } from '../../lib/attendance';
 import { periodFull, periodTime } from '../../lib/examPeriods';
 import { Loader2, ShieldCheck, Users, Play, Printer, AlertTriangle, CheckCircle, X, Plus, Search } from 'lucide-react';
@@ -128,6 +129,9 @@ export default function AdminExamSupervisionPage() {
   const roomById = useMemo(() => new Map(rooms.map(r => [r.id, r])), [rooms]);
   const pname = (id: string) => { const p = profById.get(id); return p ? `${p.last_name || ''} ${p.first_name || ''}`.trim() : (extraNames[id] || '؟'); };
   const isAdmin = !!pub?.can_publish;
+  // رئيسا القسمين: الإضافة اليدوية لأيام كل المؤقتين فقط
+  const { user } = useAuth();
+  const canDays = isAdmin || user?.admin?.role === 'dept_head';
   const allExempt = useMemo(() => new Set([...autoExempt, ...exempt.map(e => e.professor_id)]), [autoExempt, exempt]);
   // المؤقتون المعنيون: النشطون الذين يدرّسون (من الخادم)، وإلا كل النشطين
   const eligibleIds = vacList ? new Set(vacList.eligible.map(e => e.id)) : null;
@@ -729,12 +733,15 @@ export default function AdminExamSupervisionPage() {
               )}
             </div>
           )}
-          {isAdmin && vacList && (
+          {canDays && vacList && (
             <div className="flex items-center gap-2 flex-wrap px-4 py-2.5 border-b border-gray-100 bg-gray-50">
               <span className={`text-xs font-bold rounded-full px-2.5 py-1 ${vacList.open ? 'bg-green-600 text-white' : 'bg-gray-200 text-gray-600'}`}>الاختيار: {vacList.open ? 'مفتوح' : 'مغلق'}</span>
+              {isAdmin && <>
               <label className="text-xs text-gray-600">آخر أجل: <input type="datetime-local" value={deadline} onChange={e => setDeadline(e.target.value)} className="border border-gray-200 rounded-lg px-2 py-1 text-xs" /></label>
               <button onClick={() => setVacChoice(true)} className="bg-[#1a3a6b] text-white px-3 py-1 rounded-lg text-xs font-bold">{vacList.open ? 'تحديث الأجل' : 'فتح الاختيار'}</button>
               {vacList.open && <button onClick={() => setVacChoice(false)} className="border border-red-300 text-red-600 bg-white px-3 py-1 rounded-lg text-xs font-bold">إغلاق</button>}
+              </>}
+              {!isAdmin && <span className="text-xs text-gray-600">يمكنك تحديد أيام المؤقتين يدويا (خاصة من لم يرسل). إضافتهم إلى الحراسة تتم من الإدارة.</span>}
               <div className="flex gap-1 mr-auto">
                 {([['all', `الكل (${vacataires.length})`], ['sent', `أرسلوا (${nSent})`], ['not', `لم يرسلوا (${vacataires.length - nSent})`]] as const).map(([k, l]) => (
                   <button key={k} onClick={() => setVacFilter(k)} className={`px-2.5 py-1 rounded-lg text-xs font-bold border ${vacFilter === k ? 'bg-[#1a3a6b] text-white border-[#1a3a6b]' : 'bg-white border-gray-200 text-gray-600'}`}>{l}</button>
@@ -763,7 +770,7 @@ export default function AdminExamSupervisionPage() {
                         return (
                           <td key={d.date} className="px-1.5 py-1 text-center">
                             <div className="flex gap-0.5 justify-center">
-                              <button disabled={!isAdmin} onClick={() => setDayAll(v.id, d.date, d.periods, !all)} title="اليوم كاملا"
+                              <button disabled={!canDays} onClick={() => setDayAll(v.id, d.date, d.periods, !all)} title="اليوم كاملا"
                                 className={`w-10 h-7 rounded text-[11px] font-bold ${all ? 'bg-[#c9a227] text-white' : 'bg-gray-100 text-gray-400'}`}>{all ? '✓' : '—'}</button>
                             </div>
                           </td>
