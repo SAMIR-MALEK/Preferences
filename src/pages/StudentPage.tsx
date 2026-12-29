@@ -202,7 +202,7 @@ function LoginScreen({ onLogin }: { onLogin: (s: Student) => void }) {
         </div>
 
         <p className="text-center text-white/25 text-xs mt-6">
-          تحت إشراف نائب العميد د. عشاش حمزة
+          تحت إشراف عميد الكلية الدكتور زاوي رفيق
         </p>
       </div>
     </div>

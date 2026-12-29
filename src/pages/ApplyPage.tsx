@@ -522,7 +522,7 @@ export default function ApplyPage() {
         </div>
 
         <p className="text-center text-gray-500 text-xs mt-4">
-          تحت إشراف نائب العميد د. عشاش حمزة
+          تحت إشراف عميد الكلية الدكتور زاوي رفيق
         </p>
       </div>
     </div>
