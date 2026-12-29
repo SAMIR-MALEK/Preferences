@@ -8,8 +8,12 @@ import * as XLSX from 'xlsx';
 import { ROLE_DEFS, DEPARTMENTS, roleDef, roleTitle, normalizeSpeciality } from '../../lib/roles';
 import {
   UserPlus, Search, Lock, Unlock, Pencil,
-  CheckCircle, AlertCircle, X, Save, RefreshCw, Download, Trash2, FileText, Shield
+  CheckCircle, AlertCircle, X, Save, RefreshCw, Download, Trash2, FileText, Shield, UserX
 } from 'lucide-react';
+
+// حالات الغياب الطويل: الأستاذ فيها يختفي من كل المنصة ويُمنع من الدخول
+const LEAVE_STATUSES = ['استيداع', 'عطلة طويلة المدى'] as const;
+interface LeaveRow { id: string; last_name: string; first_name: string; rank: string; username: string; leave_status: string; leave_since: string | null }
 
 // ── منصب الأستاذ (منصب واحد على الأكثر، وكل منصب فريد في نطاقه) ──
 interface RolesModalProps {
@@ -280,7 +284,33 @@ export default function AdminProfessorsPage() {
   const [rolesProf, setRolesProf] = useState<Professor | null>(null);
   const [specialities, setSpecialities] = useState<string[]>([]);
 
-  useEffect(() => { loadProfessors(); loadSpecialities(); loadRoles(); }, []);
+  useEffect(() => { loadProfessors(); loadSpecialities(); loadRoles(); loadLeave(); }, []);
+
+  // ── الاستيداع والعطلة طويلة المدى ──
+  const [leaveList, setLeaveList]     = useState<LeaveRow[]>([]);
+  const [showLeave, setShowLeave]     = useState(false);
+  const [leaveTarget, setLeaveTarget] = useState<Professor | null>(null);
+  const [leaveChoice, setLeaveChoice] = useState('');
+  const [leaveEnd, setLeaveEnd]       = useState<LeaveRow | null>(null);
+  const [leaveBusy, setLeaveBusy]     = useState(false);
+  const [leaveErr, setLeaveErr]       = useState('');
+
+  async function loadLeave() {
+    if (isStaff) return;
+    const { data, error } = await supabase.rpc('pl_list');
+    if (!error) setLeaveList((data || []) as LeaveRow[]);
+  }
+
+  async function applyLeave(profId: string, status: string | null, name: string) {
+    setLeaveBusy(true); setLeaveErr('');
+    const { error } = await supabase.rpc('pl_set_leave', { p_prof: profId, p_status: status });
+    setLeaveBusy(false);
+    if (error) { setLeaveErr('تعذّر التنفيذ: ' + error.message); return false; }
+    setLeaveTarget(null); setLeaveEnd(null); setLeaveChoice('');
+    setMessage({ type: 'success', text: status ? `${name}: ${status}` : `${name}: عاد إلى قائمة الأساتذة` });
+    await Promise.all([loadProfessors(), loadLeave()]);
+    return true;
+  }
 
   // التخصصات من المستويات (ماستر 1 وماستر 2 للتخصص نفسه = تخصص واحد)
   async function loadSpecialities() {
@@ -799,6 +829,13 @@ export default function AdminProfessorsPage() {
             className="w-full border border-gray-200 rounded-xl pr-10 pl-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#1a3a6b]/30 bg-white" />
         </div>
 
+        {!isStaff && (
+          <button onClick={() => setShowLeave(v => !v)}
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium border transition-colors ${showLeave ? 'bg-gray-700 text-white border-gray-700' : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'}`}>
+            <UserX className="w-4 h-4" /> استيداع / عطلة طويلة المدى ({toArabicNum(leaveList.length)})
+          </button>
+        )}
+
         {filtered.length > 0 && (
           <button onClick={exportProfessorsTable}
             className="flex items-center gap-2 bg-green-50 text-green-700 border border-green-200 px-4 py-2.5 rounded-xl text-sm font-medium hover:bg-green-100 transition-colors">
@@ -820,6 +857,29 @@ export default function AdminProfessorsPage() {
           </button>
         )}
       </div>
+
+      {!isStaff && showLeave && (
+        <div className="bg-white rounded-2xl shadow-sm border border-gray-200 p-4 space-y-2">
+          <p className="text-sm font-bold text-gray-800">الأساتذة في حالة استيداع أو عطلة طويلة المدى</p>
+          <p className="text-[11px] text-gray-500">لا يظهرون في أي مكان من المنصة ولا يستطيعون تسجيل الدخول. إنهاء الحالة يعيدهم كما كانوا.</p>
+          {leaveList.length === 0
+            ? <p className="text-center py-4 text-gray-400 text-sm">لا يوجد أحد</p>
+            : leaveList.map(r => (
+              <div key={r.id} className="flex items-center justify-between gap-2 border border-gray-100 rounded-xl px-3 py-2">
+                <div>
+                  <p className="text-sm font-semibold text-gray-800">{r.last_name} {r.first_name}</p>
+                  <p className="text-[11px] text-gray-500">
+                    {r.leave_status}{r.leave_since ? ` — منذ ${new Date(r.leave_since).toLocaleDateString('ar-DZ')}` : ''} — <span dir="ltr">{r.username}</span>
+                  </p>
+                </div>
+                <button onClick={() => { setLeaveEnd(r); setLeaveErr(''); }}
+                  className="text-xs bg-green-50 text-green-700 border border-green-200 rounded-lg px-3 py-1.5 font-bold hover:bg-green-100">
+                  إنهاء الحالة
+                </button>
+              </div>
+            ))}
+        </div>
+      )}
 
       <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
         {loading ? (
@@ -898,6 +958,13 @@ export default function AdminProfessorsPage() {
                             <FileText className="w-4 h-4" />
                           </button>
                         )}
+                        {!isStaff && (
+                          <button onClick={() => { setLeaveTarget(prof); setLeaveChoice(''); setLeaveErr(''); }}
+                            title="استيداع / عطلة طويلة المدى"
+                            className="p-1.5 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors">
+                            <UserX className="w-4 h-4" />
+                          </button>
+                        )}
                         {!isDeptHead && (
                           <>
                             <button onClick={() => setRolesProf(prof)}
@@ -940,6 +1007,60 @@ export default function AdminProfessorsPage() {
           </div>
         )}
       </div>
+
+      {/* وضع الأستاذ في حالة استيداع / عطلة طويلة المدى */}
+      {leaveTarget && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" dir="rtl" onClick={() => !leaveBusy && setLeaveTarget(null)}>
+          <div className="bg-white rounded-2xl w-full max-w-sm p-5 space-y-3" onClick={e => e.stopPropagation()}>
+            <h3 className="font-bold text-gray-900">{leaveTarget.last_name} {leaveTarget.first_name}</h3>
+            <div className="flex gap-2">
+              {LEAVE_STATUSES.map(st => (
+                <button key={st} onClick={() => setLeaveChoice(st)}
+                  className={`flex-1 rounded-xl py-2.5 text-sm font-bold border transition-colors ${leaveChoice === st ? 'bg-[#1a3a6b] text-white border-[#1a3a6b]' : 'bg-white text-gray-600 border-gray-200'}`}>
+                  {st}
+                </button>
+              ))}
+            </div>
+            {leaveChoice && (
+              <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-3">
+                سيختفي هذا الأستاذ من كل المنصة ويُمنع من تسجيل الدخول، إلى أن تُنهى الحالة. لا يُحذف أي شيء.
+              </p>
+            )}
+            {leaveErr && <p className="text-xs text-red-600">{leaveErr}</p>}
+            <div className="flex gap-2">
+              <button disabled={!leaveChoice || leaveBusy}
+                onClick={() => applyLeave(leaveTarget.id, leaveChoice, `${leaveTarget.last_name} ${leaveTarget.first_name}`)}
+                className="flex-1 bg-[#1a3a6b] text-white rounded-xl py-2.5 text-sm font-bold disabled:opacity-40">
+                {leaveBusy ? 'جارٍ التنفيذ...' : 'تأكيد'}
+              </button>
+              <button onClick={() => setLeaveTarget(null)} disabled={leaveBusy}
+                className="px-5 border border-gray-300 rounded-xl text-sm text-gray-600">إلغاء</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* إنهاء الحالة */}
+      {leaveEnd && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" dir="rtl" onClick={() => !leaveBusy && setLeaveEnd(null)}>
+          <div className="bg-white rounded-2xl w-full max-w-sm p-5 space-y-3" onClick={e => e.stopPropagation()}>
+            <h3 className="font-bold text-gray-900">إنهاء حالة «{leaveEnd.leave_status}»</h3>
+            <p className="text-sm text-gray-600">
+              هل تؤكد عودة <strong>{leaveEnd.last_name} {leaveEnd.first_name}</strong>؟ سيظهر من جديد في كل المنصة ويستطيع تسجيل الدخول.
+            </p>
+            {leaveErr && <p className="text-xs text-red-600">{leaveErr}</p>}
+            <div className="flex gap-2">
+              <button disabled={leaveBusy}
+                onClick={() => applyLeave(leaveEnd.id, null, `${leaveEnd.last_name} ${leaveEnd.first_name}`)}
+                className="flex-1 bg-green-600 text-white rounded-xl py-2.5 text-sm font-bold disabled:opacity-40">
+                {leaveBusy ? 'جارٍ التنفيذ...' : 'تأكيد العودة'}
+              </button>
+              <button onClick={() => setLeaveEnd(null)} disabled={leaveBusy}
+                className="px-5 border border-gray-300 rounded-xl text-sm text-gray-600">إلغاء</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Roles Modal */}
       {rolesProf && (
