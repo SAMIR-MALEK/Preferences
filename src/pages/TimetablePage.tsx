@@ -305,7 +305,7 @@ export default function TimetablePage() {
 <p>كلية الحقوق والعلوم السياسية — الموسم الجامعي 2026/2027</p>
 ${viewMode === 'cards' ? cardsHtml : classicHtml}
 ${remoteRows.length ? `<div style="margin-top:16px;border:1px solid #ddd6fe;background:#faf5ff;border-radius:12px;padding:12px 16px"><strong style="color:#6b21a8;font-size:13px">حصص عن بعد</strong>${remoteRows.map((r: any) => `<p style="margin:6px 0 0;color:#1f2937;font-size:13px">${r.module_name}${r.prof_name !== '—' ? ` — أ. ${r.prof_name}` : ''} — عن بعد</p>`).join('')}</div>` : ''}
-<p style="margin-top:20px;font-size:11px;color:#9ca3af;border-top:1px solid #e5e7eb;padding-top:8px">تحت إشراف نائب العميد د. عشاش حمزة</p>
+<p style="margin-top:20px;font-size:11px;color:#9ca3af;border-top:1px solid #e5e7eb;padding-top:8px">تحت إشراف عميد الكلية الدكتور زاوي رفيق</p>
 </body>
 </html>`;
 
@@ -580,7 +580,7 @@ ${remoteRows.length ? `<div style="margin-top:16px;border:1px solid #ddd6fe;back
           </div>
         )}
 
-        <p className="text-center text-gray-500 text-xs mt-6">تحت إشراف نائب العميد د. عشاش حمزة</p>
+        <p className="text-center text-gray-500 text-xs mt-6">تحت إشراف عميد الكلية الدكتور زاوي رفيق</p>
       </div>
     </div>
   );
