@@ -227,13 +227,14 @@ export default function AdminExamSupervisionPage() {
 
   // ─── العدالة ───
   const fairness = useMemo(() => {
-    const m = new Map<string, { days: Set<string>; t: Record<string, number>; lead: number; sup: number }>();
+    const m = new Map<string, { days: Set<string>; t: Record<string, number>; leadSlots: Set<string>; supSlots: Set<string> }>();
     for (const s of sups) {
-      if (!m.has(s.professor_id)) m.set(s.professor_id, { days: new Set(), t: { 'مدرج': 0, 'قاعة محاضرات': 0, 'قاعة': 0 }, lead: 0, sup: 0 });
+      if (!m.has(s.professor_id)) m.set(s.professor_id, { days: new Set(), t: { 'مدرج': 0, 'قاعة محاضرات': 0, 'قاعة': 0 }, leadSlots: new Set(), supSlots: new Set() });
       const x = m.get(s.professor_id)!;
       x.days.add(s.exam_date);   // يوم المسؤولية يوم عمل كامل
-      if (s.is_leading) { x.lead++; continue; }
-      x.sup++;
+      // المسؤولية تُحسب مرة لكل امتحان (يوم + فترة)، لا لكل محل يُمتحن فيه المقياس
+      if (s.is_leading) { x.leadSlots.add(`${s.exam_date}|${s.period_number}`); continue; }
+      x.supSlots.add(`${s.exam_date}|${s.period_number}`);
       const ty = roomById.get(s.room_id)?.type || 'قاعة';
       x.t[ty in x.t ? ty : 'قاعة']++;
     }
@@ -241,7 +242,7 @@ export default function AdminExamSupervisionPage() {
     const sunday = firstDay ? (() => { const [y, mo, d] = firstDay.split('-').map(Number); const t = new Date(y, mo - 1, d); t.setDate(t.getDate() - t.getDay()); return t; })() : null;
     const weekOf = (iso: string) => { if (!sunday) return 1; const [y, mo, d] = iso.split('-').map(Number); return Math.floor((new Date(y, mo - 1, d).getTime() - sunday.getTime()) / (7 * 864e5)) + 1; };
     return [...m.entries()].map(([id, v]) => ({ id, name: pname(id), vac: isVac(profById.get(id)), days: v.days.size,
-      split: `${[...v.days].filter(d => weekOf(d) === 1).length}+${[...v.days].filter(d => weekOf(d) !== 1).length}`, madraj: v.t['مدرج'], mohadarat: v.t['قاعة محاضرات'], qaaa: v.t['قاعة'], lead: v.lead, sup: v.sup }))
+      split: `${[...v.days].filter(d => weekOf(d) === 1).length}+${[...v.days].filter(d => weekOf(d) !== 1).length}`, madraj: v.t['مدرج'], mohadarat: v.t['قاعة محاضرات'], qaaa: v.t['قاعة'], lead: v.leadSlots.size, sup: v.supSlots.size }))
       .sort((a, b) => Number(a.vac) - Number(b.vac) || b.days - a.days || a.name.localeCompare(b.name, 'ar'));
   }, [sups, profById, roomById, days]);
   const idlePerms = permanents.filter(p => !fairness.some(f => f.id === p.id && f.days > 0));
