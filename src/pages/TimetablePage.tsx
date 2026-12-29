@@ -75,8 +75,21 @@ export default function TimetablePage() {
     if (data) {
       setSections(Array.from({ length: data.num_sections }, (_, i) => i + 1));
       setGroups([]);
+      // برنامج الامتحانات: المجموعة الأولى مختارة مبدئيا
+      if (modeRef.current === 'exam' && data.num_sections > 0) setSelectedSection(s => s || 1);
     }
   }
+
+  // برنامج الامتحانات: المستوى الأول مختار مبدئيا (ما لم يحدده الرابط)
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
+  useEffect(() => {
+    if (mode === 'exam' && !selectedLevel && levels.length) {
+      setSelectedLevel(levels[0].id); loadSections(levels[0].id);
+    } else if (mode === 'exam' && selectedLevel && !selectedSection && sections.length) {
+      setSelectedSection(1);
+    }
+  }, [mode, levels]);
 
   function loadGroups(sec: number, autoSelect = false) {
     supabase.from('level_semesters')
