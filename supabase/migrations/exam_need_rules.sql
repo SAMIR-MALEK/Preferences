@@ -35,6 +35,7 @@ revoke all on function public.exam_nr_evict(date, int, uuid, uuid, text) from pu
 
 -- ═══════════════════════════════════════════════════════════════════════════
 -- تطبيق القاعدة على التوزيع الحالي، في كل يوم وفترة، دون تغيير حصص أي دائم:
+--   (0) مراقب في قاعة لم تعد مستعملة في الفترة: الدائم يصير فائضا يُوزَّع، والمؤقت يُنقل إلى «؟».
 --   (1) محل فيه أكثر من حاجته: يُنقل المؤقت الزائد إلى «؟» في الفترة نفسها (قاعة فارغة أولا)،
 --       وإلا يصير احتياطا. الدائم الزائد يُنقل إلى محل آخر.
 --   (2) محل ليس فيه دائم: يأخذ دائما زائدا، أو يبادل مؤقتَه بدائم من محل فيه أكثر من دائم.
@@ -75,6 +76,18 @@ begin
 
   for dp in select distinct day, period from t_seat order by day, period loop
     delete from t_free;
+
+    -- (0) مراقبون في قاعة لم تعد مستعملة في هذه الفترة (بعد إعادة توزيع القاعات)
+    for st in select s.prof, s.room_id, s.is_vac from t_sup s
+               where s.day = dp.day and s.period = dp.period
+                 and not exists (select 1 from t_seat t where t.day = s.day and t.period = s.period and t.room_id = s.room_id) loop
+      if st.is_vac then
+        perform exam_nr_evict(dp.day, dp.period, st.room_id, st.prof, 'قاعة غير مستعملة');
+      else
+        delete from t_sup s where s.day = dp.day and s.period = dp.period and s.room_id = st.room_id and s.prof = st.prof;
+        insert into t_free values (st.prof, st.room_id);
+      end if;
+    end loop;
 
     -- (1) الزائد عن الحاجة
     for st in select t.* from t_seat t where t.day = dp.day and t.period = dp.period loop
