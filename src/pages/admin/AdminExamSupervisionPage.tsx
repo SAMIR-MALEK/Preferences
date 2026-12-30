@@ -88,7 +88,7 @@ export default function AdminExamSupervisionPage() {
       for (const x of st || []) { const k = `${x.room_id}|${per[x.level_id]}`; m[k] = (m[k] || 0) + 1; }
       setRoomStu(m);
     });
-    supabase.from('professor_roles').select('professor_id').in('role', ['field_head', 'branch_head'])
+    supabase.from('professor_roles').select('professor_id').in('role', ['field_head', 'branch_head', 'spec_head'])
       .then(({ data }) => setHeads(new Set((data || []).map((x: any) => x.professor_id))));
     {
       const known = new Set((pr.data || []).map((p: any) => p.id));
