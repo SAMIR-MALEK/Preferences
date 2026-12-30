@@ -223,7 +223,12 @@ export default function AdminExamStudentsPage() {
     const data = await fetchAll(() => supabase.from('exam_room_supervisors').select('exam_date,period_number,room_id,professor_id,is_leading').in('exam_date', dates).eq('is_leading', false).order('exam_date').order('room_id').order('professor_id'));
     const rows = (data || []).filter((r: any) => !period || r.period_number === period);
     const names = await namesOf([...new Set(rows.map((r: any) => r.professor_id))]);
-    report(printConduct(printCtx(), exams, (d, rid) => rows.filter((r: any) => r.exam_date === d && r.room_id === rid).map((r: any) => names.get(r.professor_id) || '')));
+    // الدائمون أولا ثم المؤقتون (اسم المستخدم يبدأ بـ V)
+    const ids = [...new Set(rows.map((r: any) => r.professor_id))];
+    const { data: us } = ids.length ? await supabase.from('professors').select('id,username').in('id', ids) : { data: [] as any[] };
+    const vac = new Set((us || []).filter((p: any) => (p.username || '').toUpperCase().startsWith('V')).map((p: any) => p.id));
+    const ord = (a: any, b: any) => Number(vac.has(a.professor_id)) - Number(vac.has(b.professor_id)) || (names.get(a.professor_id) || '').localeCompare(names.get(b.professor_id) || '', 'ar');
+    report(printConduct(printCtx(), exams, (d, rid) => rows.filter((r: any) => r.exam_date === d && r.room_id === rid).sort(ord).map((r: any) => names.get(r.professor_id) || '')));
   }
 
   async function doHandover() {

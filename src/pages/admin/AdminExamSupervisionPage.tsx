@@ -296,6 +296,9 @@ export default function AdminExamSupervisionPage() {
   }
   const HEAD = '<div class="h">جامعة محمد البشير الإبراهيمي — برج بوعريريج<br>كلية الحقوق والعلوم السياسية<br>امتحانات السداسي الأول — السنة الجامعية <span dir="ltr">2026/2027</span></div>';
 
+  // في كل قاعة: الدائمون أولا (المكان الأول على اليمين)، ثم المؤقتون
+  const permFirst = (a: Sup, b: Sup) => Number(isVac(profById.get(a.professor_id))) - Number(isVac(profById.get(b.professor_id))) || pname(a.professor_id).localeCompare(pname(b.professor_id), 'ar');
+
   function printDaily(dates: string[]) {
     const sheets = dates.map(d => {
       const ds = sups.filter(s => s.exam_date === d);
@@ -305,7 +308,7 @@ export default function AdminExamSupervisionPage() {
           .sort((a, b) => (TYPE_ORDER[roomById.get(a)?.type || ''] ?? 9) - (TYPE_ORDER[roomById.get(b)?.type || ''] ?? 9) || (roomById.get(a)?.name || '').localeCompare(roomById.get(b)?.name || '', 'ar', { numeric: true }));
         return `<h2>${escHtml(periodFull(p))}</h2><table><thead><tr><th style="width:22%">القاعة</th><th>المراقبون</th><th style="width:26%">مسؤول المقياس</th></tr></thead><tbody>${rs.map(rid => {
           const list = ds.filter(s => s.period_number === p && s.room_id === rid);
-          const reg = list.filter(s => !s.is_leading);
+          const reg = list.filter(s => !s.is_leading).sort(permFirst);
           const miss = Math.max(0, needOf(roomById.get(rid)) - reg.length);
           return `<tr><td><b>${escHtml(roomById.get(rid)?.name)}</b></td><td>${[...reg.map(s => escHtml(pname(s.professor_id))), ...Array(miss).fill('<b>؟</b>')].join('، ')}</td><td>${list.filter(s => s.is_leading).map(s => escHtml(pname(s.professor_id))).join('، ')}</td></tr>`;
         }).join('')}</tbody></table><p style="margin:4px 0 0"><b>الاحتياط:</b> ${reservesIn(d, p).map(id => escHtml(pname(id))).join('، ') || '—'}</p>`;
@@ -343,7 +346,7 @@ export default function AdminExamSupervisionPage() {
 
   // ─── حسب القاعة ───
   const supNames = (d: string, p: number, rid: string, leading: boolean) =>
-    sups.filter(x => x.exam_date === d && x.period_number === p && x.room_id === rid && x.is_leading === leading).map(x => pname(x.professor_id));
+    sups.filter(x => x.exam_date === d && x.period_number === p && x.room_id === rid && x.is_leading === leading).sort(permFirst).map(x => pname(x.professor_id));
   const missingIn = (d: string, p: number, rid: string) => Math.max(0, needOf(roomById.get(rid)) - supNames(d, p, rid, false).length);
   function roomSlots(rid: string) {
     const keys = [...new Set(sups.filter(x => x.room_id === rid).map(x => `${x.exam_date}|${x.period_number}`))];
@@ -491,7 +494,7 @@ export default function AdminExamSupervisionPage() {
                   <div className="divide-y divide-gray-50">
                     {rs.map(rid => {
                       const list = daySups.filter(s => s.period_number === p && s.room_id === rid);
-                      const regular = list.filter(s => !s.is_leading);
+                      const regular = list.filter(s => !s.is_leading).sort(permFirst);
                       return (
                         <div key={rid} className="px-4 py-2 flex items-start gap-3 flex-wrap">
                           <span className="w-36 shrink-0 text-sm font-bold text-gray-800">{roomById.get(rid)?.name}<span className="block text-[10px] font-normal text-gray-400">{roomById.get(rid)?.type}{roomStu[`${rid}|${p}`] ? ` · ${roomStu[`${rid}|${p}`]} طالب` : ''}</span></span>
