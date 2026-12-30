@@ -4,7 +4,7 @@
 --     (المؤقت الجديد، أو من أضيفت له أيام بعد التوزيع).
 --   • لكل فترة متاحة له: يوضع في مكان مؤقت ناقص («؟») — المدرجات ثم قاعات المحاضرات
 --     (القاعة ≤ 30 لدائم فقط؛ المدرج: دائمان على الأقل؛ قاعة المحاضرات: دائم على الأقل)،
---     والأقل امتلاء أولا. إن لم يبق «؟»: مراقب إضافي في مدرج أو قاعة محاضرات (حتى الحاجة + 1).
+--     والأقل امتلاء أولا، ثم قاعة ≤ 30 فارغة تماما. إن لم يبق «؟»: يبقى احتياطا (لا مراقب إضافي فوق الحاجة).
 --   • لا يُحذف أحد ولا يُنقل أحد. إن لم يجد مكانا يُذكر في التقرير فقط.
 -- المعاينة (لا تغير شيئا):  select * from exam_add_vacataires(false);
 -- التطبيق:                 select * from exam_add_vacataires(true);
@@ -65,21 +65,14 @@ begin
          and t.vac < t.need - exam_room_min_perm(t.type_key)   -- أماكن الدائمين لا يأخذها مؤقت
        order by case t.type_key when 'madraj' then 0 when 'mohadarat' then 1 else 2 end, t.filled::numeric / t.need, t.room_id
        limit 1;
-      if v_room is null then
-        select t.room_id into v_room from t_seat t
-         where t.day = s.exam_date and t.period = s.period_number and t.type_key <> 'qaaa' and t.filled < t.need + 1
-           and t.vac < t.need + 1 - exam_room_min_perm(t.type_key)
-         order by case t.type_key when 'madraj' then 0 else 1 end, t.filled::numeric / t.need, t.room_id
-         limit 1;
-      end if;
-      -- آخر حل: قاعة ≤ 30 فارغة تماما (لا دائم متاح لها) خير من بقائها «؟»
+      -- ثم قاعة ≤ 30 فارغة تماما (لا دائم متاح لها): خير من بقائها «؟»
       if v_room is null then
         select t.room_id into v_room from t_seat t
          where t.day = s.exam_date and t.period = s.period_number and t.type_key = 'qaaa' and t.filled = 0
          order by t.room_id limit 1;
       end if;
       if v_room is null then
-        insert into t_rep values (v.nm, s.exam_date, s.period_number, null, 'لا مقعد شاغر — لم يُضف'); continue;
+        insert into t_rep values (v.nm, s.exam_date, s.period_number, null, 'لا «؟» شاغر — يبقى احتياطا'); continue;
       end if;
       update t_seat set filled = filled + 1, vac = vac + 1 where day = s.exam_date and period = s.period_number and room_id = v_room;
       insert into t_add values (s.exam_date, s.period_number, v_room, v.id);

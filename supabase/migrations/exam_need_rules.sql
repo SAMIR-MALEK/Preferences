@@ -13,9 +13,30 @@ create or replace function public.exam_room_min_perm(p_key text)
 returns int language sql immutable as $$
   select 1 $$;
 
+-- يُخرج مؤقتا من محله: إلى «؟» في الفترة نفسها (قاعة فارغة تماما أولا، ثم مدرج أو قاعة محاضرات ناقصة)، وإلا يصير احتياطا
+create or replace function public.exam_nr_evict(p_day date, p_period int, p_room uuid, p_vac uuid, p_why text)
+returns void language plpgsql set search_path = public as $$
+declare v_room uuid;
+begin
+  select t.room_id into v_room from t_seat t
+   where t.day = p_day and t.period = p_period and t.room_id <> p_room
+     and (select count(*) from t_sup s where s.day = t.day and s.period = t.period and s.room_id = t.room_id) < t.need
+     and (t.typ <> 'qaaa' or not exists (select 1 from t_sup s where s.day = t.day and s.period = t.period and s.room_id = t.room_id))
+   order by case t.typ when 'qaaa' then 0 when 'madraj' then 1 else 2 end, t.room_id limit 1;
+  if v_room is not null then
+    update t_sup s set room_id = v_room where s.day = p_day and s.period = p_period and s.room_id = p_room and s.prof = p_vac;
+    insert into t_op values (p_day, p_period, v_room, 'نقل مؤقت', p_vac, p_why || ' في ' || (select name from rooms where id = p_room) || ' ← «؟» هنا');
+  else
+    delete from t_sup s where s.day = p_day and s.period = p_period and s.room_id = p_room and s.prof = p_vac;
+    insert into t_op values (p_day, p_period, p_room, 'رفع مؤقت', p_vac, p_why || ' ← احتياط');
+  end if;
+end $$;
+revoke all on function public.exam_nr_evict(date, int, uuid, uuid, text) from public, anon, authenticated;
+
 -- ═══════════════════════════════════════════════════════════════════════════
 -- تطبيق القاعدة على التوزيع الحالي، في كل يوم وفترة، دون تغيير حصص أي دائم:
---   (1) محل فيه أكثر من حاجته: يُرفع المؤقت أولا (يصير احتياطا). الدائم الزائد يُنقل إلى محل آخر.
+--   (1) محل فيه أكثر من حاجته: يُنقل المؤقت الزائد إلى «؟» في الفترة نفسها (قاعة فارغة أولا)،
+--       وإلا يصير احتياطا. الدائم الزائد يُنقل إلى محل آخر.
 --   (2) محل ليس فيه دائم: يأخذ دائما زائدا، أو يبادل مؤقتَه بدائم من محل فيه أكثر من دائم.
 --       إن لم يكن فيه مؤقت، يُنقل الدائم ويبقى مكانه «؟». إن لم يوجد دائم فائض: يبقى المؤقت.
 --   (3) الفائض يذهب إلى المدرج: الدائم الزائد، والدائم الثاني في قاعة محاضرات،
@@ -63,8 +84,7 @@ begin
         exit when v_cnt <= st.need;
         if v_v > 0 then
           select s.prof into v_x from t_sup s where s.day = st.day and s.period = st.period and s.room_id = st.room_id and s.is_vac limit 1;
-          delete from t_sup s where s.day = st.day and s.period = st.period and s.room_id = st.room_id and s.prof = v_x;
-          insert into t_op values (st.day, st.period, st.room_id, 'رفع مؤقت', v_x, 'زائد عن الحاجة ← احتياط');
+          perform exam_nr_evict(st.day, st.period, st.room_id, v_x, 'زائد');
         else
           select s.prof into v_x from t_sup s where s.day = st.day and s.period = st.period and s.room_id = st.room_id limit 1;
           delete from t_sup s where s.day = st.day and s.period = st.period and s.room_id = st.room_id and s.prof = v_x;
@@ -88,8 +108,7 @@ begin
           delete from t_free where prof = v_x;
           if v_cnt >= st.need and v_v > 0 then
             select s.prof into v_vac from t_sup s where s.day = st.day and s.period = st.period and s.room_id = st.room_id and s.is_vac limit 1;
-            delete from t_sup s where s.day = st.day and s.period = st.period and s.room_id = st.room_id and s.prof = v_vac;
-            insert into t_op values (st.day, st.period, st.room_id, 'رفع مؤقت', v_vac, 'أُخلي مكانه لدائم ← احتياط');
+            perform exam_nr_evict(st.day, st.period, st.room_id, v_vac, 'أُخلي مكانه لدائم');
           end if;
           insert into t_sup values (st.day, st.period, st.room_id, v_x, false);
           insert into t_op values (st.day, st.period, st.room_id, 'نقل دائم', v_x, 'من محل زائد');
@@ -142,8 +161,7 @@ begin
        limit 1;
       if v_room is not null then
         if st.free then
-          delete from t_sup s where s.day = dp.day and s.period = dp.period and s.room_id = v_room and s.prof = v_vac;
-          insert into t_op values (dp.day, dp.period, v_room, 'رفع مؤقت', v_vac, 'أُخلي مكانه لدائم فائض ← احتياط');
+          perform exam_nr_evict(dp.day, dp.period, v_room, v_vac, 'أُخلي مكانه لدائم فائض');
         else
           delete from t_sup s where s.day = dp.day and s.period = dp.period and s.room_id = st.from_room and s.prof = st.prof;
           update t_sup s set room_id = st.from_room where s.day = dp.day and s.period = dp.period and s.room_id = v_room and s.prof = v_vac;
