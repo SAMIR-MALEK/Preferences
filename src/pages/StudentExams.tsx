@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { studentRpc } from '../lib/studentRpc';
 import { examDay, examDate, printExamProgram, remoteNote, LISTS_NOTE } from '../components/ExamPublic';
-import { periodFull } from '../lib/examPeriods';
+import { periodTime as periodFull } from '../lib/examPeriods';
 
 // فضاء الطالب — امتحاناتي: القاعة، الجدول، الإقصاء، الانقطاع، وطباعة البرنامج التفصيلي A4.
 export default function StudentExams({ student }: { student: { last_name: string; first_name: string; mat_etudiant: string; mat_bac: string } }) {

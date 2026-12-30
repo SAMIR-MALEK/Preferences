@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { periodFull } from '../lib/examPeriods';
+import { periodTime as periodFull } from '../lib/examPeriods';
 
 // برنامج الامتحانات في صفحة التوقيت العامة + البحث برقم التسجيل. لا أسماء طلبة.
 const DAYS = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
@@ -92,12 +92,12 @@ export default function ExamPublic({ levelId, levelName, section }: { levelId: s
 
   return (
     <div className="space-y-4">
-      {/* البحث برقم التسجيل */}
-      <form onSubmit={lookup} className="bg-white rounded-2xl p-4 shadow-xl space-y-2">
+      {/* البحث برقم التسجيل — يظهر فقط بعد نشر القاعات */}
+      {prog?.rooms_published && <form onSubmit={lookup} className="bg-white rounded-2xl p-4 shadow-xl space-y-2">
         <p className="text-sm font-bold text-[#1a3a6b]">ابحث عن قاعتك برقم التسجيل</p>
         <div className="flex gap-2">
           <input value={mat} onChange={e => setMat(e.target.value)} inputMode="numeric" dir="ltr" placeholder="رقم التسجيل"
-            className="flex-1 border border-gray-200 rounded-xl px-3 py-2.5 text-sm text-center" />
+            className="flex-1 min-w-0 border border-gray-200 rounded-xl px-3 py-2.5 text-sm text-center" />
           <button disabled={looking} className="bg-[#c9a227] text-white px-5 rounded-xl text-sm font-bold disabled:opacity-50">{looking ? '…' : 'بحث'}</button>
         </div>
         {look && (look.status === 'ok' ? (
@@ -106,7 +106,7 @@ export default function ExamPublic({ levelId, levelName, section }: { levelId: s
             <p className="text-2xl font-bold mt-1">{look.room}</p>
           </div>
         ) : <p className="text-xs text-amber-700 bg-amber-50 rounded-lg px-3 py-2">{lookMsg(look)}</p>)}
-      </form>
+      </form>}
 
       {!levelId ? (
         <div className="bg-white/10 rounded-2xl p-6 text-center text-white/70 text-sm">اختر المستوى لعرض برنامج امتحاناته.</div>
