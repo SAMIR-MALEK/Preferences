@@ -57,7 +57,7 @@ begin
   end if;
   -- (3) و(4)
   select t.* into r from t_seat t where t.day = p_day and t.period = p_period and t.typ <> 'qaaa'
-     and (select count(*) from t_sup s where s.exam_date = t.day and s.period_number = t.period and s.room_id = t.room_id and not s.is_leading and not s.is_vac) < 2
+     and (select count(*) from t_sup s where s.exam_date = t.day and s.period_number = t.period and s.room_id = t.room_id and not s.is_leading and not s.is_vac) < greatest(2, exam_room_min_perm(t.typ))
    order by ((select count(*) from t_sup s where s.exam_date = t.day and s.period_number = t.period and s.room_id = t.room_id and not s.is_leading) >= t.need),
             t.prio, t.room_id limit 1;
   if r.room_id is not null then
@@ -86,9 +86,9 @@ begin
   drop table if exists t_seat, t_sup, t_op, t_before;
   create temp table t_seat on commit drop as
     select distinct dp.exam_date as day, coalesce(exc.period_number, lp.period_number) as period, rm.id as room_id,
-           case rm.type when 'مدرج' then 'madraj' when 'قاعة محاضرات' then 'mohadarat' else 'qaaa' end as typ,
-           case rm.type when 'مدرج' then 3 when 'قاعة محاضرات' then 3 else 1 end as need,
-           case rm.type when 'مدرج' then 0 when 'قاعة محاضرات' then 1 else 2 end as prio
+           case when rm.type = 'مدرج' then 'madraj' when exam_room_need(rm.type, rm.exam_capacity) > 1 then 'mohadarat' else 'qaaa' end as typ,
+           exam_room_need(rm.type, rm.exam_capacity) as need,
+           case when rm.type = 'مدرج' then 0 when exam_room_need(rm.type, rm.exam_capacity) > 1 then 1 else 2 end as prio
       from exam_daily_program dp
       join exam_section_rooms esr on esr.level_id = dp.level_id and esr.section = dp.section
       join rooms rm on rm.id = esr.room_id

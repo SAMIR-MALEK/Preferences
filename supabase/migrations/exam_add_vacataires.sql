@@ -2,7 +2,8 @@
 -- إضافة المؤقتين الجدد إلى الحراسة دون أي تغيير في التوزيع الحالي (ولا في التعديلات اليدوية)
 --   • المعنيون: كل مؤقت (اسم المستخدم يبدأ بـ V) نشط، غير معفى، في كل فترة اختارها ولم يُكلَّف فيها بعد
 --     (المؤقت الجديد، أو من أضيفت له أيام بعد التوزيع).
---   • لكل فترة متاحة له: يوضع في قاعة ينقصها مراقب («؟») — المدرجات ثم قاعات المحاضرات ثم القاعات،
+--   • لكل فترة متاحة له: يوضع في مكان مؤقت ناقص («؟») — المدرجات ثم قاعات المحاضرات
+--     (القاعة ≤ 30 لدائم فقط؛ المدرج: دائمان على الأقل؛ قاعة المحاضرات: دائم على الأقل)،
 --     والأقل امتلاء أولا. إن لم يبق «؟»: مراقب إضافي في مدرج أو قاعة محاضرات (حتى الحاجة + 1).
 --   • لا يُحذف أحد ولا يُنقل أحد. إن لم يجد مكانا يُذكر في التقرير فقط.
 -- المعاينة (لا تغير شيئا):  select * from exam_add_vacataires(false);
@@ -24,9 +25,12 @@ begin
     select x.day, x.period, x.room_id, x.type_key, x.need,
            (select count(*) from exam_room_supervisors rs
              where rs.exam_date = x.day and rs.period_number = x.period and rs.room_id = x.room_id and not rs.is_leading)::int as filled
+           , (select count(*) from exam_room_supervisors rs join professors pv on pv.id = rs.professor_id
+             where rs.exam_date = x.day and rs.period_number = x.period and rs.room_id = x.room_id and not rs.is_leading
+               and upper(coalesce(pv.username, '')) like 'V%')::int as vac
       from (select distinct dp.exam_date as day, coalesce(exc.period_number, lp.period_number) as period, rm.id as room_id,
-                   case rm.type when 'مدرج' then 'madraj' when 'قاعة محاضرات' then 'mohadarat' else 'qaaa' end as type_key,
-                   case rm.type when 'مدرج' then 3 when 'قاعة محاضرات' then 2 else 1 end as need
+                   case when rm.type = 'مدرج' then 'madraj' when exam_room_need(rm.type, rm.exam_capacity) > 1 then 'mohadarat' else 'qaaa' end as type_key,
+                   exam_room_need(rm.type, rm.exam_capacity) as need
               from exam_daily_program dp
               join exam_section_rooms esr on esr.level_id = dp.level_id and esr.section = dp.section
               join rooms rm on rm.id = esr.room_id
@@ -58,21 +62,29 @@ begin
       v_room := null;
       select t.room_id into v_room from t_seat t
        where t.day = s.exam_date and t.period = s.period_number and t.filled < t.need
+         and t.vac < t.need - exam_room_min_perm(t.type_key)   -- أماكن الدائمين لا يأخذها مؤقت
        order by case t.type_key when 'madraj' then 0 when 'mohadarat' then 1 else 2 end, t.filled::numeric / t.need, t.room_id
        limit 1;
       if v_room is null then
         select t.room_id into v_room from t_seat t
          where t.day = s.exam_date and t.period = s.period_number and t.type_key <> 'qaaa' and t.filled < t.need + 1
+           and t.vac < t.need + 1 - exam_room_min_perm(t.type_key)
          order by case t.type_key when 'madraj' then 0 else 1 end, t.filled::numeric / t.need, t.room_id
          limit 1;
+      end if;
+      -- آخر حل: قاعة ≤ 30 فارغة تماما (لا دائم متاح لها) خير من بقائها «؟»
+      if v_room is null then
+        select t.room_id into v_room from t_seat t
+         where t.day = s.exam_date and t.period = s.period_number and t.type_key = 'qaaa' and t.filled = 0
+         order by t.room_id limit 1;
       end if;
       if v_room is null then
         insert into t_rep values (v.nm, s.exam_date, s.period_number, null, 'لا مقعد شاغر — لم يُضف'); continue;
       end if;
-      update t_seat set filled = filled + 1 where day = s.exam_date and period = s.period_number and room_id = v_room;
+      update t_seat set filled = filled + 1, vac = vac + 1 where day = s.exam_date and period = s.period_number and room_id = v_room;
       insert into t_add values (s.exam_date, s.period_number, v_room, v.id);
       insert into t_rep select v.nm, s.exam_date, s.period_number, rm.name,
-                               case when t.filled <= t.need then 'مكان «؟»' else 'مراقب إضافي' end
+                               case when t.type_key = 'qaaa' then 'قاعة بلا دائم (مؤقتا)' when t.filled <= t.need then 'مكان «؟»' else 'مراقب إضافي' end
                           from rooms rm join t_seat t on t.room_id = rm.id and t.day = s.exam_date and t.period = s.period_number
                          where rm.id = v_room;
     end loop;
