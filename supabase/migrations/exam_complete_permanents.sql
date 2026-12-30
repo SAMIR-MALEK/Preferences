@@ -95,8 +95,8 @@ begin
   v_excl := coalesce((select array_agg(professor_id) from exam_excluded_professors()), '{}');
   -- المثبَّتون يدويا لا يُمسّون (exam_supervision_locked)
   v_excl := v_excl || coalesce((select array_agg(professor_id) from exam_supervision_locked), '{}');
-  -- مسؤولو الميادين والشعب: 4 أيام (2+2) = 12 حصة
-  v_heads := coalesce((select array_agg(distinct professor_id) from professor_roles where role in ('field_head', 'branch_head')), '{}');
+  -- مسؤولو الميادين والشعب والتخصصات: 4 أيام (2+2) = 12 حصة
+  v_heads := coalesce((select array_agg(distinct professor_id) from professor_roles where role in ('field_head', 'branch_head', 'spec_head')), '{}');
 
   drop table if exists t_seat, t_sup, t_op, t_before;
   create temp table t_seat on commit drop as
@@ -238,5 +238,5 @@ select 'exam_complete_permanents ok' as status;
 -- للتحقق: المثبَّتون، ومسؤولو الميادين والشعب
 select 'مثبَّت' as الحالة, p.last_name || ' ' || p.first_name as الأستاذ from exam_supervision_locked l join professors p on p.id = l.professor_id
 union all
-select distinct 'مسؤول ميدان/شعبة (12 حصة)', p.last_name || ' ' || p.first_name from professor_roles r join professors p on p.id = r.professor_id
- where r.role in ('field_head', 'branch_head');
+select distinct 'مسؤول ميدان/شعبة/تخصص (12 حصة)', p.last_name || ' ' || p.first_name from professor_roles r join professors p on p.id = r.professor_id
+ where r.role in ('field_head', 'branch_head', 'spec_head');
