@@ -52,6 +52,15 @@ export default function ExamPublic({ levelId, levelName, section }: { levelId: s
   const [look, setLook] = useState<any>(null);
   const [looking, setLooking] = useState(false);
 
+  // قائمة المقصيين للمستوى والمجموعة الظاهرين (إن نشرتها الإدارة)
+  const [excl, setExcl] = useState<{ published: boolean; deadline?: string | null; total?: number; modules?: { module: string | null; students: { last_name: string; first_name: string; mat: string }[] }[] } | null>(null);
+  const [showExcl, setShowExcl] = useState(false);
+  useEffect(() => {
+    setShowExcl(false); setExcl(null);
+    if (!levelId || !section) return;
+    supabase.rpc('exam_public_exclusions', { p_level: levelId, p_section: section }).then(({ data, error }) => { if (!error) setExcl(data); });
+  }, [levelId, section]);
+
   useEffect(() => {
     if (!levelId) { setProg(null); return; }
     setLoading(true);
@@ -125,6 +134,34 @@ export default function ExamPublic({ levelId, levelName, section }: { levelId: s
               </tbody>
             </table>
           </div>
+          {excl?.published && (excl.total || 0) > 0 && (
+            <div className="border-t border-gray-100 px-5 py-4">
+              <button onClick={() => setShowExcl(v => !v)}
+                className="w-full flex items-center justify-between gap-2 bg-red-600 hover:bg-red-700 text-white rounded-xl px-4 py-3 text-sm font-bold">
+                <span>قائمة الطلبة المقصيين — {levelName} — المجموعة {section} ({excl.total})</span>
+                <span>{showExcl ? '▲' : '▼'}</span>
+              </button>
+              {showExcl && (
+                <div className="mt-3 space-y-3">
+                  {(excl.modules || []).map((m, i) => (
+                    <div key={i} className="border border-red-100 rounded-xl overflow-hidden">
+                      <p className="bg-red-50 text-red-800 text-sm font-bold px-3 py-2">{m.module || '—'} <span className="font-normal text-red-600">({m.students.length})</span></p>
+                      <table className="w-full text-sm">
+                        <thead><tr className="text-gray-500 text-xs"><th className="px-3 py-1.5 text-right w-10">#</th><th className="px-3 py-1.5 text-right">اللقب والاسم</th><th className="px-3 py-1.5 text-right">رقم التسجيل</th></tr></thead>
+                        <tbody>{m.students.map((st, k) => (
+                          <tr key={k} className="border-t border-gray-50"><td className="px-3 py-1.5 text-gray-400">{k + 1}</td><td className="px-3 py-1.5 font-bold text-gray-800">{st.last_name} {st.first_name}</td><td className="px-3 py-1.5 text-gray-600" dir="ltr">{st.mat}</td></tr>
+                        ))}</tbody>
+                      </table>
+                    </div>
+                  ))}
+                  <p className="text-sm text-gray-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2.5 leading-relaxed">
+                    الطعن في الإقصاء يكون <b>حصرا عبر فضاء الطالب</b>{excl.deadline ? <> قبل <b>{new Date(excl.deadline).toLocaleString('ar-DZ', { day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</b></> : null}:{' '}
+                    <a href="/student" className="text-[#1a3a6b] font-bold underline">فضاء الطالب</a>
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
           <div className="border-t border-gray-100 px-5 py-3 bg-amber-50/60 space-y-1">
             <p className="text-xs font-bold text-amber-800">ملاحظات</p>
             {remoteNote(prog.remote) && <p className="text-sm text-gray-800">• {remoteNote(prog.remote)}</p>}

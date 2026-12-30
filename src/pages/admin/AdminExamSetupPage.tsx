@@ -27,7 +27,7 @@ export default function AdminExamSetupPage() {
   const [fPeriod, setFPeriod] = useState('');   // '' | '1' | '2' | '3' | 'none'
   const [fRoom, setFRoom] = useState('');
   const [fIncomplete, setFIncomplete] = useState(false);
-  const [pub, setPub] = useState<{ program: boolean; rooms: boolean; can_publish: boolean; program_at?: string; rooms_at?: string } | null>(null);
+  const [pub, setPub] = useState<{ program: boolean; rooms: boolean; exclusions?: boolean; can_publish: boolean; program_at?: string; rooms_at?: string } | null>(null);
   useEffect(() => { supabase.rpc('exam_publication_get').then(({ data }) => setPub(data)); }, []);
   async function setPublication(program: boolean, rooms: boolean) {
     const what = program !== pub?.program ? (program ? 'نشر البرنامج للطلبة' : 'إلغاء نشر البرنامج') : (rooms ? 'نشر القاعات للطلبة' : 'إلغاء نشر القاعات');
@@ -397,6 +397,19 @@ export default function AdminExamSetupPage() {
               )}
             </div>
           ))}
+          <div className="flex items-center gap-2">
+            <span className={`text-xs font-bold rounded-full px-2.5 py-1 ${pub.exclusions ? 'bg-red-600 text-white' : 'bg-gray-200 text-gray-600'}`}>قوائم المقصيين: {pub.exclusions ? 'منشورة' : 'غير منشورة'}</span>
+            {pub.can_publish && (
+              <button onClick={async () => {
+                  if (!window.confirm(pub.exclusions ? 'إلغاء نشر قوائم المقصيين؟' : 'نشر قوائم الطلبة المقصيين (اللقب والاسم ورقم التسجيل) في صفحة التوقيت العامة؟')) return;
+                  const { data, error } = await supabase.rpc('exam_set_exclusions_published', { p_on: !pub.exclusions });
+                  if (error) setMsg(error.message.includes('exam_set_exclusions_published') ? 'شغّل ملف exam_public_exclusions.sql أولا' : error.message); else setPub(data);
+                }}
+                className={`text-xs font-bold px-3 py-1 rounded-lg ${pub.exclusions ? 'border border-red-300 text-red-600 bg-white' : 'bg-red-700 text-white'}`}>
+                {pub.exclusions ? 'إلغاء النشر' : 'نشر'}
+              </button>
+            )}
+          </div>
           {!pub.can_publish && <span className="text-[11px] text-gray-500">النشر من صلاحية الإدارة.</span>}
           <a href="/timetable" target="_blank" rel="noreferrer" className="text-xs text-[#1a3a6b] underline mr-auto">صفحة التوقيت</a>
         </div>
