@@ -2,9 +2,9 @@
 -- إضافة المؤقتين الجدد إلى الحراسة دون أي تغيير في التوزيع الحالي (ولا في التعديلات اليدوية)
 --   • المعنيون: كل مؤقت (اسم المستخدم يبدأ بـ V) نشط، غير معفى، في كل فترة اختارها ولم يُكلَّف فيها بعد
 --     (المؤقت الجديد، أو من أضيفت له أيام بعد التوزيع).
---   • لكل فترة متاحة له: يوضع في مكان مؤقت ناقص («؟») — المدرجات ثم قاعات المحاضرات
+--   • لكل فترة متاحة له: قاعة ≤ 30 فارغة تماما أولا، ثم مكان مؤقت ناقص («؟») — المدرجات ثم قاعات المحاضرات
 --     (القاعة ≤ 30 لدائم فقط؛ المدرج: دائمان على الأقل؛ قاعة المحاضرات: دائم على الأقل)،
---     والأقل امتلاء أولا، ثم قاعة ≤ 30 فارغة تماما. إن لم يبق «؟»: يبقى احتياطا (لا مراقب إضافي فوق الحاجة).
+--     والأقل امتلاء أولا. إن لم يبق «؟»: يبقى احتياطا (لا مراقب إضافي فوق الحاجة).
 --   • لا يُحذف أحد ولا يُنقل أحد. إن لم يجد مكانا يُذكر في التقرير فقط.
 -- المعاينة (لا تغير شيئا):  select * from exam_add_vacataires(false);
 -- التطبيق:                 select * from exam_add_vacataires(true);
@@ -60,16 +60,17 @@ begin
       if exists (select 1 from exam_room_supervisors rs where rs.professor_id = v.id
                   and rs.exam_date = s.exam_date and rs.period_number = s.period_number) then continue; end if;
       v_room := null;
+      -- أولا: قاعة ≤ 30 فارغة تماما (لا دائم متاح لها) — قاعة دون مراقب أسوأ من «؟» في مدرج
       select t.room_id into v_room from t_seat t
-       where t.day = s.exam_date and t.period = s.period_number and t.filled < t.need
-         and t.vac < t.need - exam_room_min_perm(t.type_key)   -- أماكن الدائمين لا يأخذها مؤقت
-       order by case t.type_key when 'madraj' then 0 when 'mohadarat' then 1 else 2 end, t.filled::numeric / t.need, t.room_id
-       limit 1;
-      -- ثم قاعة ≤ 30 فارغة تماما (لا دائم متاح لها): خير من بقائها «؟»
+       where t.day = s.exam_date and t.period = s.period_number and t.type_key = 'qaaa' and t.filled = 0
+       order by t.room_id limit 1;
+      -- ثم «؟» في مدرج أو قاعة محاضرات
       if v_room is null then
         select t.room_id into v_room from t_seat t
-         where t.day = s.exam_date and t.period = s.period_number and t.type_key = 'qaaa' and t.filled = 0
-         order by t.room_id limit 1;
+         where t.day = s.exam_date and t.period = s.period_number and t.filled < t.need
+           and t.vac < t.need - exam_room_min_perm(t.type_key)   -- أماكن الدائمين لا يأخذها مؤقت
+         order by case t.type_key when 'madraj' then 0 when 'mohadarat' then 1 else 2 end, t.filled::numeric / t.need, t.room_id
+         limit 1;
       end if;
       if v_room is null then
         insert into t_rep values (v.nm, s.exam_date, s.period_number, null, 'لا «؟» شاغر — يبقى احتياطا'); continue;
