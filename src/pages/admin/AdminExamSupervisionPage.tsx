@@ -65,6 +65,8 @@ export default function AdminExamSupervisionPage() {
   const [extraNames, setExtraNames] = useState<Record<string, string>>({});
   // مسؤولو الميادين والشعب: المطلوب 12 حصة (4 أيام) بدل 15
   const [heads, setHeads] = useState<Set<string>>(new Set());
+  // عدد الطلبة في كل قاعة لكل فترة: `${room}|${period}`
+  const [roomStu, setRoomStu] = useState<Record<string, number>>({});
   async function load() {
     const [pr, rm, dp, lp, ex, ae, av, pb] = await Promise.all([
       supabase.from('professors').select('id,last_name,first_name,username,is_active').order('last_name'),
@@ -77,6 +79,15 @@ export default function AdminExamSupervisionPage() {
       supabase.rpc('exam_publication_get'),
     ]);
     setProfs(pr.data || []); setRooms(rm.data || []);
+    Promise.all([
+      fetchAll<any>(() => supabase.from('exam_student_room').select('room_id,level_id,student_id').order('student_id')),
+      supabase.from('exam_level_period').select('level_id,period_number'),
+    ]).then(([st, lpp]) => {
+      const per: Record<string, number> = Object.fromEntries(((lpp as any).data || []).map((x: any) => [x.level_id, x.period_number]));
+      const m: Record<string, number> = {};
+      for (const x of st || []) { const k = `${x.room_id}|${per[x.level_id]}`; m[k] = (m[k] || 0) + 1; }
+      setRoomStu(m);
+    });
     supabase.from('professor_roles').select('professor_id').in('role', ['field_head', 'branch_head'])
       .then(({ data }) => setHeads(new Set((data || []).map((x: any) => x.professor_id))));
     {
@@ -460,14 +471,30 @@ export default function AdminExamSupervisionPage() {
                 .sort((a, b) => (TYPE_ORDER[roomById.get(a)?.type || ''] ?? 9) - (TYPE_ORDER[roomById.get(b)?.type || ''] ?? 9) || (roomById.get(a)?.name || '').localeCompare(roomById.get(b)?.name || '', 'ar', { numeric: true }));
               return (
                 <div key={p} className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-                  <p className="px-4 py-2 bg-gray-50 border-b border-gray-100 text-sm font-bold text-[#1a3a6b]">{periodFull(p)}</p>
+                  {(() => {
+                    const reg = daySups.filter(s => s.period_number === p && !s.is_leading);
+                    const perm = new Set(reg.filter(s => !isVac(profById.get(s.professor_id))).map(s => s.professor_id)).size;
+                    const vac = new Set(reg.filter(s => isVac(profById.get(s.professor_id))).map(s => s.professor_id)).size;
+                    const empty = rs.reduce((t, rid) => t + Math.max(0, needOf(roomById.get(rid)?.type) - reg.filter(s => s.room_id === rid).length), 0);
+                    const stu = rs.reduce((t, rid) => t + (roomStu[`${rid}|${p}`] || 0), 0);
+                    return (
+                      <div className="px-4 py-2 bg-gray-50 border-b border-gray-100 flex items-center gap-x-3 gap-y-1 flex-wrap">
+                        <span className="text-sm font-bold text-[#1a3a6b] ml-2">{periodFull(p)}</span>
+                        <span className="text-xs rounded-full px-2 py-0.5 bg-blue-100 text-[#1a3a6b] font-bold">{perm} دائم</span>
+                        <span className="text-xs rounded-full px-2 py-0.5 bg-amber-100 text-amber-800 font-bold">{vac} مؤقت</span>
+                        <span className="text-xs rounded-full px-2 py-0.5 bg-gray-200 text-gray-700 font-bold">{reservesIn(day, p).length} احتياط</span>
+                        <span className={`text-xs rounded-full px-2 py-0.5 font-bold ${empty ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-800'}`}>فراغ {empty}</span>
+                        <span className="text-xs text-gray-500">{rs.length} قاعة · {stu} طالب</span>
+                      </div>
+                    );
+                  })()}
                   <div className="divide-y divide-gray-50">
                     {rs.map(rid => {
                       const list = daySups.filter(s => s.period_number === p && s.room_id === rid);
                       const regular = list.filter(s => !s.is_leading);
                       return (
                         <div key={rid} className="px-4 py-2 flex items-start gap-3 flex-wrap">
-                          <span className="w-36 shrink-0 text-sm font-bold text-gray-800">{roomById.get(rid)?.name}<span className="block text-[10px] font-normal text-gray-400">{roomById.get(rid)?.type}</span></span>
+                          <span className="w-36 shrink-0 text-sm font-bold text-gray-800">{roomById.get(rid)?.name}<span className="block text-[10px] font-normal text-gray-400">{roomById.get(rid)?.type}{roomStu[`${rid}|${p}`] ? ` · ${roomStu[`${rid}|${p}`]} طالب` : ''}</span></span>
                           <div className="flex-1 flex flex-wrap gap-1.5">
                             {regular.map(s => (
                               <button key={s.professor_id} onClick={() => isAdmin && setReplace({ sup: s, q: '' })} title={isAdmin ? 'تبديل أو حذف' : ''}
