@@ -43,6 +43,7 @@ revoke all on function public.exam_nr_evict(date, int, uuid, uuid, text) from pu
 --   (3) الفائض يذهب إلى المدرج: الدائم الزائد، والدائم الثاني في قاعة محاضرات،
 --       يأخذ مكان مؤقت في المدرج (مبادلة إن كان من قاعة محاضرات، وإلا يصير المؤقت احتياطا)،
 --       ثم «؟» في المدرج، حتى 4 دائمين. وإلا يبقى في محله.
+--   (4) قاعة ≤ 30 بقيت فارغة تماما: يُنقل إليها مؤقت من مدرج أو قاعة محاضرات، ويبقى مكانه «؟».
 --   المدرج يصير 4 تلقائيا: المكان الرابع يظهر «؟» ويُملأ بالمؤقتين.
 -- المعاينة: select * from exam_apply_need_rules(false);   التطبيق: select * from exam_apply_need_rules(true);
 -- ═══════════════════════════════════════════════════════════════════════════
@@ -202,6 +203,28 @@ begin
         insert into t_sup values (dp.day, dp.period, st.from_room, st.prof, false);
         insert into t_op values (dp.day, dp.period, st.from_room, 'أُبقي', st.prof, 'دائم زائد لا مكان له — بقي في محله');
       end if;
+    end loop;
+
+    -- (4) قاعة ≤ 30 فارغة تماما: يُنقل إليها مؤقت من مدرج أو قاعة محاضرات (الأكثر امتلاء)، ويبقى مكانه «؟»
+    for st in select t.room_id from t_seat t where t.day = dp.day and t.period = dp.period and t.typ = 'qaaa'
+                 and not exists (select 1 from t_sup s where s.day = t.day and s.period = t.period and s.room_id = t.room_id)
+               order by t.room_id loop
+      v_room := null; v_vac := null;
+      select t.room_id, s.prof into v_room, v_vac
+        from t_seat t join t_sup s on s.day = t.day and s.period = t.period and s.room_id = t.room_id and s.is_vac
+       where t.day = dp.day and t.period = dp.period and t.typ <> 'qaaa'
+       order by (select count(*) from t_sup s2 where s2.day = t.day and s2.period = t.period and s2.room_id = t.room_id)::numeric / t.need desc,
+                case t.typ when 'madraj' then 0 else 1 end, t.room_id
+       limit 1;
+      if v_room is null then
+        insert into t_op values (dp.day, dp.period, st.room_id, 'لم يُحل', null, 'قاعة فارغة، ولا مؤقت في المدرجات وقاعات المحاضرات');
+        continue;
+      end if;
+      update t_sup s set room_id = st.room_id where s.day = dp.day and s.period = dp.period and s.room_id = v_room and s.prof = v_vac;
+      update t_op o set note = 'ينقصه دائم، ولا دائم زائد — أُعطي مؤقتا'
+       where o.day = dp.day and o.period = dp.period and o.room_id = st.room_id and o.op = 'لم يُحل';
+      insert into t_op values (dp.day, dp.period, st.room_id, 'نقل مؤقت', v_vac,
+        'من ' || (select name from rooms where id = v_room) || ' إلى قاعة فارغة (مكانه هناك «؟»)');
     end loop;
   end loop;
 
