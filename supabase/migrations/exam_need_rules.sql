@@ -2,11 +2,12 @@
 -- عدد المراقبين المطلوب في كل محل حسب السعة (دون المسؤول عن المقياس):
 --   المدرج: 4 — دائم على الأقل، والباقي مؤقتون؛ الدائمون الفائضون في الفترة يذهبون إلى المدرج
 --   سعة ≤ 30: مراقب واحد دائم
---   سعة > 30 (قاعات المحاضرات 40–45): 3 — دائم على الأقل + مؤقتان
+--   سعة 31–49 (قاعات المحاضرات 02–07): 2 — دائم على الأقل
+--   سعة 50 فأكثر (غير المدرج): 3 — دائم على الأقل
 -- ═══════════════════════════════════════════════════════════════════════════
 create or replace function public.exam_room_need(p_type text, p_cap int)
 returns int language sql immutable as $$
-  select case when p_type = 'مدرج' then 4 when coalesce(p_cap, 0) <= 30 then 1 else 3 end $$;
+  select case when p_type = 'مدرج' then 4 when coalesce(p_cap, 0) <= 30 then 1 when p_cap < 50 then 2 else 3 end $$;
 
 -- أقل عدد من الدائمين حسب نوع المقعد: madraj = مدرج، mohadarat = أكثر من 30، qaaa = ≤ 30
 create or replace function public.exam_room_min_perm(p_key text)

@@ -15,9 +15,9 @@ const dayName = (iso: string) => { const [y, m, d] = iso.split('-').map(Number);
 const isVac = (p?: Prof) => (p?.username || '').toUpperCase().startsWith('V');
 const norm = (s: string) => String(s || '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').toLowerCase();
 const TYPE_ORDER: Record<string, number> = { 'مدرج': 0, 'قاعة محاضرات': 1, 'قاعة': 2 };
-// الحاجة من المراقبين (دون المسؤول) حسب السعة: المدرج 4، سعة ≤ 30 مراقب واحد، أكثر من 30: 3 — ما نقص يظهر «؟»
+// الحاجة من المراقبين (دون المسؤول) حسب السعة: المدرج 4، سعة ≤ 30 مراقب واحد، أقل من 50: 2، غير ذلك 3 — ما نقص يظهر «؟»
 const needOf = (room?: { type?: string; exam_capacity?: number | null }) =>
-  room?.type === 'مدرج' ? 4 : (room?.exam_capacity ?? 0) <= 30 ? 1 : 3;
+  room?.type === 'مدرج' ? 4 : (room?.exam_capacity ?? 0) <= 30 ? 1 : (room?.exam_capacity ?? 0) < 50 ? 2 : 3;
 const toLocalInput = (iso: string) => { const d = new Date(iso); const z = (n: number) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`; };
 
 export default function AdminExamSupervisionPage() {
@@ -409,7 +409,7 @@ export default function AdminExamSupervisionPage() {
       <div className="flex items-end justify-between flex-wrap gap-3">
         <div>
           <h2 className="font-bold text-[#1a3a6b] text-lg">الحراسة</h2>
-          <p className="text-xs text-gray-500">كل دائم 5 أيام بالضبط (3 في أسبوع و2 في الآخر، يوم المسؤولية يُحسب)، ودائم واحد على الأقل في كل محل؛ العدد حسب السعة: المدرج 4 (والدائمون الفائضون فيه)، ≤ 30 مراقب دائم واحد، 40–45: دائم + مؤقتان، وما لم يُغطَّ يظهر «؟».</p>
+          <p className="text-xs text-gray-500">كل دائم 5 أيام بالضبط (3 في أسبوع و2 في الآخر، يوم المسؤولية يُحسب)، ودائم واحد على الأقل في كل محل؛ العدد حسب السعة: المدرج 4 (والدائمون الفائضون فيه)، ≤ 30 مراقب دائم واحد، قاعات المحاضرات (أقل من 50): مراقبان، دائم على الأقل، وما لم يُغطَّ يظهر «؟».</p>
         </div>
         <div className="flex gap-2 flex-wrap">
           {isAdmin && (
