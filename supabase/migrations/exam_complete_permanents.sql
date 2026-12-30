@@ -206,10 +206,11 @@ begin
            coalesce(b.sup, 0) || ' + ' || coalesce(b.lead, 0) || ' = ' || (coalesce(b.sup, 0) + coalesce(b.lead, 0)) || ' (' || coalesce(b.days, 0) || ' أيام)',
            x.sup || ' + ' || x.lead || ' = ' || (x.sup + x.lead) || ' (' || x.days || ' أيام)',
            'لم يكتمل', null::date, null::int, null::text, 'لا مكان متاح — يحتاج قرارك'
-      from (select s.professor_id, count(distinct (exam_date, period_number)) filter (where not is_leading)::int as sup,
-                   count(distinct (exam_date, period_number)) filter (where is_leading)::int as lead,
-                   count(distinct exam_date)::int as days
-              from t_sup s group by s.professor_id) x
+      from (select pp.id as professor_id,
+                   count(distinct (s.exam_date, s.period_number)) filter (where s.professor_id is not null and not s.is_leading)::int as sup,
+                   count(distinct (s.exam_date, s.period_number)) filter (where s.professor_id is not null and s.is_leading)::int as lead,
+                   count(distinct s.exam_date)::int as days
+              from professors pp left join t_sup s on s.professor_id = pp.id group by pp.id) x
       join professors p on p.id = x.professor_id
       left join t_before b on b.professor_id = x.professor_id
      where coalesce(p.is_active, true) and upper(coalesce(p.username, '')) not like 'V%' and p.id <> all(v_excl)
