@@ -1,6 +1,6 @@
 -- ═══════════════════════════════════════════════════════════════════════════
 -- عدد المراقبين المطلوب في كل محل حسب السعة (دون المسؤول عن المقياس):
---   المدرج: 4 — دائمان على الأقل، والباقي مؤقتون
+--   المدرج: 4 — دائم على الأقل، والباقي مؤقتون؛ الدائمون الفائضون في الفترة يذهبون إلى المدرج
 --   سعة ≤ 30: مراقب واحد دائم
 --   سعة > 30 (قاعات المحاضرات 40–45): 3 — دائم على الأقل + مؤقتان
 -- ═══════════════════════════════════════════════════════════════════════════
@@ -11,14 +11,16 @@ returns int language sql immutable as $$
 -- أقل عدد من الدائمين حسب نوع المقعد: madraj = مدرج، mohadarat = أكثر من 30، qaaa = ≤ 30
 create or replace function public.exam_room_min_perm(p_key text)
 returns int language sql immutable as $$
-  select case when p_key = 'madraj' then 2 else 1 end $$;
+  select 1 $$;
 
 -- ═══════════════════════════════════════════════════════════════════════════
 -- تطبيق القاعدة على التوزيع الحالي، في كل يوم وفترة، دون تغيير حصص أي دائم:
 --   (1) محل فيه أكثر من حاجته: يُرفع المؤقت أولا (يصير احتياطا). الدائم الزائد يُنقل إلى محل آخر.
---   (2) محل ينقصه دائم: يأخذ دائما زائدا، أو يبادل مؤقتَه بدائم من مدرج فيه أكثر من دائمين
---       أو من قاعة محاضرات فيها أكثر من دائم. إن لم يكن فيه مؤقت، يُنقل الدائم ويبقى مكانه «؟».
---   (3) دائم زائد لم يجد مكانا: يأخذ «؟»، ثم مكان مؤقت في مدرج أو قاعة محاضرات، وإلا يبقى في محله.
+--   (2) محل ليس فيه دائم: يأخذ دائما زائدا، أو يبادل مؤقتَه بدائم من محل فيه أكثر من دائم.
+--       إن لم يكن فيه مؤقت، يُنقل الدائم ويبقى مكانه «؟». إن لم يوجد دائم فائض: يبقى المؤقت.
+--   (3) الفائض يذهب إلى المدرج: الدائم الزائد، والدائم الثاني في قاعة محاضرات،
+--       يأخذ مكان مؤقت في المدرج (مبادلة إن كان من قاعة محاضرات، وإلا يصير المؤقت احتياطا)،
+--       ثم «؟» في المدرج، حتى 4 دائمين. وإلا يبقى في محله.
 --   المدرج يصير 4 تلقائيا: المكان الرابع يظهر «؟» ويُملأ بالمؤقتين.
 -- المعاينة: select * from exam_apply_need_rules(false);   التطبيق: select * from exam_apply_need_rules(true);
 -- ═══════════════════════════════════════════════════════════════════════════
@@ -120,30 +122,55 @@ begin
       end loop;
     end loop;
 
-    -- (3) دائمون زائدون لم يجدوا محلا
-    for st in select f.prof, f.from_room from t_free f loop
-      v_room := null;
-      select t.room_id into v_room from t_seat t where t.day = dp.day and t.period = dp.period
-         and (select count(*) from t_sup s where s.day = t.day and s.period = t.period and s.room_id = t.room_id) < t.need
-       order by case t.typ when 'madraj' then 0 when 'mohadarat' then 1 else 2 end, t.room_id limit 1;
-      if v_room is not null then
-        insert into t_sup values (dp.day, dp.period, v_room, st.prof, false);
-        insert into t_op values (dp.day, dp.period, v_room, 'نقل دائم', st.prof, 'من محل زائد إلى «؟»');
+    -- (3) الفائض إلى المدرج: الزائدون، ثم الدائم الثاني فما فوق في قاعات المحاضرات
+    for st in select f.prof, f.from_room, true as free from t_free f
+              union all
+              select s.prof, s.room_id, false from t_sup s join t_seat t on t.day = s.day and t.period = s.period and t.room_id = s.room_id
+               where s.day = dp.day and s.period = dp.period and t.typ = 'mohadarat' and not s.is_vac
+                 and (select count(*) from t_sup s2 where s2.day = s.day and s2.period = s.period and s2.room_id = s.room_id and not s2.is_vac) > 1
+    loop
+      -- دائم قاعة محاضرات: ما زال فيها أكثر من دائم؟
+      if not st.free and (select count(*) from t_sup s2 where s2.day = dp.day and s2.period = dp.period and s2.room_id = st.from_room and not s2.is_vac) <= 1 then
         continue;
       end if;
+      v_room := null; v_vac := null;
+      -- (أ) مكان مؤقت في مدرج فيه أقل من 4 دائمين
       select t.room_id, s.prof into v_room, v_vac
         from t_seat t join t_sup s on s.day = t.day and s.period = t.period and s.room_id = t.room_id and s.is_vac
-       where t.day = dp.day and t.period = dp.period and t.typ <> 'qaaa'
-       order by case t.typ when 'madraj' then 0 else 1 end, t.room_id limit 1;
+       where t.day = dp.day and t.period = dp.period and t.typ = 'madraj'
+       order by (select count(*) from t_sup s2 where s2.day = t.day and s2.period = t.period and s2.room_id = t.room_id and not s2.is_vac), t.room_id
+       limit 1;
       if v_room is not null then
-        delete from t_sup s where s.day = dp.day and s.period = dp.period and s.room_id = v_room and s.prof = v_vac;
-        insert into t_op values (dp.day, dp.period, v_room, 'رفع مؤقت', v_vac, 'أُخلي مكانه لدائم ← احتياط');
+        if st.free then
+          delete from t_sup s where s.day = dp.day and s.period = dp.period and s.room_id = v_room and s.prof = v_vac;
+          insert into t_op values (dp.day, dp.period, v_room, 'رفع مؤقت', v_vac, 'أُخلي مكانه لدائم فائض ← احتياط');
+        else
+          delete from t_sup s where s.day = dp.day and s.period = dp.period and s.room_id = st.from_room and s.prof = st.prof;
+          update t_sup s set room_id = st.from_room where s.day = dp.day and s.period = dp.period and s.room_id = v_room and s.prof = v_vac;
+          insert into t_op values (dp.day, dp.period, st.from_room, 'مبادلة', v_vac, 'المؤقت أخذ مكان الدائم الفائض');
+        end if;
         insert into t_sup values (dp.day, dp.period, v_room, st.prof, false);
-        insert into t_op values (dp.day, dp.period, v_room, 'نقل دائم', st.prof, 'من محل زائد');
+        insert into t_op values (dp.day, dp.period, v_room, 'نقل دائم', st.prof, 'فائض ← مكان مؤقت في المدرج');
         continue;
       end if;
-      insert into t_sup values (dp.day, dp.period, st.from_room, st.prof, false);
-      insert into t_op values (dp.day, dp.period, st.from_room, 'أُبقي', st.prof, 'دائم زائد لا مكان له — بقي في محله');
+      -- (ب) «؟» في مدرج
+      select t.room_id into v_room from t_seat t where t.day = dp.day and t.period = dp.period and t.typ = 'madraj'
+         and (select count(*) from t_sup s where s.day = t.day and s.period = t.period and s.room_id = t.room_id) < t.need
+       order by t.room_id limit 1;
+      if v_room is not null then
+        if not st.free then
+          delete from t_sup s where s.day = dp.day and s.period = dp.period and s.room_id = st.from_room and s.prof = st.prof;
+        end if;
+        insert into t_sup values (dp.day, dp.period, v_room, st.prof, false);
+        insert into t_op values (dp.day, dp.period, v_room, 'نقل دائم', st.prof,
+          case when st.free then 'فائض ← «؟» في المدرج' else 'فائض ← «؟» في المدرج (مكانه القديم «؟»)' end);
+        continue;
+      end if;
+      -- لا مكان في المدرجات: الزائد يبقى في محله، ودائم قاعة المحاضرات لا يتحرك
+      if st.free then
+        insert into t_sup values (dp.day, dp.period, st.from_room, st.prof, false);
+        insert into t_op values (dp.day, dp.period, st.from_room, 'أُبقي', st.prof, 'دائم زائد لا مكان له — بقي في محله');
+      end if;
     end loop;
   end loop;
 

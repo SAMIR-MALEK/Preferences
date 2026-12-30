@@ -8,6 +8,7 @@
 --   مكان الدائم في الفترة، بالترتيب:
 --     (1) قاعة بلا أحد («؟» في قاعة بلا دائم)
 --     (2) قاعة بلا دائم فيها مؤقت ← يدخل الدائم ويُرفع المؤقت (يصير احتياطا في تلك الفترة)
+--     (2ب) مكان مؤقت في المدرج ← يصير المؤقت احتياطا (الفائض يذهب إلى المدرج)
 --     (3) «؟» في مدرج أو قاعة محاضرات
 --     (4) دائم ثان في مدرج أو قاعة محاضرات (فيها أقل من دائمين)
 -- المعاينة: select * from exam_complete_permanents(false);   التطبيق: select * from exam_complete_permanents(true);
@@ -55,9 +56,23 @@ begin
     end if;
     return 'مكان مؤقت';
   end if;
+  -- (2ب) مكان مؤقت في مدرج ← يدخل الدائم ويصير المؤقت احتياطا
+  select t.room_id, s.professor_id as vac into r from t_seat t
+    join t_sup s on s.exam_date = t.day and s.period_number = t.period and s.room_id = t.room_id and not s.is_leading and s.is_vac
+   where t.day = p_day and t.period = p_period and t.typ = 'madraj'
+   order by (select count(*) from t_sup s2 where s2.exam_date = t.day and s2.period_number = t.period and s2.room_id = t.room_id
+              and not s2.is_leading and not s2.is_vac), t.room_id limit 1;
+  if r.room_id is not null then
+    if not p_dry then
+      delete from t_sup where exam_date = p_day and period_number = p_period and room_id = r.room_id and professor_id = r.vac;
+      insert into t_sup values (p_day, p_period, r.room_id, p_prof, false);
+      insert into t_op values (p_prof, 'swap', p_day, p_period, r.room_id, r.vac, 'مكان مؤقت في المدرج ← يصير احتياطا');
+    end if;
+    return 'مكان مؤقت في المدرج';
+  end if;
   -- (3) و(4)
   select t.* into r from t_seat t where t.day = p_day and t.period = p_period and t.typ <> 'qaaa'
-     and (select count(*) from t_sup s where s.exam_date = t.day and s.period_number = t.period and s.room_id = t.room_id and not s.is_leading and not s.is_vac) < greatest(2, exam_room_min_perm(t.typ))
+     and (select count(*) from t_sup s where s.exam_date = t.day and s.period_number = t.period and s.room_id = t.room_id and not s.is_leading and not s.is_vac) < case t.typ when 'madraj' then 4 else 2 end
    order by ((select count(*) from t_sup s where s.exam_date = t.day and s.period_number = t.period and s.room_id = t.room_id and not s.is_leading) >= t.need),
             t.prio, t.room_id limit 1;
   if r.room_id is not null then

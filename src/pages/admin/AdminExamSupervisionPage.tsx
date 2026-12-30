@@ -409,7 +409,7 @@ export default function AdminExamSupervisionPage() {
       <div className="flex items-end justify-between flex-wrap gap-3">
         <div>
           <h2 className="font-bold text-[#1a3a6b] text-lg">الحراسة</h2>
-          <p className="text-xs text-gray-500">كل دائم 5 أيام بالضبط (3 في أسبوع و2 في الآخر، يوم المسؤولية يُحسب)، ودائم واحد على الأقل في كل قاعة (دائمان في المدرج)؛ العدد حسب السعة: المدرج 4، ≤ 30 مراقب دائم واحد، 40–45: دائم + مؤقتان، وما لم يُغطَّ يظهر «؟».</p>
+          <p className="text-xs text-gray-500">كل دائم 5 أيام بالضبط (3 في أسبوع و2 في الآخر، يوم المسؤولية يُحسب)، ودائم واحد على الأقل في كل محل؛ العدد حسب السعة: المدرج 4 (والدائمون الفائضون فيه)، ≤ 30 مراقب دائم واحد، 40–45: دائم + مؤقتان، وما لم يُغطَّ يظهر «؟».</p>
         </div>
         <div className="flex gap-2 flex-wrap">
           {isAdmin && (
