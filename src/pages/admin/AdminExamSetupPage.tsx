@@ -66,7 +66,16 @@ export default function AdminExamSetupPage() {
     for (const r of allAssigned || []) ac[`${r.level_id}:${r.section}`] = (ac[`${r.level_id}:${r.section}`] || 0) + 1;
     setAssignedCount(ac);
     if (lv?.length) {
-      const results = await Promise.all(lv.map((l: any) => supabase.rpc('exam_level_sections', { p_level: l.id })));
+      // على دفعات صغيرة مع إعادة المحاولة: 14 استعلاما متزامنا قد يتجاوز بعضها المهلة فتظهر مستويات بلا طلبة
+      const results: any[] = [];
+      for (let i = 0; i < lv.length; i += 3) {
+        const part = await Promise.all(lv.slice(i, i + 3).map(async (l: any) => {
+          let r = await supabase.rpc('exam_level_sections', { p_level: l.id });
+          if (r.error) r = await supabase.rpc('exam_level_sections', { p_level: l.id });
+          return r;
+        }));
+        results.push(...part);
+      }
       const rpcErr = results.find(r => r.error);
       if (rpcErr?.error) setMsg(m => (m ? m + ' | ' : '') + 'خطأ في exam_level_sections: ' + rpcErr.error!.message);
       const sbl: Record<string, any[]> = {};
