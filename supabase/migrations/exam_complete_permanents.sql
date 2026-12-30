@@ -8,6 +8,7 @@
 --   مكان الدائم في الفترة، بالترتيب:
 --     (1) قاعة بلا أحد («؟» في قاعة بلا دائم)
 --     (2) قاعة بلا دائم فيها مؤقت ← يدخل الدائم ويُرفع المؤقت (يصير احتياطا في تلك الفترة)
+--     (2ب) مكان مؤقت في المدرج ← يصير المؤقت احتياطا (الفائض يذهب إلى المدرج)
 --     (3) «؟» في مدرج أو قاعة محاضرات
 --     (4) دائم ثان في مدرج أو قاعة محاضرات (فيها أقل من دائمين)
 -- المعاينة: select * from exam_complete_permanents(false);   التطبيق: select * from exam_complete_permanents(true);
@@ -55,9 +56,23 @@ begin
     end if;
     return 'مكان مؤقت';
   end if;
+  -- (2ب) مكان مؤقت في مدرج ← يدخل الدائم ويصير المؤقت احتياطا
+  select t.room_id, s.professor_id as vac into r from t_seat t
+    join t_sup s on s.exam_date = t.day and s.period_number = t.period and s.room_id = t.room_id and not s.is_leading and s.is_vac
+   where t.day = p_day and t.period = p_period and t.typ = 'madraj'
+   order by (select count(*) from t_sup s2 where s2.exam_date = t.day and s2.period_number = t.period and s2.room_id = t.room_id
+              and not s2.is_leading and not s2.is_vac), t.room_id limit 1;
+  if r.room_id is not null then
+    if not p_dry then
+      delete from t_sup where exam_date = p_day and period_number = p_period and room_id = r.room_id and professor_id = r.vac;
+      insert into t_sup values (p_day, p_period, r.room_id, p_prof, false);
+      insert into t_op values (p_prof, 'swap', p_day, p_period, r.room_id, r.vac, 'مكان مؤقت في المدرج ← يصير احتياطا');
+    end if;
+    return 'مكان مؤقت في المدرج';
+  end if;
   -- (3) و(4)
   select t.* into r from t_seat t where t.day = p_day and t.period = p_period and t.typ <> 'qaaa'
-     and (select count(*) from t_sup s where s.exam_date = t.day and s.period_number = t.period and s.room_id = t.room_id and not s.is_leading and not s.is_vac) < 2
+     and (select count(*) from t_sup s where s.exam_date = t.day and s.period_number = t.period and s.room_id = t.room_id and not s.is_leading and not s.is_vac) < case t.typ when 'madraj' then 4 else 2 end
    order by ((select count(*) from t_sup s where s.exam_date = t.day and s.period_number = t.period and s.room_id = t.room_id and not s.is_leading) >= t.need),
             t.prio, t.room_id limit 1;
   if r.room_id is not null then
@@ -86,9 +101,9 @@ begin
   drop table if exists t_seat, t_sup, t_op, t_before;
   create temp table t_seat on commit drop as
     select distinct dp.exam_date as day, coalesce(exc.period_number, lp.period_number) as period, rm.id as room_id,
-           case rm.type when 'مدرج' then 'madraj' when 'قاعة محاضرات' then 'mohadarat' else 'qaaa' end as typ,
-           case rm.type when 'مدرج' then 3 when 'قاعة محاضرات' then 3 else 1 end as need,
-           case rm.type when 'مدرج' then 0 when 'قاعة محاضرات' then 1 else 2 end as prio
+           case when rm.type = 'مدرج' then 'madraj' when exam_room_need(rm.type, rm.exam_capacity) > 1 then 'mohadarat' else 'qaaa' end as typ,
+           exam_room_need(rm.type, rm.exam_capacity) as need,
+           case when rm.type = 'مدرج' then 0 when exam_room_need(rm.type, rm.exam_capacity) > 1 then 1 else 2 end as prio
       from exam_daily_program dp
       join exam_section_rooms esr on esr.level_id = dp.level_id and esr.section = dp.section
       join rooms rm on rm.id = esr.room_id
@@ -206,10 +221,11 @@ begin
            coalesce(b.sup, 0) || ' + ' || coalesce(b.lead, 0) || ' = ' || (coalesce(b.sup, 0) + coalesce(b.lead, 0)) || ' (' || coalesce(b.days, 0) || ' أيام)',
            x.sup || ' + ' || x.lead || ' = ' || (x.sup + x.lead) || ' (' || x.days || ' أيام)',
            'لم يكتمل', null::date, null::int, null::text, 'لا مكان متاح — يحتاج قرارك'
-      from (select s.professor_id, count(distinct (exam_date, period_number)) filter (where not is_leading)::int as sup,
-                   count(distinct (exam_date, period_number)) filter (where is_leading)::int as lead,
-                   count(distinct exam_date)::int as days
-              from t_sup s group by s.professor_id) x
+      from (select pp.id as professor_id,
+                   count(distinct (s.exam_date, s.period_number)) filter (where s.professor_id is not null and not s.is_leading)::int as sup,
+                   count(distinct (s.exam_date, s.period_number)) filter (where s.professor_id is not null and s.is_leading)::int as lead,
+                   count(distinct s.exam_date)::int as days
+              from professors pp left join t_sup s on s.professor_id = pp.id group by pp.id) x
       join professors p on p.id = x.professor_id
       left join t_before b on b.professor_id = x.professor_id
      where coalesce(p.is_active, true) and upper(coalesce(p.username, '')) not like 'V%' and p.id <> all(v_excl)

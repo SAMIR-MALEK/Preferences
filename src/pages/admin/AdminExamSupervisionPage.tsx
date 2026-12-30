@@ -8,16 +8,16 @@ import { Loader2, ShieldCheck, Users, Play, Printer, AlertTriangle, CheckCircle,
 // الحراسة: المعفون، أيام المؤقتين، التوزيع، النتائج والتبديل، العدالة، الطباعة، النشر.
 type Prof = { id: string; last_name: string; first_name: string; username: string | null; is_active: boolean | null };
 type Sup = { exam_date: string; period_number: number; room_id: string; professor_id: string; is_leading: boolean };
-type Room = { id: string; name: string; type: string };
+type Room = { id: string; name: string; type: string; exam_capacity?: number | null };
 type Tab = 'results' | 'byprof' | 'byroom' | 'bygroup' | 'fairness' | 'vacataires' | 'exempt';
 const DAYS = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 const dayName = (iso: string) => { const [y, m, d] = iso.split('-').map(Number); return DAYS[new Date(y, m - 1, d).getDay()]; };
 const isVac = (p?: Prof) => (p?.username || '').toUpperCase().startsWith('V');
 const norm = (s: string) => String(s || '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').toLowerCase();
 const TYPE_ORDER: Record<string, number> = { 'مدرج': 0, 'قاعة محاضرات': 1, 'قاعة': 2 };
-// الحاجة من المراقبين (دون المسؤول): المدرج 3، قاعة المحاضرات 3، القاعة 1 — ما نقص يظهر «؟»
-const NEED: Record<string, number> = { 'مدرج': 3, 'قاعة محاضرات': 3 };
-const needOf = (type?: string) => NEED[type || ''] ?? 1;
+// الحاجة من المراقبين (دون المسؤول) حسب السعة: المدرج 4، سعة ≤ 30 مراقب واحد، أكثر من 30: 3 — ما نقص يظهر «؟»
+const needOf = (room?: { type?: string; exam_capacity?: number | null }) =>
+  room?.type === 'مدرج' ? 4 : (room?.exam_capacity ?? 0) <= 30 ? 1 : 3;
 const toLocalInput = (iso: string) => { const d = new Date(iso); const z = (n: number) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`; };
 
 export default function AdminExamSupervisionPage() {
@@ -70,7 +70,7 @@ export default function AdminExamSupervisionPage() {
   async function load() {
     const [pr, rm, dp, lp, ex, ae, av, pb] = await Promise.all([
       supabase.from('professors').select('id,last_name,first_name,username,is_active').order('last_name'),
-      supabase.from('rooms').select('id,name,type'),
+      supabase.from('rooms').select('id,name,type,exam_capacity'),
       supabase.from('exam_daily_program').select('exam_date,level_id,section,module_id'),
       supabase.from('exam_level_period').select('level_id,period_number'),
       supabase.from('exam_supervision_exempt').select('professor_id,reason'),
@@ -306,7 +306,7 @@ export default function AdminExamSupervisionPage() {
         return `<h2>${escHtml(periodFull(p))}</h2><table><thead><tr><th style="width:22%">القاعة</th><th>المراقبون</th><th style="width:26%">مسؤول المقياس</th></tr></thead><tbody>${rs.map(rid => {
           const list = ds.filter(s => s.period_number === p && s.room_id === rid);
           const reg = list.filter(s => !s.is_leading);
-          const miss = Math.max(0, needOf(roomById.get(rid)?.type) - reg.length);
+          const miss = Math.max(0, needOf(roomById.get(rid)) - reg.length);
           return `<tr><td><b>${escHtml(roomById.get(rid)?.name)}</b></td><td>${[...reg.map(s => escHtml(pname(s.professor_id))), ...Array(miss).fill('<b>؟</b>')].join('، ')}</td><td>${list.filter(s => s.is_leading).map(s => escHtml(pname(s.professor_id))).join('، ')}</td></tr>`;
         }).join('')}</tbody></table><p style="margin:4px 0 0"><b>الاحتياط:</b> ${reservesIn(d, p).map(id => escHtml(pname(id))).join('، ') || '—'}</p>`;
       }).join('')}</div>`;
@@ -344,7 +344,7 @@ export default function AdminExamSupervisionPage() {
   // ─── حسب القاعة ───
   const supNames = (d: string, p: number, rid: string, leading: boolean) =>
     sups.filter(x => x.exam_date === d && x.period_number === p && x.room_id === rid && x.is_leading === leading).map(x => pname(x.professor_id));
-  const missingIn = (d: string, p: number, rid: string) => Math.max(0, needOf(roomById.get(rid)?.type) - supNames(d, p, rid, false).length);
+  const missingIn = (d: string, p: number, rid: string) => Math.max(0, needOf(roomById.get(rid)) - supNames(d, p, rid, false).length);
   function roomSlots(rid: string) {
     const keys = [...new Set(sups.filter(x => x.room_id === rid).map(x => `${x.exam_date}|${x.period_number}`))];
     for (const r of progRows) if (r.rooms.includes(rid)) keys.push(`${r.date}|${r.period}`);
@@ -409,7 +409,7 @@ export default function AdminExamSupervisionPage() {
       <div className="flex items-end justify-between flex-wrap gap-3">
         <div>
           <h2 className="font-bold text-[#1a3a6b] text-lg">الحراسة</h2>
-          <p className="text-xs text-gray-500">كل دائم 5 أيام بالضبط (3 في أسبوع و2 في الآخر، يوم المسؤولية يُحسب)، ودائم واحد على الأقل في كل قاعة؛ باقي العدد (المدرج 3، قاعة المحاضرات 3) للمؤقتين في أيامهم، وما لم يُغطَّ يظهر «؟».</p>
+          <p className="text-xs text-gray-500">كل دائم 5 أيام بالضبط (3 في أسبوع و2 في الآخر، يوم المسؤولية يُحسب)، ودائم واحد على الأقل في كل محل؛ العدد حسب السعة: المدرج 4 (والدائمون الفائضون فيه)، ≤ 30 مراقب دائم واحد، 40–45: دائم + مؤقتان، وما لم يُغطَّ يظهر «؟».</p>
         </div>
         <div className="flex gap-2 flex-wrap">
           {isAdmin && (
@@ -475,7 +475,7 @@ export default function AdminExamSupervisionPage() {
                     const reg = daySups.filter(s => s.period_number === p && !s.is_leading);
                     const perm = new Set(reg.filter(s => !isVac(profById.get(s.professor_id))).map(s => s.professor_id)).size;
                     const vac = new Set(reg.filter(s => isVac(profById.get(s.professor_id))).map(s => s.professor_id)).size;
-                    const empty = rs.reduce((t, rid) => t + Math.max(0, needOf(roomById.get(rid)?.type) - reg.filter(s => s.room_id === rid).length), 0);
+                    const empty = rs.reduce((t, rid) => t + Math.max(0, needOf(roomById.get(rid)) - reg.filter(s => s.room_id === rid).length), 0);
                     const stu = rs.reduce((t, rid) => t + (roomStu[`${rid}|${p}`] || 0), 0);
                     return (
                       <div className="px-4 py-2 bg-gray-50 border-b border-gray-100 flex items-center gap-x-3 gap-y-1 flex-wrap">
@@ -500,7 +500,7 @@ export default function AdminExamSupervisionPage() {
                               <button key={s.professor_id} onClick={() => isAdmin && setReplace({ sup: s, q: '' })} title={isAdmin ? 'تبديل أو حذف' : ''}
                                 className={`text-xs rounded-lg px-2 py-1 border ${isVac(profById.get(s.professor_id)) ? 'bg-amber-50 border-amber-200 text-amber-800' : 'bg-blue-50 border-blue-100 text-[#1a3a6b]'}`}>{pname(s.professor_id)}</button>
                             ))}
-                            {Array.from({ length: Math.max(0, needOf(roomById.get(rid)?.type) - regular.length) }).map((_, k) => (
+                            {Array.from({ length: Math.max(0, needOf(roomById.get(rid)) - regular.length) }).map((_, k) => (
                               <button key={'q' + k} title={isAdmin ? 'إضافة مراقب' : 'مكان فارغ'}
                                 onClick={() => isAdmin && setReplace({ sup: { exam_date: day, period_number: p, room_id: rid, professor_id: '', is_leading: false }, q: '' })}
                                 className="text-xs rounded-lg px-2.5 py-1 border border-dashed border-amber-400 text-amber-600 font-bold hover:bg-amber-50">؟</button>
