@@ -1,5 +1,5 @@
 -- ═══════════════════════════════════════════════════════════════════════════
--- تكميل الدائمين: كل دائم 5 أيام كاملة (مسؤول الميدان/الشعبة: 4 أيام 2+2 = 12) (3 فترات في اليوم: حراسة أو مسؤولية) = 15، و3+2 أو 2+3،
+-- تكميل الدائمين: كل دائم 5 أيام كاملة (مسؤولو التخصصات والشعب والميادين: 3 أيام = 9) (3 فترات في اليوم: حراسة أو مسؤولية) = 15، و3+2 أو 2+3،
 -- دون إعادة التوزيع. لا يُمس المسؤولون ولا من بلغ 15 بأيامه الخمسة.
 --   الحالة 1 — يوم ناقص: تُكمل فتراته في اليوم نفسه.
 --   الحالة 2 — يوم استُعمل فيه مرة واحدة (حراسة لا مسؤولية): يُنقل كليا إلى يوم آخر من الأسبوع نفسه
@@ -13,7 +13,7 @@
 --     (4) دائم ثان في مدرج أو قاعة محاضرات (فيها أقل من دائمين)
 -- المعاينة: select * from exam_complete_permanents(false);   التطبيق: select * from exam_complete_permanents(true);
 -- ═══════════════════════════════════════════════════════════════════════════
--- مسؤولو الميادين والشعب غير معفين: 4 أيام (2+2) = 12 حصة
+-- مسؤولو التخصصات والشعب والميادين غير معفين: 3 أيام = 9 حصص
 update exam_period_settings set exclude_field_branch_heads = false where true;
 
 -- أساتذة مثبَّتون يدويا (لا يمسهم التكميل)
@@ -95,7 +95,7 @@ begin
   v_excl := coalesce((select array_agg(professor_id) from exam_excluded_professors()), '{}');
   -- المثبَّتون يدويا لا يُمسّون (exam_supervision_locked)
   v_excl := v_excl || coalesce((select array_agg(professor_id) from exam_supervision_locked), '{}');
-  -- مسؤولو الميادين والشعب والتخصصات: 4 أيام (2+2) = 12 حصة
+  -- مسؤولو الميادين والشعب والتخصصات: 3 أيام = 9 حصص
   v_heads := coalesce((select array_agg(distinct professor_id) from professor_roles where role in ('field_head', 'branch_head', 'spec_head')), '{}');
 
   drop table if exists t_seat, t_sup, t_op, t_before;
@@ -130,7 +130,7 @@ begin
               from professors p
              where coalesce(p.is_active, true) and upper(coalesce(p.username, '')) not like 'V%' and p.id <> all(v_excl)
              order by (select count(distinct (exam_date, period_number)) from t_sup s where s.professor_id = p.id), p.last_name, p.first_name loop
-    v_tdays := case when pr.id = any(v_heads) then 4 else 5 end;
+    v_tdays := case when pr.id = any(v_heads) then 3 else 5 end;
     -- الحالة 2: يوم استُعمل فيه مرة واحدة (حراسة) ← نقله إلى يوم من الأسبوع نفسه يُستعمل فيه 3 مرات
     for d in select s.exam_date as day, min(s.period_number) as period, min(s.room_id::text)::uuid as room_id
                from t_sup s where s.professor_id = pr.id
@@ -165,7 +165,7 @@ begin
       exit when v_n >= v_tdays;
       v_k := (select count(distinct exam_date) from t_sup where professor_id = pr.id and (exam_date - v_sunday) / 7 = 0);
       -- الأسبوع المستهدف: إن كان في الأسبوع 1 ثلاثة فالثاني، وإلا الأسبوع الذي يبقى فيه التقسيم ممكنا
-      v_w := case when v_tdays = 4 then (case when v_k >= 2 then 1 else 0 end)
+      v_w := case when v_tdays = 3 then (case when v_k >= 2 then 1 else 0 end)
                   when v_k >= 3 then 1 when (v_n - v_k) >= 3 then 0 when v_k <= (v_n - v_k) then 0 else 1 end;
       v_best := null;
       for v_new in select distinct t.day from t_seat t
@@ -229,7 +229,7 @@ begin
       join professors p on p.id = x.professor_id
       left join t_before b on b.professor_id = x.professor_id
      where coalesce(p.is_active, true) and upper(coalesce(p.username, '')) not like 'V%' and p.id <> all(v_excl)
-       and (x.sup + x.lead) < case when p.id = any(v_heads) then 12 else 15 end
+       and (x.sup + x.lead) < case when p.id = any(v_heads) then 9 else 15 end
     order by 1, 5 nulls last, 6;
 end $$;
 revoke all on function public.exam_complete_permanents(boolean) from public, anon;
@@ -238,5 +238,5 @@ select 'exam_complete_permanents ok' as status;
 -- للتحقق: المثبَّتون، ومسؤولو الميادين والشعب
 select 'مثبَّت' as الحالة, p.last_name || ' ' || p.first_name as الأستاذ from exam_supervision_locked l join professors p on p.id = l.professor_id
 union all
-select distinct 'مسؤول ميدان/شعبة/تخصص (12 حصة)', p.last_name || ' ' || p.first_name from professor_roles r join professors p on p.id = r.professor_id
+select distinct 'مسؤول ميدان/شعبة/تخصص (9 حصص)', p.last_name || ' ' || p.first_name from professor_roles r join professors p on p.id = r.professor_id
  where r.role in ('field_head', 'branch_head', 'spec_head');
