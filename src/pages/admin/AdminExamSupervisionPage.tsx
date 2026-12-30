@@ -63,6 +63,8 @@ export default function AdminExamSupervisionPage() {
 
   // أسماء المعفين غير الظاهرين في قائمة الأساتذة (استيداع...)
   const [extraNames, setExtraNames] = useState<Record<string, string>>({});
+  // مسؤولو الميادين والشعب: المطلوب 12 حصة (4 أيام) بدل 15
+  const [heads, setHeads] = useState<Set<string>>(new Set());
   async function load() {
     const [pr, rm, dp, lp, ex, ae, av, pb] = await Promise.all([
       supabase.from('professors').select('id,last_name,first_name,username,is_active').order('last_name'),
@@ -75,6 +77,8 @@ export default function AdminExamSupervisionPage() {
       supabase.rpc('exam_publication_get'),
     ]);
     setProfs(pr.data || []); setRooms(rm.data || []);
+    supabase.from('professor_roles').select('professor_id').in('role', ['field_head', 'branch_head'])
+      .then(({ data }) => setHeads(new Set((data || []).map((x: any) => x.professor_id))));
     {
       const known = new Set((pr.data || []).map((p: any) => p.id));
       const missing = ((ae.data || []) as any[]).map(x => x.professor_id).filter((id: string) => !known.has(id));
@@ -688,7 +692,7 @@ export default function AdminExamSupervisionPage() {
                   <td className={`px-3 py-1.5 text-center ${!f.vac && f.split !== '3+2' && f.split !== '2+3' ? 'text-red-600 font-bold' : 'text-gray-600'}`}>{f.split}</td>
                   <td className="px-3 py-1.5 text-center">{f.madraj}</td><td className="px-3 py-1.5 text-center">{f.mohadarat}</td><td className="px-3 py-1.5 text-center">{f.qaaa}</td>
                   <td className="px-3 py-1.5 text-center text-gray-500">{f.lead || ''}</td>
-                  <td className={`px-3 py-1.5 text-center font-bold ${!f.vac && f.sup + f.lead !== 15 ? 'text-red-600' : 'text-gray-700'}`} dir="ltr">{f.sup} + {f.lead} = {f.sup + f.lead}</td>
+                  <td className={`px-3 py-1.5 text-center font-bold ${!f.vac && f.sup + f.lead !== (heads.has(f.id) ? 12 : 15) ? 'text-red-600' : 'text-gray-700'}`} dir="ltr">{f.sup} + {f.lead} = {f.sup + f.lead}{heads.has(f.id) ? ' / 12' : ''}</td>
                 </tr>
               ))}
             </tbody>
