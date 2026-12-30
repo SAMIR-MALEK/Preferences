@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { periodTime } from '../../lib/examPeriods';
 
-// هامش التجاوز المقبول في المحل: 5% (محل 50 → 52)
-const capT = (c?: number | null) => Math.floor((c || 0) * 1.05);
+// طاقة الامتحان حد أقصى مطلق — لا هامش تجاوز
+// طاقة الامتحان حد أقصى مطلق (بلا هامش)
+const capT = (c?: number | null) => (c || 0);
 import { Loader2, AlertTriangle, Shuffle, ChevronDown, Wand2, RotateCcw, LayoutGrid } from 'lucide-react';
 
 // الإعداد لامتحانات السداسي الأول: فترة ثابتة لكل مستوى، وقاعات ثابتة لكل (مستوى+مجموعة).
@@ -181,7 +182,7 @@ export default function AdminExamSetupPage() {
   const TIERS = ['مدرج', 'قاعة محاضرات', 'قاعة'];
   const SMALL_GROUP = 45, MIN_PER_ROOM = 15;
   const tierOf = (r: Room) => { const i = TIERS.indexOf(r.type); return i < 0 ? TIERS.length : i; };
-  // القواعد: هامش تجاوز 5%؛ المجموعة الصغيرة (≤ 45) في محل واحد (قاعة أو قاعة محاضرات)؛ لا محل لأقل من 15 طالبا
+  // القواعد: الطاقة حد أقصى مطلق؛ المجموعة الصغيرة (≤ 45) في محل واحد (قاعة أو قاعة محاضرات)؛ لا محل لأقل من 15 طالبا
   function proposeRooms() {
     const plans: RoomPlan[] = [];
     const free: Record<number, string[]> = {};
@@ -485,7 +486,7 @@ export default function AdminExamSetupPage() {
                 <p className="text-xs font-bold text-[#1a3a6b]">الفترة {p}{short.length ? <span className="text-red-600"> — {short.length} مجموعة لم تكفها القاعات</span> : null}</p>
                 <div className="divide-y divide-gray-50 text-xs">
                   {pls.map(pl => {
-                    const cap = pl.rooms.reduce((s, id) => s + (rooms.find(r => r.id === id)?.exam_capacity || 0), 0);  // الطاقة (يُقبل تجاوز 5%)
+                    const cap = pl.rooms.reduce((s, id) => s + (rooms.find(r => r.id === id)?.exam_capacity || 0), 0);  // الطاقة (حد أقصى مطلق)
                     return (
                       <div key={pl.key} className={`flex justify-between gap-3 py-1.5 ${pl.short ? 'text-red-700' : ''}`}>
                         <span className="font-medium shrink-0">{keyLabel(pl.key)} <span className="text-gray-400">({pl.students})</span></span>
