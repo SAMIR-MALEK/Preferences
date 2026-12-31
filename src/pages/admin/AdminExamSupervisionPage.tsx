@@ -8,7 +8,7 @@ import { Loader2, ShieldCheck, Users, Play, Printer, AlertTriangle, CheckCircle,
 // الحراسة: المعفون، أيام المؤقتين، التوزيع، النتائج والتبديل، العدالة، الطباعة، النشر.
 type Prof = { id: string; last_name: string; first_name: string; username: string | null; is_active: boolean | null };
 type Sup = { exam_date: string; period_number: number; room_id: string; professor_id: string; is_leading: boolean };
-type Room = { id: string; name: string; type: string; exam_capacity?: number | null };
+type Room = { id: string; name: string; type: string; exam_capacity?: number | null; floor?: number | null };
 type Tab = 'results' | 'byprof' | 'byroom' | 'bygroup' | 'fairness' | 'vacataires' | 'exempt';
 const DAYS = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 const dayName = (iso: string) => { const [y, m, d] = iso.split('-').map(Number); return DAYS[new Date(y, m - 1, d).getDay()]; };
@@ -45,7 +45,7 @@ export default function AdminExamSupervisionPage() {
   const [fLevel, setFLevel] = useState('');
   const [fSection, setFSection] = useState(0);
   const [fState, setFState] = useState<'all' | 'noperm' | 'empty'>('all');
-  // ما يُمتحن في كل قاعة: `${date}|${period}|${room}` → المستوى، الفوج، المقياس، أستاذ المحاضرة
+  // ما يُمتحن في كل قاعة: `${date}|${period}|${room}` → المستوى، المجموعة، المقياس، أستاذ المحاضرة
   const [roomExam, setRoomExam] = useState<Map<string, { level_id: string; section: number; module: string; lecturer: string }>>(new Map());
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -77,7 +77,7 @@ export default function AdminExamSupervisionPage() {
   async function load() {
     const [pr, rm, dp, lp, ex, ae, av, pb] = await Promise.all([
       supabase.from('professors').select('id,last_name,first_name,username,is_active').order('last_name'),
-      supabase.from('rooms').select('id,name,type,exam_capacity'),
+      supabase.from('rooms').select('id,name,type,exam_capacity,floor'),
       supabase.from('exam_daily_program').select('exam_date,level_id,section,module_id'),
       supabase.from('exam_level_period').select('level_id,period_number'),
       supabase.from('exam_supervision_exempt').select('professor_id,reason'),
@@ -121,7 +121,7 @@ export default function AdminExamSupervisionPage() {
       supabase.from('levels').select('id,name_ar,speciality'),
       supabase.from('modules').select('id,name_ar'),
     ]);
-    const lvName = new Map((lv.data || []).map((l: any) => [l.id, l.name_ar + (l.speciality ? ` ${l.speciality}` : '')]));
+    const lvName = new Map((lv.data || []).map((l: any) => [l.id, l.speciality && !String(l.name_ar || '').includes(l.speciality) ? `${l.name_ar} ${l.speciality}` : l.name_ar]));
     const mdName = new Map((md.data || []).map((m: any) => [m.id, m.name_ar]));
     const roomsOf = new Map<string, string[]>();
     for (const r of esr.data || []) { const k = `${r.level_id}|${r.section}`; if (!roomsOf.has(k)) roomsOf.set(k, []); roomsOf.get(k)!.push(r.room_id); }
@@ -321,7 +321,7 @@ export default function AdminExamSupervisionPage() {
       const ds = sups.filter(s => s.exam_date === d);
       const periods = [...new Set(ds.map(s => s.period_number))].sort().filter(p => [...new Set(ds.filter(s => s.period_number === p).map(s => s.room_id))].some(rid => roomPass(d, p, rid)));
       if (!periods.length) return '';
-      return `<div class="sheet">${HEAD}<h1>جدول الحراسة — ${escHtml(dayName(d))} ${escHtml(fmtDay(d))}</h1>${fLevel ? `<p style="text-align:center;margin:0 0 6px"><b>${escHtml(lvNames.get(fLevel) || '')}${fSection ? ` — الفوج ${fSection}` : ''}</b></p>` : ''}${periods.map(p => {
+      return `<div class="sheet">${HEAD}<h1>جدول الحراسة — ${escHtml(dayName(d))} ${escHtml(fmtDay(d))}</h1>${fLevel ? `<p style="text-align:center;margin:0 0 6px"><b>${escHtml(lvNames.get(fLevel) || '')}${fSection ? ` — المجموعة ${fSection}` : ''}</b></p>` : ''}${periods.map(p => {
         const rs = [...new Set(ds.filter(s => s.period_number === p).map(s => s.room_id))].filter(rid => roomPass(d, p, rid))
           .sort((a, b) => (TYPE_ORDER[roomById.get(a)?.type || ''] ?? 9) - (TYPE_ORDER[roomById.get(b)?.type || ''] ?? 9) || (roomById.get(a)?.name || '').localeCompare(roomById.get(b)?.name || '', 'ar', { numeric: true }));
         return `<h2>${escHtml(periodFull(p))}</h2><table><thead><tr><th style="width:34%">القاعة</th><th>المراقبون</th><th style="width:22%">مسؤول المقياس</th></tr></thead><tbody>${rs.map(rid => {
@@ -329,7 +329,8 @@ export default function AdminExamSupervisionPage() {
           const reg = list.filter(s => !s.is_leading).sort(permFirst);
           const miss = Math.max(0, needOf(roomById.get(rid)) - reg.length);
           const el = examLine(d, p, rid);
-          return `<tr><td><b>${escHtml(roomById.get(rid)?.name)}</b>${el ? `<br><span style="font-size:10px">${escHtml(el)}</span>` : ''}</td><td>${[...reg.map(s => escHtml(pname(s.professor_id))), ...Array(miss).fill('<b>؟</b>')].join('، ')}</td><td>${list.filter(s => s.is_leading).map(s => escHtml(pname(s.professor_id))).join('، ')}</td></tr>`;
+          const fl = roomById.get(rid)?.floor;
+          return `<tr><td><b>${escHtml(roomById.get(rid)?.name)}</b>${fl != null ? ` <span style="font-size:10px">(الطابق ${fl})</span>` : ''}${el ? `<br><span style="font-size:10px">${escHtml(el)}</span>` : ''}</td><td>${[...reg.map(s => escHtml(pname(s.professor_id))), ...Array(miss).fill('<b>؟</b>')].join('، ')}</td><td>${list.filter(s => s.is_leading).map(s => escHtml(pname(s.professor_id))).join('، ')}</td></tr>`;
         }).join('')}</tbody></table><p style="margin:4px 0 0"><b>الاحتياط:</b> ${reservesIn(d, p).map(id => escHtml(pname(id))).join('، ') || '—'}</p>`;
       }).join('')}</div>`;
     }).join('');
@@ -431,7 +432,8 @@ export default function AdminExamSupervisionPage() {
   const examLine = (d: string, p: number, rid: string) => {
     const ex = roomExam.get(`${d}|${p}|${rid}`);
     if (!ex) return '';
-    return `${lvNames.get(ex.level_id) || ''} — الفوج ${ex.section} · ${ex.module}${ex.lecturer ? ` (${ex.lecturer})` : ''}`;
+    const multi = new Set([...roomExam.values()].filter(x => x.level_id === ex.level_id).map(x => x.section)).size > 1;
+    return `${lvNames.get(ex.level_id) || ''}${multi ? ` — المجموعة ${ex.section}` : ''} · ${ex.module}${ex.lecturer ? ` (${ex.lecturer})` : ''}`;
   };
   const daySups = sups.filter(s => s.exam_date === day);
   const dayPeriods = [...new Set(daySups.map(s => s.period_number))].sort();
@@ -521,7 +523,7 @@ export default function AdminExamSupervisionPage() {
                     <option value="">كل التخصصات</option>{lvIds.map(id => <option key={id} value={id}>{lvNames.get(id)}</option>)}
                   </select>
                   <select value={fSection} onChange={e => setFSection(Number(e.target.value))} className={sel}>
-                    <option value={0}>كل الأفواج</option>{secs.map(x => <option key={x} value={x}>الفوج {x}</option>)}
+                    <option value={0}>كل المجموعات</option>{secs.map(x => <option key={x} value={x}>المجموعة {x}</option>)}
                   </select>
                   <select value={fState} onChange={e => setFState(e.target.value as any)} className={sel}>
                     <option value="all">كل المحلات</option><option value="noperm">دون دائم</option><option value="empty">فيها «؟»</option>
@@ -559,7 +561,7 @@ export default function AdminExamSupervisionPage() {
                       const regular = list.filter(s => !s.is_leading).sort(permFirst);
                       return (
                         <div key={rid} className="px-4 py-2 flex items-start gap-3 flex-wrap">
-                          <span className="w-56 shrink-0 text-sm font-bold text-gray-800">{roomById.get(rid)?.name}<span className="block text-[10px] font-normal text-gray-400">{roomById.get(rid)?.type}{roomStu[`${rid}|${p}`] ? ` · ${roomStu[`${rid}|${p}`]} طالب` : ''}</span>
+                          <span className="w-56 shrink-0 text-sm font-bold text-gray-800">{roomById.get(rid)?.name}<span className="block text-[10px] font-normal text-gray-400">{roomById.get(rid)?.type}{roomById.get(rid)?.floor != null ? ` · الطابق ${roomById.get(rid)?.floor}` : ''}{roomStu[`${rid}|${p}`] ? ` · ${roomStu[`${rid}|${p}`]} طالب` : ''}</span>
                             {examLine(day, p, rid) && <span className="block text-[11px] font-normal text-gray-600 leading-snug">{examLine(day, p, rid)}</span>}</span>
                           <div className="flex-1 flex flex-wrap gap-1.5">
                             {regular.map(s => (
