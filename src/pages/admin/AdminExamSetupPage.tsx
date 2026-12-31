@@ -10,7 +10,7 @@ import { Loader2, AlertTriangle, Shuffle, ChevronDown, Wand2, RotateCcw, LayoutG
 // الإعداد لامتحانات السداسي الأول: فترة ثابتة لكل مستوى، وقاعات ثابتة لكل (مستوى+مجموعة).
 // القاعة لا تُشارك بين مجموعتين في نفس الفترة، وتُستعمل لمجموعات أخرى في الفترات الأخرى.
 type Level = { id: string; name_ar: string; speciality: string | null; department: string; display_order: number };
-type Room = { id: string; name: string; type: string; capacity: number; exam_capacity: number | null };
+type Room = { id: string; name: string; type: string; capacity: number; exam_capacity: number | null; floor?: number | null };
 
 export default function AdminExamSetupPage() {
   const [levels, setLevels] = useState<Level[]>([]);
@@ -46,7 +46,7 @@ export default function AdminExamSetupPage() {
     setLoading(true);
     const [lvR, rmR, lpR, esrR] = await Promise.all([
       supabase.from('levels').select('id,name_ar,speciality,department,display_order').eq('is_active', true).order('display_order'),
-      supabase.from('rooms').select('id,name,type,capacity,exam_capacity').eq('is_active', true).order('name'),
+      supabase.from('rooms').select('id,name,type,capacity,exam_capacity,floor').eq('is_active', true).order('name'),
       supabase.from('exam_level_period').select('level_id,period_number'),
       supabase.from('exam_section_rooms').select('level_id,section,room_id'),
     ]);
@@ -449,7 +449,7 @@ export default function AdminExamSetupPage() {
               <option value="">كل القاعات</option>
               {rooms.filter(r => (r.exam_capacity || 0) > 0).slice().sort((a, b) => a.name.localeCompare(b.name, 'ar', { numeric: true })).map(r => {
                 const uses = Object.entries(roomAssign).filter(([, ids]) => ids.includes(r.id)).length;
-                return <option key={r.id} value={r.id}>{r.name}{uses ? ` (${uses})` : ' — شاغرة'}</option>;
+                return <option key={r.id} value={r.id}>{r.name}{r.floor != null ? ` · ط${r.floor}` : ''}{uses ? ` (${uses})` : ' — شاغرة'}</option>;
               })}
             </select>
             <label className="flex items-center gap-1.5 text-xs text-gray-600 mr-2">
@@ -601,7 +601,7 @@ export default function AdminExamSetupPage() {
                             on ? 'bg-[#c9a227] text-white border-[#c9a227]'
                                : takenElsewhere ? 'bg-gray-50 text-gray-300 border-gray-100 cursor-not-allowed'
                                : 'border-gray-200 text-gray-600'}`}>
-                          {r.name} ({r.type}·{r.exam_capacity ?? '—'})
+                          {r.name} ({r.type}·{r.exam_capacity ?? '—'}{r.floor != null ? `·ط${r.floor}` : ''})
                         </button>
                       );
                     })}
