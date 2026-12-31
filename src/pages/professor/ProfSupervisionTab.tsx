@@ -70,7 +70,7 @@ export default function ProfSupervisionTab({ items, name }: { items: SupItem[]; 
                 <div key={k} className="px-4 py-2.5 flex gap-3">
                   <span className="w-24 shrink-0 text-xs font-bold text-gray-500">الفترة {i.period}<span className="block font-normal" dir="ltr">{periodTime(i.period)}</span></span>
                   {i.presence
-                    ? <div><p className="text-sm font-bold text-[#1a3a6b]">حضور</p><p className="text-xs text-gray-500">يُحدَّد مكانك عند وصولك، قبل بداية الامتحان بنصف ساعة</p></div>
+                    ? <div><p className="text-sm font-bold text-[#1a3a6b]">حضور</p><p className="text-xs text-gray-500">يُحدَّد مكانك عند وصولك، قبل بداية الامتحان بربع ساعة</p></div>
                     : <div><p className="text-sm font-bold text-[#1a3a6b]">حراسة — {i.room}</p><p className="text-xs text-gray-500">{examLine(i)}</p></div>}
                 </div>
               ))}
