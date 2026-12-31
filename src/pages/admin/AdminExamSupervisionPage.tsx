@@ -63,7 +63,7 @@ export default function AdminExamSupervisionPage() {
 
   // أسماء المعفين غير الظاهرين في قائمة الأساتذة (استيداع...)
   const [extraNames, setExtraNames] = useState<Record<string, string>>({});
-  // مسؤولو الميادين والشعب: المطلوب 12 حصة (4 أيام) بدل 15
+  // مسؤولو التخصصات والشعب والميادين: المطلوب 9 حصص (3 أيام) بدل 15
   const [heads, setHeads] = useState<Set<string>>(new Set());
   // عدد الطلبة في كل قاعة لكل فترة: `${room}|${period}`
   const [roomStu, setRoomStu] = useState<Record<string, number>>({});
@@ -412,7 +412,7 @@ export default function AdminExamSupervisionPage() {
       <div className="flex items-end justify-between flex-wrap gap-3">
         <div>
           <h2 className="font-bold text-[#1a3a6b] text-lg">الحراسة</h2>
-          <p className="text-xs text-gray-500">كل دائم 5 أيام بالضبط (3 في أسبوع و2 في الآخر، يوم المسؤولية يُحسب)، ودائم واحد على الأقل في كل محل؛ العدد حسب السعة: المدرج 4 (والدائمون الفائضون فيه)، ≤ 30 مراقب دائم واحد، قاعات المحاضرات (أقل من 50): مراقبان، دائم على الأقل، وما لم يُغطَّ يظهر «؟».</p>
+          <p className="text-xs text-gray-500">كل دائم 5 أيام بالضبط (3 في أسبوع و2 في الآخر، يوم المسؤولية يُحسب؛ مسؤولو التخصصات والشعب والميادين 3 أيام)، ودائم واحد على الأقل في كل محل؛ العدد حسب السعة: المدرج 4 (والدائمون الفائضون فيه)، ≤ 30 مراقب دائم واحد، قاعات المحاضرات (أقل من 50): مراقبان، دائم على الأقل، وما لم يُغطَّ يظهر «؟».</p>
         </div>
         <div className="flex gap-2 flex-wrap">
           {isAdmin && (
@@ -722,7 +722,7 @@ export default function AdminExamSupervisionPage() {
                   <td className={`px-3 py-1.5 text-center ${!f.vac && f.split !== '3+2' && f.split !== '2+3' ? 'text-red-600 font-bold' : 'text-gray-600'}`}>{f.split}</td>
                   <td className="px-3 py-1.5 text-center">{f.madraj}</td><td className="px-3 py-1.5 text-center">{f.mohadarat}</td><td className="px-3 py-1.5 text-center">{f.qaaa}</td>
                   <td className="px-3 py-1.5 text-center text-gray-500">{f.lead || ''}</td>
-                  <td className={`px-3 py-1.5 text-center font-bold ${!f.vac && f.sup + f.lead !== (heads.has(f.id) ? 12 : 15) ? 'text-red-600' : 'text-gray-700'}`} dir="ltr">{f.sup} + {f.lead} = {f.sup + f.lead}{heads.has(f.id) ? ' / 12' : ''}</td>
+                  <td className={`px-3 py-1.5 text-center font-bold ${!f.vac && f.sup + f.lead !== (heads.has(f.id) ? 9 : 15) ? 'text-red-600' : 'text-gray-700'}`} dir="ltr">{f.sup} + {f.lead} = {f.sup + f.lead}{heads.has(f.id) ? ' / 9' : ''}</td>
                 </tr>
               ))}
             </tbody>
