@@ -40,6 +40,13 @@ export default function AdminExamSupervisionPage() {
   const [roomSel, setRoomSel] = useState('');
   const [grpLevel, setGrpLevel] = useState('');
   const [grpSection, setGrpSection] = useState(0);
+  // فلترة التوزيع
+  const [fPeriod, setFPeriod] = useState(0);
+  const [fLevel, setFLevel] = useState('');
+  const [fSection, setFSection] = useState(0);
+  const [fState, setFState] = useState<'all' | 'noperm' | 'empty'>('all');
+  // ما يُمتحن في كل قاعة: `${date}|${period}|${room}` → المستوى، الفوج، المقياس، أستاذ المحاضرة
+  const [roomExam, setRoomExam] = useState<Map<string, { level_id: string; section: number; module: string; lecturer: string }>>(new Map());
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -128,6 +135,16 @@ export default function AdminExamSupervisionPage() {
       }
     }
     setExamAt(ea);
+    const { data: lec } = await supabase.rpc('exam_program_lecturers');
+    const lecOf = new Map((lec || []).map((x: any) => [`${x.exam_date}|${x.level_id}|${x.section}|${x.module_id}`, x.lecturer || '']));
+    const re = new Map<string, { level_id: string; section: number; module: string; lecturer: string }>();
+    for (const r of dp.data || []) {
+      const p = per.get(r.level_id); if (!p) continue;
+      for (const rid of roomsOf.get(`${r.level_id}|${r.section}`) || [])
+        re.set(`${r.exam_date}|${p}|${rid}`, { level_id: r.level_id, section: r.section, module: (mdName.get(r.module_id) as string) || '',
+          lecturer: (lecOf.get(`${r.exam_date}|${r.level_id}|${r.section}|${r.module_id}`) as string) || '' });
+    }
+    setRoomExam(re);
     setLvNames(lvName as Map<string, string>);
     setProgRows((dp.data || []).filter((r: any) => per.get(r.level_id)).map((r: any) => ({
       date: r.exam_date, period: per.get(r.level_id) as number, level_id: r.level_id, section: r.section,
@@ -302,15 +319,17 @@ export default function AdminExamSupervisionPage() {
   function printDaily(dates: string[]) {
     const sheets = dates.map(d => {
       const ds = sups.filter(s => s.exam_date === d);
-      const periods = [...new Set(ds.map(s => s.period_number))].sort();
-      return `<div class="sheet">${HEAD}<h1>جدول الحراسة — ${escHtml(dayName(d))} ${escHtml(fmtDay(d))}</h1>${periods.map(p => {
-        const rs = [...new Set(ds.filter(s => s.period_number === p).map(s => s.room_id))]
+      const periods = [...new Set(ds.map(s => s.period_number))].sort().filter(p => [...new Set(ds.filter(s => s.period_number === p).map(s => s.room_id))].some(rid => roomPass(d, p, rid)));
+      if (!periods.length) return '';
+      return `<div class="sheet">${HEAD}<h1>جدول الحراسة — ${escHtml(dayName(d))} ${escHtml(fmtDay(d))}</h1>${fLevel ? `<p style="text-align:center;margin:0 0 6px"><b>${escHtml(lvNames.get(fLevel) || '')}${fSection ? ` — الفوج ${fSection}` : ''}</b></p>` : ''}${periods.map(p => {
+        const rs = [...new Set(ds.filter(s => s.period_number === p).map(s => s.room_id))].filter(rid => roomPass(d, p, rid))
           .sort((a, b) => (TYPE_ORDER[roomById.get(a)?.type || ''] ?? 9) - (TYPE_ORDER[roomById.get(b)?.type || ''] ?? 9) || (roomById.get(a)?.name || '').localeCompare(roomById.get(b)?.name || '', 'ar', { numeric: true }));
-        return `<h2>${escHtml(periodFull(p))}</h2><table><thead><tr><th style="width:22%">القاعة</th><th>المراقبون</th><th style="width:26%">مسؤول المقياس</th></tr></thead><tbody>${rs.map(rid => {
+        return `<h2>${escHtml(periodFull(p))}</h2><table><thead><tr><th style="width:34%">القاعة</th><th>المراقبون</th><th style="width:22%">مسؤول المقياس</th></tr></thead><tbody>${rs.map(rid => {
           const list = ds.filter(s => s.period_number === p && s.room_id === rid);
           const reg = list.filter(s => !s.is_leading).sort(permFirst);
           const miss = Math.max(0, needOf(roomById.get(rid)) - reg.length);
-          return `<tr><td><b>${escHtml(roomById.get(rid)?.name)}</b></td><td>${[...reg.map(s => escHtml(pname(s.professor_id))), ...Array(miss).fill('<b>؟</b>')].join('، ')}</td><td>${list.filter(s => s.is_leading).map(s => escHtml(pname(s.professor_id))).join('، ')}</td></tr>`;
+          const el = examLine(d, p, rid);
+          return `<tr><td><b>${escHtml(roomById.get(rid)?.name)}</b>${el ? `<br><span style="font-size:10px">${escHtml(el)}</span>` : ''}</td><td>${[...reg.map(s => escHtml(pname(s.professor_id))), ...Array(miss).fill('<b>؟</b>')].join('، ')}</td><td>${list.filter(s => s.is_leading).map(s => escHtml(pname(s.professor_id))).join('، ')}</td></tr>`;
         }).join('')}</tbody></table><p style="margin:4px 0 0"><b>الاحتياط:</b> ${reservesIn(d, p).map(id => escHtml(pname(id))).join('، ') || '—'}</p>`;
       }).join('')}</div>`;
     }).join('');
@@ -395,6 +414,25 @@ export default function AdminExamSupervisionPage() {
 
   if (loading) return <div className="flex justify-center py-10"><Loader2 className="w-6 h-6 animate-spin text-[#1a3a6b]" /></div>;
 
+  // فلترة التوزيع (العرض والطباعة)
+  const fActive = !!(fPeriod || fLevel || fSection || fState !== 'all');
+  const roomPass = (d: string, p: number, rid: string) => {
+    if (fPeriod && p !== fPeriod) return false;
+    const ex = roomExam.get(`${d}|${p}|${rid}`);
+    if (fLevel && ex?.level_id !== fLevel) return false;
+    if (fSection && ex?.section !== fSection) return false;
+    if (fState !== 'all') {
+      const reg = sups.filter(s => s.exam_date === d && s.period_number === p && s.room_id === rid && !s.is_leading);
+      if (fState === 'noperm' && reg.some(s => !isVac(profById.get(s.professor_id)))) return false;
+      if (fState === 'empty' && reg.length >= needOf(roomById.get(rid))) return false;
+    }
+    return true;
+  };
+  const examLine = (d: string, p: number, rid: string) => {
+    const ex = roomExam.get(`${d}|${p}|${rid}`);
+    if (!ex) return '';
+    return `${lvNames.get(ex.level_id) || ''} — الفوج ${ex.section} · ${ex.module}${ex.lecturer ? ` (${ex.lecturer})` : ''}`;
+  };
   const daySups = sups.filter(s => s.exam_date === day);
   const dayPeriods = [...new Set(daySups.map(s => s.period_number))].sort();
   const busyIn = (d: string, p: number) => new Set(sups.filter(s => s.exam_date === d && s.period_number === p).map(s => s.professor_id));
@@ -469,13 +507,37 @@ export default function AdminExamSupervisionPage() {
                 <button onClick={printByProfessor} className="flex items-center gap-1 bg-[#1a3a6b] text-white px-3 py-1.5 rounded-lg text-xs font-bold"><Printer className="w-3.5 h-3.5" />حسب الأستاذ</button>
               </div>
             </div>
-            {dayPeriods.map(p => {
-              const rs = [...new Set(daySups.filter(s => s.period_number === p).map(s => s.room_id))]
+            {(() => {
+              const lvIds = [...new Set([...roomExam.values()].map(x => x.level_id))].sort((a, b) => (lvNames.get(a) || '').localeCompare(lvNames.get(b) || '', 'ar'));
+              const secs = [...new Set([...roomExam.values()].filter(x => !fLevel || x.level_id === fLevel).map(x => x.section))].sort((a, b) => a - b);
+              const sel = 'border border-gray-200 rounded-lg px-2 py-1.5 text-xs bg-white';
+              return (
+                <div className="flex items-center gap-2 flex-wrap bg-white rounded-xl border border-gray-100 px-3 py-2">
+                  <span className="text-xs font-bold text-gray-500">فلترة:</span>
+                  <select value={fPeriod} onChange={e => setFPeriod(Number(e.target.value))} className={sel}>
+                    <option value={0}>كل الفترات</option>{[1, 2, 3].map(p => <option key={p} value={p}>الفترة {p}</option>)}
+                  </select>
+                  <select value={fLevel} onChange={e => { setFLevel(e.target.value); setFSection(0); }} className={sel}>
+                    <option value="">كل التخصصات</option>{lvIds.map(id => <option key={id} value={id}>{lvNames.get(id)}</option>)}
+                  </select>
+                  <select value={fSection} onChange={e => setFSection(Number(e.target.value))} className={sel}>
+                    <option value={0}>كل الأفواج</option>{secs.map(x => <option key={x} value={x}>الفوج {x}</option>)}
+                  </select>
+                  <select value={fState} onChange={e => setFState(e.target.value as any)} className={sel}>
+                    <option value="all">كل المحلات</option><option value="noperm">دون دائم</option><option value="empty">فيها «؟»</option>
+                  </select>
+                  {fActive && <button onClick={() => { setFPeriod(0); setFLevel(''); setFSection(0); setFState('all'); }} className="text-xs font-bold text-red-600 border border-red-200 rounded-lg px-2 py-1.5">إلغاء الفلترة</button>}
+                </div>
+              );
+            })()}
+            {dayPeriods.filter(p => !fPeriod || p === fPeriod).map(p => {
+              const rs = [...new Set(daySups.filter(s => s.period_number === p).map(s => s.room_id))].filter(rid => roomPass(day, p, rid))
                 .sort((a, b) => (TYPE_ORDER[roomById.get(a)?.type || ''] ?? 9) - (TYPE_ORDER[roomById.get(b)?.type || ''] ?? 9) || (roomById.get(a)?.name || '').localeCompare(roomById.get(b)?.name || '', 'ar', { numeric: true }));
+              if (fActive && !rs.length) return null;
               return (
                 <div key={p} className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
                   {(() => {
-                    const reg = daySups.filter(s => s.period_number === p && !s.is_leading);
+                    const reg = daySups.filter(s => s.period_number === p && !s.is_leading && rs.includes(s.room_id));
                     const perm = new Set(reg.filter(s => !isVac(profById.get(s.professor_id))).map(s => s.professor_id)).size;
                     const vac = new Set(reg.filter(s => isVac(profById.get(s.professor_id))).map(s => s.professor_id)).size;
                     const empty = rs.reduce((t, rid) => t + Math.max(0, needOf(roomById.get(rid)) - reg.filter(s => s.room_id === rid).length), 0);
@@ -497,7 +559,8 @@ export default function AdminExamSupervisionPage() {
                       const regular = list.filter(s => !s.is_leading).sort(permFirst);
                       return (
                         <div key={rid} className="px-4 py-2 flex items-start gap-3 flex-wrap">
-                          <span className="w-36 shrink-0 text-sm font-bold text-gray-800">{roomById.get(rid)?.name}<span className="block text-[10px] font-normal text-gray-400">{roomById.get(rid)?.type}{roomStu[`${rid}|${p}`] ? ` · ${roomStu[`${rid}|${p}`]} طالب` : ''}</span></span>
+                          <span className="w-56 shrink-0 text-sm font-bold text-gray-800">{roomById.get(rid)?.name}<span className="block text-[10px] font-normal text-gray-400">{roomById.get(rid)?.type}{roomStu[`${rid}|${p}`] ? ` · ${roomStu[`${rid}|${p}`]} طالب` : ''}</span>
+                            {examLine(day, p, rid) && <span className="block text-[11px] font-normal text-gray-600 leading-snug">{examLine(day, p, rid)}</span>}</span>
                           <div className="flex-1 flex flex-wrap gap-1.5">
                             {regular.map(s => (
                               <button key={s.professor_id} onClick={() => isAdmin && setReplace({ sup: s, q: '' })} title={isAdmin ? 'تبديل أو حذف' : ''}
@@ -615,7 +678,7 @@ export default function AdminExamSupervisionPage() {
                   {slots.map(({ d, p }) => (
                     <tr key={d + p}>
                       <td className="px-3 py-2 whitespace-nowrap"><b>{dayName(d)} {fmtDay(d).slice(0, 5)}</b><span className="block text-[11px] text-gray-500">الفترة {p} <span dir="ltr">{periodTime(p)}</span></span></td>
-                      <td className="px-3 py-2 text-xs">{(examAt.get(`${d}|${p}|${sel}`) || []).join(' / ') || '—'}</td>
+                      <td className="px-3 py-2 text-xs">{examLine(d, p, sel) || (examAt.get(`${d}|${p}|${sel}`) || []).join(' / ') || '—'}</td>
                       <td className="px-3 py-2"><div className="flex flex-wrap gap-1">
                         {sups.filter(x => x.exam_date === d && x.period_number === p && x.room_id === sel && !x.is_leading).map(x => (
                           <span key={x.professor_id} className={`text-xs rounded px-1.5 py-0.5 ${isVac(profById.get(x.professor_id)) ? 'bg-amber-50 text-amber-800' : 'bg-blue-50 text-[#1a3a6b]'}`}>{pname(x.professor_id)}</span>
