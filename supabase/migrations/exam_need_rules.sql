@@ -69,7 +69,8 @@ begin
      where coalesce(exc.period_number, lp.period_number) is not null;
   create temp table t_sup on commit drop as
     select rs.exam_date as day, rs.period_number as period, rs.room_id, rs.professor_id as prof,
-           upper(coalesce(p.username, '')) like 'V%' as is_vac
+           upper(coalesce(p.username, '')) like 'V%'
+             and p.id not in (select professor_id from exam_vac_priority where as_permanent) as is_vac   -- «يُعامل كالدائم»
       from exam_room_supervisors rs join professors p on p.id = rs.professor_id
      where not rs.is_leading;
   create temp table t_orig on commit drop as select * from t_sup;
