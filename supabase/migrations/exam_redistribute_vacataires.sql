@@ -76,7 +76,10 @@ begin
       from exam_vacataire_availability a join professors p on p.id = a.professor_id
      where upper(coalesce(p.username, '')) like 'V%' and coalesce(p.is_active, true)
        and p.id not in (select professor_id from exam_excluded_professors() where professor_id is not null)
-       and exists (select 1 from rv_seat t where t.day = a.exam_date and t.period = a.period_number);
+       and exists (select 1 from rv_seat t where t.day = a.exam_date and t.period = a.period_number)
+       -- المؤقت المسؤول عن مقياس في تلك الفترة لا يحرس فيها
+       and not exists (select 1 from exam_room_supervisors l where l.professor_id = a.professor_id and l.exam_date = a.exam_date
+                        and l.period_number = a.period_number and l.is_leading);
   create temp table rv_vac on commit drop as
     select a.vac, trim(coalesce(p.last_name, '') || ' ' || coalesce(p.first_name, '')) as nm, count(*)::int as chosen,
            coalesce(q.as_permanent, false) as asperm,
