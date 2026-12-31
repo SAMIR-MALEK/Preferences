@@ -601,7 +601,7 @@ export default function AdminExamSetupPage() {
                             on ? 'bg-[#c9a227] text-white border-[#c9a227]'
                                : takenElsewhere ? 'bg-gray-50 text-gray-300 border-gray-100 cursor-not-allowed'
                                : 'border-gray-200 text-gray-600'}`}>
-                          {r.name} ({r.type}·{r.exam_capacity ?? '—'}{r.floor != null ? `·ط${r.floor}` : ''})
+                          {r.name} ({r.exam_capacity ?? '—'} طالبا{r.floor != null ? ` - ط${r.floor}` : ''})
                         </button>
                       );
                     })}
