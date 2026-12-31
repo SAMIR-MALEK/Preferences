@@ -141,6 +141,7 @@ begin
       select 5, 'بعد التطبيق', rm.name, count(*) || ' طالبا'
         from exam_student_room x join rooms rm on rm.id = x.room_id
        where x.room_id in (v_big, v_r1, v_r2)
+         and ((x.level_id = a.level_id and x.section = a.section) or (x.level_id = b.level_id and x.section = b.section))
        group by rm.name;
   end if;
 
