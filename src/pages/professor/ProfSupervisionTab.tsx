@@ -2,7 +2,7 @@ import { escHtml, fmtDay } from '../../lib/attendance';
 import { periodTime } from '../../lib/examPeriods';
 
 // حراساتي: الأيام، الفترات، القاعات، والامتحانات التي يسيّرها مسؤولا عن المقياس. طباعة A4.
-export type SupItem = { date: string; period: number; room: string; room_type: string; leading: boolean; exams: { level: string; section: number; module: string | null }[] };
+export type SupItem = { date: string; period: number; room: string | null; room_type: string | null; leading: boolean; presence?: boolean; exams: { level: string; section: number; module: string | null }[] };
 const DAYS = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 const dayName = (iso: string) => { const [y, m, d] = iso.split('-').map(Number); return DAYS[new Date(y, m - 1, d).getDay()]; };
 const examLine = (it: SupItem) => it.exams.map(e => `${e.level} م${e.section}${e.module ? ` — ${e.module}` : ''}`).join(' / ');
@@ -27,7 +27,7 @@ export default function ProfSupervisionTab({ items, name }: { items: SupItem[]; 
       const leadPeriods = [...new Set(lead.map(i => i.period))];
       return [
         ...leadPeriods.map(p => { const l = lead.filter(i => i.period === p); return `<tr><td>${escHtml(dayName(d))} ${escHtml(fmtDay(d))}</td><td class="c">${p}<br><small dir="ltr">${periodTime(p)}</small></td><td><b>مسؤول المقياس</b>: ${escHtml(l[0] ? examLine(l[0]) : '')}<br><small>${escHtml(l.map(i => i.room).join('، '))}</small></td></tr>`; }),
-        ...sup.map(i => `<tr><td>${escHtml(dayName(d))} ${escHtml(fmtDay(d))}</td><td class="c">${i.period}<br><small dir="ltr">${periodTime(i.period)}</small></td><td>حراسة — <b>${escHtml(i.room)}</b><br><small>${escHtml(examLine(i))}</small></td></tr>`),
+        ...sup.map(i => `<tr><td>${escHtml(dayName(d))} ${escHtml(fmtDay(d))}</td><td class="c">${i.period}<br><small dir="ltr">${periodTime(i.period)}</small></td><td>${i.presence ? '<b>حضور</b> — يُحدَّد مكانك عند الوصول' : `حراسة — <b>${escHtml(i.room)}</b><br><small>${escHtml(examLine(i))}</small>`}</td></tr>`),
       ].join('');
     }).join('');
     w.document.write(`<!DOCTYPE html><html dir="rtl" lang="ar"><head><meta charset="UTF-8"><title>حراساتي</title><style>
@@ -46,7 +46,7 @@ export default function ProfSupervisionTab({ items, name }: { items: SupItem[]; 
       <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 flex items-center justify-between flex-wrap gap-2">
         <div>
           <p className="font-bold text-[#1a3a6b]">حراساتي — امتحانات السداسي الأول</p>
-          <p className="text-xs text-gray-500">{supDays.size} يوم حراسة{leadDays.size ? ` · مسؤول مقياس في ${leadDays.size} يوم` : ''}</p>
+          <p className="text-xs text-gray-500">{supDays.size} يوم {items.some(i => i.presence) ? 'حضور' : 'حراسة'}{leadDays.size ? ` · مسؤول مقياس في ${leadDays.size} يوم` : ''}</p>
         </div>
         {items.length > 0 && <button onClick={print} className="bg-[#c9a227] text-white px-4 py-2 rounded-xl text-xs font-bold">طباعة</button>}
       </div>
@@ -69,7 +69,9 @@ export default function ProfSupervisionTab({ items, name }: { items: SupItem[]; 
               {its.filter(i => !i.leading).sort((a, b) => a.period - b.period).map((i, k) => (
                 <div key={k} className="px-4 py-2.5 flex gap-3">
                   <span className="w-24 shrink-0 text-xs font-bold text-gray-500">الفترة {i.period}<span className="block font-normal" dir="ltr">{periodTime(i.period)}</span></span>
-                  <div><p className="text-sm font-bold text-[#1a3a6b]">حراسة — {i.room}</p><p className="text-xs text-gray-500">{examLine(i)}</p></div>
+                  {i.presence
+                    ? <div><p className="text-sm font-bold text-[#1a3a6b]">حضور</p><p className="text-xs text-gray-500">يُحدَّد مكانك عند وصولك، قبل بداية الامتحان بنصف ساعة</p></div>
+                    : <div><p className="text-sm font-bold text-[#1a3a6b]">حراسة — {i.room}</p><p className="text-xs text-gray-500">{examLine(i)}</p></div>}
                 </div>
               ))}
             </div>

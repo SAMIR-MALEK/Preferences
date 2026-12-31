@@ -66,7 +66,11 @@ export default function AdminExamSupervisionPage() {
       .select('exam_date,period_number,room_id,professor_id,is_leading')
       .order('exam_date').order('period_number').order('room_id').order('professor_id'));
     setSups(data);
+    const { data: rv } = await supabase.from('exam_vac_reserve').select('exam_date,period_number,professor_id');
+    setResv(rv || []);
   }
+  // الاحتياط الرسمي (5 في كل فترة) — إن لم يُعيَّن بعد: كل من اختار الفترة ولم يُسند إليه مكان
+  const [resv, setResv] = useState<{ exam_date: string; period_number: number; professor_id: string }[]>([]);
 
   // أسماء المعفين غير الظاهرين في قائمة الأساتذة (استيداع...)
   const [extraNames, setExtraNames] = useState<Record<string, string>>({});
@@ -294,6 +298,7 @@ export default function AdminExamSupervisionPage() {
   const idlePerms = permanents.filter(p => !fairness.some(f => f.id === p.id && f.days > 0));
   // الاحتياط في يوم وفترة: مؤقتون اختاروا الفترة ولم يُكلَّفوا فيها
   const reservesIn = (d: string, p: number) => {
+    if (resv.length) return resv.filter(r => r.exam_date === d && r.period_number === p).map(r => r.professor_id).sort((a, b) => pname(a).localeCompare(pname(b), 'ar'));
     const taken = new Set(sups.filter(s => s.exam_date === d && s.period_number === p).map(s => s.professor_id));
     return vacataires.filter(v => avail.has(`${v.id}|${d}|${p}`) && !taken.has(v.id)).map(v => v.id);
   };

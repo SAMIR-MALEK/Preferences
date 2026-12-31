@@ -8,7 +8,8 @@
 --   • التوقيت: لا يُوضع أحد خارج فتراته المختارة
 --   • التجميع: فترتان على الأقل في كل يوم حضور (فترة واحدة فقط عند الضرورة لسد مكان)
 --   • التنقل: لا يحرس القاعة نفسها في فترتين من اليوم نفسه إن أمكن
---   • من اختار فترة ولم يأخذها: احتياط تلك الفترة
+--   • الاحتياط الرسمي: 5 في كل فترة (exam_vac_reserve)، يُختار بالعدل نفسه ويُحسب حصة كاملة لأنه يأتي
+--     من لم يُعيَّن حارسا ولا احتياطا غير مطالب بالحضور
 -- المعاينة: select * from exam_redistribute_vacataires(false);   التطبيق: (true)
 -- ═══════════════════════════════════════════════════════════════════════════
 create table if not exists public.exam_vac_priority (
@@ -31,7 +32,19 @@ insert into exam_vac_priority (professor_id, rank, as_permanent)
    where upper(coalesce(p.username, '')) like 'V%'
   on conflict (professor_id) do update set rank = excluded.rank, as_permanent = excluded.as_permanent;
 
-create or replace function public.exam_redistribute_vacataires(p_apply boolean default false)
+create table if not exists public.exam_vac_reserve (
+  exam_date date not null, period_number int not null,
+  professor_id uuid not null references public.professors(id) on delete cascade,
+  primary key (exam_date, period_number, professor_id)
+);
+alter table public.exam_vac_reserve enable row level security;
+drop policy if exists "admin all" on public.exam_vac_reserve;
+create policy "admin all" on public.exam_vac_reserve for all using (pc_is_admin()) with check (pc_is_admin());
+drop policy if exists "read dept" on public.exam_vac_reserve;
+create policy "read dept" on public.exam_vac_reserve for select using (pc_is_admin() or pc_my_dept() is not null);
+
+drop function if exists public.exam_redistribute_vacataires(boolean);
+create or replace function public.exam_redistribute_vacataires(p_apply boolean default false, p_reserve int default 5)
 returns table (القسم text, البيان text, قبل text, بعد text, ملاحظة text)
 language plpgsql security definer set search_path = public as $$
 declare
@@ -77,7 +90,8 @@ begin
 
   -- السعة في كل فترة، والتعيين (من يأتي متى)
   create temp table rv_cap on commit drop as
-    select day, period, sum(slots)::int as cap, sum(case when perms = 0 then 1 else 0 end)::int as noperm from rv_seat group by day, period;
+    select day, period, sum(slots)::int + p_reserve as cap, sum(case when perms = 0 then 1 else 0 end)::int as noperm,
+           sum(slots)::int as seats from rv_seat group by day, period;
   create temp table rv_x (vac uuid, day date, period int, primary key (vac, day, period)) on commit drop;
 
   -- (1) من يُعامل كالدائم: كل فتراته المختارة
@@ -180,15 +194,16 @@ begin
   insert into rv_rep
     select 2, 'الفترات', to_char(k2.day, 'DD/MM') || ' الفترة ' || k2.period,
            (select sum(slots) from rv_seat t where t.day = k2.day and t.period = k2.period) || ' مكانا للمؤقتين',
-           (select count(*) from rv_x x where x.day = k2.day and x.period = k2.period) || ' مؤقتا',
-           case when k2.cap > 0 then 'يبقى ' || k2.cap || ' «؟»' else 'مكتمل' end
-             || ' · احتياط ' || (select count(*) from rv_av a where a.day = k2.day and a.period = k2.period
-                                   and not exists (select 1 from rv_x x where x.vac = a.vac and x.day = a.day and x.period = a.period))
+           least(k2.seats, (select count(*) from rv_x x where x.day = k2.day and x.period = k2.period)) || ' حارسا',
+           case when (select count(*) from rv_x x where x.day = k2.day and x.period = k2.period) < k2.seats
+                then 'يبقى ' || (k2.seats - (select count(*) from rv_x x where x.day = k2.day and x.period = k2.period)) || ' «؟»' else 'مكتمل' end
+             || ' · احتياط ' || greatest(0, (select count(*) from rv_x x where x.day = k2.day and x.period = k2.period) - k2.seats)
       from rv_cap k2;
 
   if p_apply then
     delete from exam_room_supervisors rs using professors p
      where p.id = rs.professor_id and not rs.is_leading and upper(coalesce(p.username, '')) like 'V%';
+    delete from exam_vac_reserve where true;
     -- التوزيع على المحلات: في كل فترة، المرتَّبون أولا إلى المحلات التي ليس فيها دائم، ثم المدرجات وقاعات المحاضرات؛
     -- ولا يعود المؤقت إلى القاعة التي حرسها في فترة سابقة من اليوم نفسه إن أمكن
     for rc in select distinct day, period from rv_x order by day, period loop
@@ -200,7 +215,10 @@ begin
                   exists (select 1 from exam_room_supervisors rs where rs.professor_id = rvv.vac and rs.exam_date = rc.day and rs.room_id = t.room_id),
                   t.used::numeric / greatest(t.slots, 1), t.tord, t.name
          limit 1;
-        continue when v_room is null;
+        if v_room is null then
+          insert into exam_vac_reserve values (rc.day, rc.period, rvv.vac) on conflict do nothing;
+          continue;
+        end if;
         insert into exam_room_supervisors (exam_date, period_number, room_id, professor_id, is_leading) values (rc.day, rc.period, v_room, rvv.vac, false);
         update rv_seat set used = used + 1 where day = rc.day and period = rc.period and room_id = v_room;
       end loop;
@@ -208,16 +226,18 @@ begin
     delete from exam_supervision_days d using professors p
      where p.id = d.professor_id and upper(coalesce(p.username, '')) like 'V%';
     insert into exam_supervision_days (professor_id, exam_date, periods, is_permanent)
-      select rs.professor_id, rs.exam_date, array_agg(distinct rs.period_number order by rs.period_number), false
-        from exam_room_supervisors rs join professors p on p.id = rs.professor_id
-       where not rs.is_leading and upper(coalesce(p.username, '')) like 'V%'
-       group by rs.professor_id, rs.exam_date;
+      select z.professor_id, z.exam_date, array_agg(distinct z.period_number order by z.period_number), false
+        from (select rs.professor_id, rs.exam_date, rs.period_number
+                from exam_room_supervisors rs join professors p on p.id = rs.professor_id
+               where not rs.is_leading and upper(coalesce(p.username, '')) like 'V%'
+              union select professor_id, exam_date, period_number from exam_vac_reserve) z
+       group by z.professor_id, z.exam_date;
   end if;
 
   return query select r.sec, r.item, r.b, r.a, r.note from rv_rep r order by r.ord, r.item;
 end $$;
-revoke all on function public.exam_redistribute_vacataires(boolean) from public, anon;
-grant execute on function public.exam_redistribute_vacataires(boolean) to authenticated;
+revoke all on function public.exam_redistribute_vacataires(boolean, int) from public, anon;
+grant execute on function public.exam_redistribute_vacataires(boolean, int) to authenticated;
 
 select 'exam_redistribute_vacataires ok' as status,
        (select string_agg(regexp_replace(trim(p.last_name || ' ' || p.first_name), '\s+', ' ', 'g') || ' = ' || q.rank, '، ' order by q.rank)
