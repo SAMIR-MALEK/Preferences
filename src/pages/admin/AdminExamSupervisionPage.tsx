@@ -5,7 +5,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { escHtml, fmtDay, fetchAll } from '../../lib/attendance';
 import { periodFull, periodTime } from '../../lib/examPeriods';
 import { Loader2, ShieldCheck, Users, Play, Printer, AlertTriangle, CheckCircle, X, Plus, Search } from 'lucide-react';
-import { ctx } from '../../lib/academicContext';
+import { ctx, semName } from '../../lib/academicContext';
 
 // الحراسة: المعفون، أيام المؤقتين، التوزيع، النتائج والتبديل، العدالة، الطباعة، النشر.
 type Prof = { id: string; last_name: string; first_name: string; username: string | null; is_active: boolean | null };
@@ -318,7 +318,7 @@ export default function AdminExamSupervisionPage() {
     </style></head><body>${body}<script>window.onload=function(){window.print();}<\/script></body></html>`);
     w.document.close();
   }
-  const HEAD = '<div class="h">جامعة محمد البشير الإبراهيمي — برج بوعريريج<br>كلية الحقوق والعلوم السياسية<br>امتحانات السداسي الأول — السنة الجامعية <span dir="ltr">' + ctx.label + '</span></div>';
+  const HEAD = '<div class="h">جامعة محمد البشير الإبراهيمي — برج بوعريريج<br>كلية الحقوق والعلوم السياسية<br>امتحانات السداسي ' + semName(ctx.exam) + ' — السنة الجامعية <span dir="ltr">' + ctx.label + '</span></div>';
 
   // في كل قاعة: الدائمون أولا (المكان الأول على اليمين)، ثم المؤقتون
   const permFirst = (a: Sup, b: Sup) => Number(isVac(profById.get(a.professor_id))) - Number(isVac(profById.get(b.professor_id))) || pname(a.professor_id).localeCompare(pname(b.professor_id), 'ar');

@@ -626,6 +626,7 @@ export default function StudentPage() {
       .from('assignments')
       .select('id, teaching_type, module_id, professor_id, section_number, group_number')
       .eq('level_id', levelId)
+      .eq('academic_year', ctx.year).eq('semester', ctx.sem)
       .in('status', ['نهائي', 'مؤقت'])
       .or(
         `and(teaching_type.eq.محاضرة,section_number.eq.${student.section ?? 0}),` +
@@ -650,7 +651,7 @@ export default function StudentPage() {
       `)
       .in('assignment_id', assignmentIds)
       .eq('academic_year', ctx.year)
-      .eq('semester', 1);
+      .eq('semester', ctx.sem);
 
     console.log('schedules found:', schedData?.length, schedData);
     if (!schedData) { setLoadingSchedule(false); return; }

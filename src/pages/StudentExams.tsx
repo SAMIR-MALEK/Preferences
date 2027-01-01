@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { studentRpc } from '../lib/studentRpc';
 import { examDay, examDate, printExamProgram, remoteNote, LISTS_NOTE } from '../components/ExamPublic';
 import { periodTime as periodFull } from '../lib/examPeriods';
+import { ctx, semName } from '../lib/academicContext';
 
 // فضاء الطالب — امتحاناتي: القاعة، الجدول، الإقصاء، الانقطاع، وطباعة البرنامج التفصيلي A4.
 export default function StudentExams({ student }: { student: { last_name: string; first_name: string; mat_etudiant: string; mat_bac: string } }) {
@@ -47,9 +48,9 @@ export default function StudentExams({ student }: { student: { last_name: string
 
       <div className="bg-white border border-gray-100 rounded-2xl overflow-hidden">
         <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100">
-          <p className="text-sm font-bold text-[#1a3a6b]">برنامج امتحانات السداسي الأول{info.period ? ` — ${periodFull(info.period)}` : ''}</p>
+          <p className="text-sm font-bold text-[#1a3a6b]">برنامج امتحانات السداسي {semName(ctx.exam)}{info.period ? ` — ${periodFull(info.period)}` : ''}</p>
           <button onClick={() => printExamProgram({
-              title: 'برنامج امتحاناتي — السداسي الأول',
+              title: `برنامج امتحاناتي — السداسي ${semName(ctx.exam)}`,
               lines: [['الاسم واللقب', `${student.last_name} ${student.first_name}`], ['رقم التسجيل', student.mat_etudiant || student.mat_bac],
                       ['المستوى', info.level || ''], ['المجموعة', String(info.section ?? '')],
                       ...(info.rooms_published ? [['القاعة', info.room || '—'] as [string, string]] : [])],

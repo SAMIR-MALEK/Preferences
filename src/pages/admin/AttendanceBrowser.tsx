@@ -4,7 +4,7 @@ import {
   ABSENCE_LIMIT, J_ACCEPTED, J_PENDING, AttRecord, AttSession, Justification, fmtDay, fmtDayShort, todayISO, dayOnly, recordCounts, justificationFor, concernedBy, absenceLevel, LEVEL_STYLE, escHtml,
 } from '../../lib/attendance';
 import { Printer, ArrowRight, Users, Loader2 } from 'lucide-react';
-import { ctx } from '../../lib/academicContext';
+import { ctx, semName } from '../../lib/academicContext';
 
 // تصفح الغيابات: بالمستوى (المستوى ← المجموعة ← الفوج) أو بالأستاذ. الوحدة هي الفوج.
 
@@ -482,7 +482,7 @@ function printDoc(title: string, department: string | null, body: string, landsc
   </style></head><body>
     <div class="header"><div>جامعة محمد البشير الإبراهيمي — برج بوعريريج</div><div>كلية الحقوق والعلوم السياسية</div>${deptLine ? `<div>${deptLine}</div>` : ''}</div>
     <h1>${escHtml(title)}</h1>
-    <div class="sub">السنة الجامعية ${ctx.year.replace('-', '/')} — السداسي الأول — الأعمال الموجهة</div>
+    <div class="sub">السنة الجامعية ${ctx.label} — السداسي ${semName(ctx.sem)} — الأعمال الموجهة</div>
     ${body}
     <div class="sign"><div>حُرّر بتاريخ: ${fmtDay(todayISO())}</div><div>رئيس القسم</div></div>
     <script>window.onload=function(){window.print();}<\/script>

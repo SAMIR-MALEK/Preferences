@@ -72,7 +72,7 @@ export default function TimetablePage() {
 
   async function loadSections(levelId: string) {
     const { data } = await supabase.from('level_semesters')
-      .select('num_sections, num_groups').eq('level_id', levelId).eq('semester', 1).single();
+      .select('num_sections, num_groups').eq('level_id', levelId).eq('semester', ctx.sem).single();
     if (data) {
       setSections(Array.from({ length: data.num_sections }, (_, i) => i + 1));
       setGroups([]);
@@ -94,7 +94,7 @@ export default function TimetablePage() {
 
   function loadGroups(sec: number, autoSelect = false) {
     supabase.from('level_semesters')
-      .select('num_groups').eq('level_id', selectedLevel).eq('semester', 1).single()
+      .select('num_groups').eq('level_id', selectedLevel).eq('semester', ctx.sem).single()
       .then(({ data }) => {
         if (data) {
           const start = (sec - 1) * data.num_groups + 1;
@@ -115,7 +115,7 @@ export default function TimetablePage() {
       .eq('level_id', selectedLevel)
       .eq('section_number', selectedSection)
       .eq('academic_year', ctx.year)
-      .eq('semester', 1);
+      .eq('semester', ctx.sem);
 
     if (!allAssignments || allAssignments.length === 0) { setRows([]); setLoading(false); return; }
 
@@ -133,7 +133,7 @@ export default function TimetablePage() {
       .select('id, assignment_id, time_slot_id, room_id')
       .in('assignment_id', allIds)
       .eq('academic_year', ctx.year)
-      .eq('semester', 1);
+      .eq('semester', ctx.sem);
 
     const roomIds = [...new Set((sch || []).map((s: any) => s.room_id).filter(Boolean))];
     const timeSlotIds = [...new Set((sch || []).map((s: any) => s.time_slot_id).filter(Boolean))];

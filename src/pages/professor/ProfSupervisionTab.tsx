@@ -1,6 +1,6 @@
 import { escHtml, fmtDay } from '../../lib/attendance';
 import { periodTime } from '../../lib/examPeriods';
-import { ctx } from '../../lib/academicContext';
+import { ctx, semName } from '../../lib/academicContext';
 
 // التكليف بمراقبة الامتحانات: الأيام، الفترات، القاعات، ومسؤولية المقياس (القاعات وعدد الطلبة). طباعة في صفحة A4 واحدة.
 export type SupItem = { date: string; period: number; room: string | null; room_type: string | null; floor?: number | null; students?: number | null; leading: boolean; presence?: boolean; exams: { level: string; section: number; module: string | null }[] };
@@ -68,7 +68,7 @@ export default function ProfSupervisionTab({ items, name }: { items: SupItem[]; 
       tr{page-break-inside:avoid}.g{margin-top:3px}
       .p{margin-top:3px;font-weight:bold}.s{margin-top:14px;display:flex;justify-content:space-between;font-size:11.5px}
     </style></head><body><div class="h">الجمهورية الجزائرية الديمقراطية الشعبية<br>جامعة محمد البشير الإبراهيمي — برج بوعريريج — كلية الحقوق والعلوم السياسية<br>نيابة العمادة المكلفة بالبيداغوجيا</div>
-    <h1>تكليف بمراقبة امتحانات السداسي الأول — <span dir="ltr">${ctx.label}</span></h1>
+    <h1>تكليف بمراقبة امتحانات السداسي ${semName(ctx.exam)} — <span dir="ltr">${ctx.label}</span></h1>
     <div class="n">يُكلَّف الأستاذ(ة): <b>${escHtml(name)}</b> بمراقبة الامتحانات وفق الجدول الآتي${leadDays.size ? '، وبمسؤولية المقاييس المذكورة' : ''}:</div>
     <table><thead><tr><th style="width:15%">اليوم</th><th class="c" style="width:11%">الفترة</th><th>المهمة</th></tr></thead><tbody>${rows}</tbody></table>
     <div class="s"><span>برج بوعريريج في: ${new Date().toLocaleDateString('ar-DZ')}</span><span><b>نائب العميد المكلف بالبيداغوجيا</b></span></div>
@@ -80,7 +80,7 @@ export default function ProfSupervisionTab({ items, name }: { items: SupItem[]; 
     <div dir="rtl" className="space-y-3 max-w-3xl mx-auto">
       <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 flex items-center justify-between flex-wrap gap-2">
         <div>
-          <p className="font-bold text-[#1a3a6b]">تكليف بمراقبة الامتحانات — السداسي الأول</p>
+          <p className="font-bold text-[#1a3a6b]">تكليف بمراقبة الامتحانات — السداسي {semName(ctx.exam)}</p>
           <p className="text-xs text-gray-500">{supDays.size} يوم {isVac ? 'حضور' : 'مراقبة'}{leadDays.size ? ` · مسؤول مقياس في ${leadDays.size} يوم` : ''}</p>
         </div>
         {items.length > 0 && <button onClick={print} className="bg-[#c9a227] text-white px-4 py-2 rounded-xl text-xs font-bold">طباعة التكليف</button>}

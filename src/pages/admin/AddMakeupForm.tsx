@@ -64,7 +64,7 @@ export default function AddMakeupForm({ department, onCancel, onSaved, onSavedRe
       if (department) q = q.eq('department', department);
       if (profId) {
         const { data: mine } = await supabase.from('assignments').select('level_id')
-          .eq('academic_year', ctx.year).eq('professor_id', profId).in('status', ['مؤقت', 'نهائي']);
+          .eq('academic_year', ctx.year).eq('semester', ctx.sem).eq('professor_id', profId).in('status', ['مؤقت', 'نهائي']);
         q = q.in('id', [...new Set((mine || []).map((x: any) => x.level_id))].filter(Boolean) as string[]);
       }
       const { data: lv } = await q;
@@ -81,7 +81,7 @@ export default function AddMakeupForm({ department, onCancel, onSaved, onSavedRe
     (async () => {
       let qa = supabase.from('assignments')
         .select('id, teaching_type, section_number, group_number, professor_id, module:modules ( name_ar )')
-        .eq('academic_year', ctx.year).eq('level_id', levelId).in('status', ['مؤقت', 'نهائي'])
+        .eq('academic_year', ctx.year).eq('semester', ctx.sem).eq('level_id', levelId).in('status', ['مؤقت', 'نهائي'])
         .not('professor_id', 'is', null);
       if (profId) qa = qa.eq('professor_id', profId);
       const { data: a } = await qa;
