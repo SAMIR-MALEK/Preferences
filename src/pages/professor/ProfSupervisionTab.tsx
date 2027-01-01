@@ -43,7 +43,7 @@ export default function ProfSupervisionTab({ items, name }: { items: SupItem[]; 
   function print() {
     const w = window.open('', '_blank');
     if (!w) return;
-    const leadHtml = (gs: LeadGroup[]) => `<b>مسؤول المقياس${gs.length > 1 ? ` (${gs.length} مجموعات في الوقت نفسه)` : ''}</b>` + gs.map(g => `
+    const leadHtml = (gs: LeadGroup[]) => `<b>مسؤول المقياس (امتحانك)${gs.length > 1 ? ` (${gs.length} مجموعات في الوقت نفسه)` : ''}</b>` + gs.map(g => `
       <div class="g"><b>${escHtml(g.module)}</b> — ${escHtml(g.level)}<br>${
         g.rooms.map(i => `${escHtml(i.room)} (${escHtml(floorName(i.floor))}) — ${i.students ?? 0} طالبا`).join('<br>')}<br><b>المجموع: ${g.total} طالبا</b></div>`).join('')
       + (gs.length > 1 ? `<div class="p">عدد الأوراق: ${paperTotals(gs).map(([mo, n]) => `${escHtml(mo)}: <b>${n}</b>`).join(' — ')}</div>` : '');
@@ -99,7 +99,7 @@ export default function ProfSupervisionTab({ items, name }: { items: SupItem[]; 
                     <span className="w-24 shrink-0 text-xs font-bold text-gray-500">الفترة {p}<span className="block font-normal">{periodTime(p)}</span></span>
                     <div className="flex-1 min-w-0 space-y-2">
                       {lead.length > 0 && <>
-                        <p className="text-sm font-bold text-gray-900">مسؤول المقياس{gs.length > 1 ? ` — ${gs.length} مجموعات في الوقت نفسه` : ''}</p>
+                        <p className="text-sm font-bold text-gray-900">مسؤول المقياس (امتحانك){gs.length > 1 ? ` — ${gs.length} مجموعات في الوقت نفسه` : ''}</p>
                         {gs.map((g, gi) => (
                           <div key={gi}>
                             <p className="text-xs text-gray-800"><b className="text-[#1a3a6b]">{g.module}</b> — {g.level}</p>
