@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import { HeartHandshake, CheckCircle2, AlertCircle, Lock, Loader2, Trash2 } from 'lucide-react';
-import { TUT_YEAR, TUT_TITLE, tutRpc, fmtDate } from '../../lib/tutorat';
+import {
+  TUT_TITLE, tutRpc, fmtDate,
+} from '../../lib/tutorat';
+import { ctx } from '../../lib/academicContext';
 
 const NAVY = '#1a3a6b';
 
@@ -24,7 +27,7 @@ export default function TutoratCandidacy({ prof: _prof }: { prof: any }) {
 
   async function load() {
     setLoading(true); setErr('');
-    try { setData(await tutRpc('tut_my', { p_year: TUT_YEAR })); }
+    try { setData(await tutRpc('tut_my', { p_year: ctx.year })); }
     catch (e: any) { setErr(e.message); }
     setLoading(false);
   }
@@ -32,14 +35,14 @@ export default function TutoratCandidacy({ prof: _prof }: { prof: any }) {
 
   async function apply() {
     setBusy(true); setErr(''); setMsg('');
-    try { await tutRpc('tut_apply', { p_year: TUT_YEAR }); setMsg('تم تسجيل ترشحك بنجاح'); await load(); }
+    try { await tutRpc('tut_apply', { p_year: ctx.year }); setMsg('تم تسجيل ترشحك بنجاح'); await load(); }
     catch (e: any) { setErr(e.message); }
     setBusy(false);
   }
 
   async function withdraw() {
     setBusy(true); setErr(''); setMsg('');
-    try { await tutRpc('tut_withdraw', { p_year: TUT_YEAR }); setConfirmWithdraw(false); setMsg('تم سحب ترشحك'); await load(); }
+    try { await tutRpc('tut_withdraw', { p_year: ctx.year }); setConfirmWithdraw(false); setMsg('تم سحب ترشحك'); await load(); }
     catch (e: any) { setErr(e.message); }
     setBusy(false);
   }
@@ -57,7 +60,7 @@ export default function TutoratCandidacy({ prof: _prof }: { prof: any }) {
           <HeartHandshake className="w-5 h-5 text-[#c9a227]" />
         </div>
         <div className="flex-1">
-          <h2 className="font-bold text-gray-900">الترشح لـ{TUT_TITLE} — {TUT_YEAR}</h2>
+          <h2 className="font-bold text-gray-900">الترشح لـ{TUT_TITLE} — {ctx.year}</h2>
           <p className="text-sm text-gray-600 mt-2 leading-relaxed">
             المرافقة البيداغوجية متابعة دائمة لطلبة السنة الأولى ليسانس، تهدف إلى تسهيل اندماجهم في الحياة الجامعية،
             وتعريفهم بمحيطها وبآفاق تكوينهم.

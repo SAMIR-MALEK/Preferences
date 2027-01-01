@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../../lib/supabase';
 import { Search, Printer, Clock } from 'lucide-react';
+import { ctx } from '../../lib/academicContext';
 
 const DAYS = ['السبت', 'الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس'];
 const OFFICIAL_MIN = 9; // الحد الأدنى الرسمي للدائم
@@ -33,7 +34,7 @@ export default function AdminProfScheduleTab() {
     const { data: assignments } = await supabase.from('assignments')
       .select('id, module_id, level_id, teaching_type, section_number, group_number, weekly_hours, level:levels(name_ar), module:modules(name_ar)')
       .eq('professor_id', prof.id)
-      .eq('academic_year', '2026-2027')
+      .eq('academic_year', ctx.year)
       .eq('semester', 1);
 
     if (!assignments || assignments.length === 0) { setLoading(false); return; }
@@ -53,7 +54,7 @@ export default function AdminProfScheduleTab() {
     const { data: sch } = await supabase.from('schedules')
       .select('id, assignment_id, room_id, time_slot_id, is_overtime, overtime_updated_by, overtime_updated_at, time_slot:time_slots(day, start_time, end_time, slot_number)')
       .in('assignment_id', allIds)
-      .eq('academic_year', '2026-2027')
+      .eq('academic_year', ctx.year)
       .eq('semester', 1);
 
     const roomIds = [...new Set((sch || []).map((s: any) => s.room_id).filter(Boolean))];
@@ -248,7 +249,7 @@ export default function AdminProfScheduleTab() {
       <p style="font-size:11px;color:#666">الجمهورية الجزائرية الديمقراطية الشعبية</p>
       <p style="font-weight:bold">جامعة محمد البشير الإبراهيمي — برج بوعريريج</p>
       <p style="color:#1a3a6b;font-weight:bold">كلية الحقوق والعلوم السياسية</p>
-      <h2>التكليف البيداغوجي الأسبوعي — الموسم 2026/2027</h2>
+      <h2>التكليف البيداغوجي الأسبوعي — الموسم ${ctx.label}</h2>
       <h3>أ. ${selectedProf.last_name} ${selectedProf.first_name} — ${selectedProf.rank || 'أستاذ مؤقت'}</h3>
     </div>
     <table><thead><tr><th>اليوم</th><th>الوقت</th><th>المستوى</th><th>المجموعة/الفوج</th><th>المقياس</th><th>النوع</th><th>القاعة</th><th>الحجم الساعي</th></tr></thead>
@@ -296,7 +297,7 @@ export default function AdminProfScheduleTab() {
       <p style="font-weight:bold;margin:2px 0">جامعة محمد البشير الإبراهيمي — برج بوعريريج</p>
       <p style="color:#1a3a6b;font-weight:bold;margin:2px 0">كلية الحقوق والعلوم السياسية</p>
       <h2>تكليف بيداغوجي — خاص بالساعات الإضافية</h2>
-      <h3>السداسي الأول — السنة الجامعية 2026/2027</h3>
+      <h3>السداسي الأول — السنة الجامعية ${ctx.label}</h3>
     </div>
     <table style="width:auto;margin-bottom:10px;border:none">
       <tr><td style="border:none;font-weight:bold;padding:3px 8px">الأستاذ:</td><td style="border:none;padding:3px 8px">${selectedProf.last_name} ${selectedProf.first_name}</td></tr>
@@ -328,7 +329,7 @@ export default function AdminProfScheduleTab() {
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
           <h2 className="text-xl font-bold text-gray-900 font-display">برامج الأساتذة</h2>
-          <p className="text-gray-500 text-sm">التكليف البيداغوجي الأسبوعي — 2026/2027</p>
+          <p className="text-gray-500 text-sm">التكليف البيداغوجي الأسبوعي — {ctx.label}</p>
         </div>
         {selectedProf && (
           <div className="flex items-center gap-2">

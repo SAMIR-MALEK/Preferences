@@ -3,8 +3,8 @@ import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../hooks/useAuth';
 import StudentDisciplinaryAdmin from './StudentDisciplinaryAdmin';
 import { Shield, Users, CheckCircle, Clock, Download } from 'lucide-react';
+import { ctx } from '../../lib/academicContext';
 
-const ACADEMIC_YEAR = '2026-2027';
 
 const COUNCILS = [
   'المجلس التأديبي لقسم القانون العام',
@@ -48,7 +48,7 @@ function ProfessorNominations() {
     const { data: settings } = await supabase
       .from('academic_settings')
       .select('disciplinary_open, disciplinary_deadline')
-      .eq('academic_year', ACADEMIC_YEAR)
+      .eq('academic_year', ctx.year)
       .maybeSingle();
 
     setOpen(!!settings?.disciplinary_open);
@@ -61,7 +61,7 @@ function ProfessorNominations() {
         id, professor_id, council, academic_year, created_at,
         professor:professors ( last_name, first_name, rank, username )
       `)
-      .eq('academic_year', ACADEMIC_YEAR)
+      .eq('academic_year', ctx.year)
       .order('created_at', { ascending: false });
 
     const list = (data as unknown as Nomination[]) || [];
@@ -81,7 +81,7 @@ function ProfessorNominations() {
     await supabase
       .from('academic_settings')
       .update({ disciplinary_open: next })
-      .eq('academic_year', ACADEMIC_YEAR);
+      .eq('academic_year', ctx.year);
     setOpen(next);
   }
 
@@ -105,7 +105,7 @@ function ProfessorNominations() {
       {/* ── هيدر ── */}
       <div>
         <h2 className="font-display font-bold text-gray-900 text-xl">المجلس التأديبي</h2>
-        <p className="text-gray-500 text-sm">ترشحات الأساتذة — {ACADEMIC_YEAR}</p>
+        <p className="text-gray-500 text-sm">ترشحات الأساتذة — {ctx.year}</p>
       </div>
 
       {/* ── بانر الحالة ── */}

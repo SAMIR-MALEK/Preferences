@@ -2,11 +2,11 @@ import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../hooks/useAuth';
 import { GraduationCap, LogOut, Printer, Download, Search } from 'lucide-react';
+import { ctx } from '../../lib/academicContext';
 
 // لوحة «مصلحة التدريس»: عرض وطباعة فقط — لا يوجد في هذه الصفحة أي إنشاء أو تعديل أو حذف،
 // وقاعدة البيانات نفسها ترفض أي كتابة من هذه الحسابات.
 
-const YEAR = '2026-2027';
 type Tab = 'levels' | 'assign' | 'timetable' | 'profschedule' | 'professors' | 'students';
 const TABS: { id: Tab; label: string }[] = [
   { id: 'levels', label: 'المستويات' },
@@ -171,7 +171,7 @@ export default function StaffDashboard() {
             module:modules ( name_ar ), level:levels ( id, name_ar, code, department ),
             professor:professors ( last_name, first_name ) ),
           time_slot:time_slots ( day, start_time, end_time, slot_number ), room:rooms ( name )`)
-          .eq('academic_year', YEAR).limit(5000),
+          .eq('academic_year', ctx.year).limit(5000),
         supabase.rpc('sv_students'),
       ]);
       const firstErr = [lv, ls, md, as, pr, sc, st].find((r: any) => r.error);
@@ -306,7 +306,7 @@ export default function StaffDashboard() {
             </div>
             <div className="min-w-0">
               <p className="font-bold text-sm truncate">{staff?.full_name}</p>
-              <p className="text-[#c9a227] text-[11px] truncate">{staff?.service} — {YEAR} — عرض فقط</p>
+              <p className="text-[#c9a227] text-[11px] truncate">{staff?.service} — {ctx.year} — عرض فقط</p>
             </div>
           </div>
           <button onClick={signOut} className="flex items-center gap-1.5 text-xs text-white/70 hover:text-white flex-shrink-0">

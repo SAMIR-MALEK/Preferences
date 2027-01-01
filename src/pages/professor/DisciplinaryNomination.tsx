@@ -2,8 +2,8 @@ import { useState, useEffect } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../hooks/useAuth';
 import { Shield, CheckCircle2, AlertCircle, Lock, Landmark, Building2, Printer, Check, X } from 'lucide-react';
+import { ctx } from '../../lib/academicContext';
 
-const ACADEMIC_YEAR = '2026-2027';
 
 const FACULTY_COUNCIL = 'المجلس التأديبي للكلية';
 const DEPARTMENT_COUNCILS = [
@@ -112,7 +112,7 @@ export default function DisciplinaryNomination() {
         .from('disciplinary_nominations')
         .select('*')
         .eq('professor_id', prof.id)
-        .eq('academic_year', ACADEMIC_YEAR)
+        .eq('academic_year', ctx.year)
         .order('created_at', { ascending: true });
       setNominations(noms || []);
     }
@@ -120,7 +120,7 @@ export default function DisciplinaryNomination() {
     const { data: settings } = await supabase
       .from('academic_settings')
       .select('disciplinary_deadline')
-      .eq('academic_year', ACADEMIC_YEAR)
+      .eq('academic_year', ctx.year)
       .maybeSingle();
     setDeadline(settings?.disciplinary_deadline || null);
     setLoading(false);
@@ -145,7 +145,7 @@ export default function DisciplinaryNomination() {
     const { error: err } = await supabase
       .from('disciplinary_nominations')
       .insert(chosen.map(council => ({
-        professor_id: professor.id, council, academic_year: ACADEMIC_YEAR,
+        professor_id: professor.id, council, academic_year: ctx.year,
       })));
 
     setConfirming(false);
@@ -180,7 +180,7 @@ export default function DisciplinaryNomination() {
           <Shield className="w-6 h-6" style={{ color: GOLD }} />
           <div>
             <h1 className="text-base font-bold">الترشح لعضوية المجالس التأديبية</h1>
-            <p className="text-xs text-white/60 mt-0.5">السنة الجامعية {ACADEMIC_YEAR}</p>
+            <p className="text-xs text-white/60 mt-0.5">السنة الجامعية {ctx.year}</p>
           </div>
         </div>
         {deadline && (

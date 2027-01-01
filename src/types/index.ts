@@ -26,7 +26,7 @@ export const HOURS_LECTURE   = 2.25;  // ساعتان وربع لكل محاضر
 export const HOURS_TD        = 1.50;  // ساعة ونصف لكل TD (group)
 export const MAX_WEEKLY_HOURS = 9.00; // الحد الأقصى الأسبوعي للجميع
 
-export const PREVIOUS_YEARS = ['2025/2026', '2024/2025', '2023/2024'];
+// السنوات السابقة: ctx.previousYears() في lib/academicContext
 
 // ─────────────────────────────────────────────────────────────────────
 export interface Professor {

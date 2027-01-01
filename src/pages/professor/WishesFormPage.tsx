@@ -3,11 +3,12 @@ import { useAuth } from '../../hooks/useAuth';
 import { supabase } from '../../lib/supabase';
 import { toArabicNum } from '../../lib/utils';
 import type { Module, Level, Wish, TeachingType } from '../../types';
-import { PREVIOUS_YEARS } from '../../types';
+
 import {
   Save, CheckCircle, AlertCircle,
   Lock, Info, ChevronDown, ChevronUp, ArrowDown
 } from 'lucide-react';
+import { ctx } from '../../lib/academicContext';
 
 interface WishForm {
   module_id: string;
@@ -54,7 +55,6 @@ export default function WishesFormPage({ semester, onConfirmed }: Props) {
 
   const isProfessorRank = prof?.rank === 'أستاذ التعليم العالي';
   const isLocked = semester === 1 ? prof?.wishes_locked_s1 : prof?.wishes_locked_s2;
-  const academicYear = '2026-2027';
 
   useEffect(() => { loadData(); }, [semester]);
 
@@ -63,7 +63,7 @@ export default function WishesFormPage({ semester, onConfirmed }: Props) {
     const [{ data: mods }, { data: lvls }, { data: existingWishes }] = await Promise.all([
       supabase.from('modules').select('*, level:levels(*)').eq('semester', semester).eq('is_active', true).order('display_order'),
       supabase.from('levels').select('*').eq('is_active', true).order('display_order'),
-      supabase.from('wishes').select('*, module:modules(*), level:levels(*)').eq('professor_id', prof?.id).eq('semester', semester).eq('academic_year', academicYear).order('wish_order'),
+      supabase.from('wishes').select('*, module:modules(*), level:levels(*)').eq('professor_id', prof?.id).eq('semester', semester).eq('academic_year', ctx.year).order('wish_order'),
     ]);
     if (mods) setModules(mods);
     if (lvls) setLevels(lvls);
@@ -173,7 +173,7 @@ export default function WishesFormPage({ semester, onConfirmed }: Props) {
     const { error: deleteErr } = await supabase.from('wishes').delete()
       .eq('professor_id', prof.id)
       .eq('semester', semester)
-      .eq('academic_year', academicYear);
+      .eq('academic_year', ctx.year);
 
     if (deleteErr) {
       console.error('خطأ في حذف الرغبات القديمة:', deleteErr);
@@ -184,7 +184,7 @@ export default function WishesFormPage({ semester, onConfirmed }: Props) {
 
     const toInsert = valid.map((w, i) => ({
       professor_id: prof.id,
-      academic_year: academicYear,
+      academic_year: ctx.year,
       semester,
       wish_order: i + 1,
       module_id: w.module_id,
@@ -448,7 +448,7 @@ export default function WishesFormPage({ semester, onConfirmed }: Props) {
                       </label>
                       {wish.taught_before && (
                         <div className="mr-6 flex flex-wrap gap-2">
-                          {PREVIOUS_YEARS.map(year => (
+                          {ctx.previousYears().map(year => (
                             <label key={year} className="flex items-center gap-1.5 cursor-pointer">
                               <input type="checkbox" checked={wish.previous_years.includes(year)}
                                 onChange={e => {

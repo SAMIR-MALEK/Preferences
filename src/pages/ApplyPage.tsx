@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
+import { ctx } from '../lib/academicContext';
 
 const DEGREES = ['دكتوراه', 'شهادة تسجيل دكتوراه', 'ماجيستير', 'شهادة أخرى'];
 const DAYS = ['السبت', 'الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس'];
@@ -72,7 +73,7 @@ export default function ApplyPage() {
   async function loadModules() {
     const { data: asgn } = await supabase.from('assignments')
       .select('id, module_id, teaching_type, section_number, group_number, level_id, module:modules(name_ar, level:levels(name_ar))')
-      .eq('academic_year', '2026-2027').eq('semester', 1).is('professor_id', null);
+      .eq('academic_year', ctx.year).eq('semester', 1).is('professor_id', null);
     if (asgn) setModules(asgn);
   }
 
@@ -192,7 +193,7 @@ export default function ApplyPage() {
           </div>
           <h1 className="text-white font-bold text-xl">الأساتذة المؤقتون</h1>
           <p className="text-[#c9a227] text-sm mt-1">كلية الحقوق والعلوم السياسية — جامعة محمد البشير الإبراهيمي، برج بوعريريج</p>
-          <p className="text-gray-400 text-xs mt-0.5">الموسم الجامعي 2026/2027</p>
+          <p className="text-gray-400 text-xs mt-0.5">الموسم الجامعي {ctx.label}</p>
         </div>
 
         <div className="bg-white rounded-2xl shadow-2xl overflow-hidden">

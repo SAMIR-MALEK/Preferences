@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { supabase, callEdgeFunction } from '../../lib/supabase';
 import { Loader2, AlertCircle } from 'lucide-react';
+import { ctx } from '../../lib/academicContext';
 
 // رئيس القسم يبرمج حصة مقبولة مباشرة (مقاييس قسمه فقط): تعويضية، إضافية، أو تجمع
 
@@ -12,7 +13,6 @@ export const SESSION_KINDS: { k: SessKind; label: string; hint: string }[] = [
   { k: 'عن بعد', label: 'حصة عن بعد', hint: 'حصة عبر الإنترنت: لا قاعة، بل رابط يظهر للطلبة في فضائهم، ويُكتب في منشور فيسبوك قابلا للضغط.' },
 ];
 
-const YEAR = '2026-2027';
 const pad = (n: any) => (n == null ? '' : String(n).padStart(2, '0'));
 // الأستاذ: بعد 48 ساعة على الأقل
 const minProfDate = () => { const d = new Date(); d.setDate(d.getDate() + 2); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -64,7 +64,7 @@ export default function AddMakeupForm({ department, onCancel, onSaved, onSavedRe
       if (department) q = q.eq('department', department);
       if (profId) {
         const { data: mine } = await supabase.from('assignments').select('level_id')
-          .eq('academic_year', YEAR).eq('professor_id', profId).in('status', ['مؤقت', 'نهائي']);
+          .eq('academic_year', ctx.year).eq('professor_id', profId).in('status', ['مؤقت', 'نهائي']);
         q = q.in('id', [...new Set((mine || []).map((x: any) => x.level_id))].filter(Boolean) as string[]);
       }
       const { data: lv } = await q;
@@ -81,7 +81,7 @@ export default function AddMakeupForm({ department, onCancel, onSaved, onSavedRe
     (async () => {
       let qa = supabase.from('assignments')
         .select('id, teaching_type, section_number, group_number, professor_id, module:modules ( name_ar )')
-        .eq('academic_year', YEAR).eq('level_id', levelId).in('status', ['مؤقت', 'نهائي'])
+        .eq('academic_year', ctx.year).eq('level_id', levelId).in('status', ['مؤقت', 'نهائي'])
         .not('professor_id', 'is', null);
       if (profId) qa = qa.eq('professor_id', profId);
       const { data: a } = await qa;
@@ -190,7 +190,7 @@ export default function AddMakeupForm({ department, onCancel, onSaved, onSavedRe
         .in('time_slot_id', sameIds).eq('requested_date', date).in('status', ['pending', 'approved']);
       const { data: busy2 } = await supabase.from('schedules')
         .select('room_id, custom_module, assignment:assignments ( module:modules ( name_ar ) )')
-        .in('time_slot_id', sameIds).eq('academic_year', YEAR);
+        .in('time_slot_id', sameIds).eq('academic_year', ctx.year);
       const one = (x: any) => (Array.isArray(x) ? x[0] : x);
       const why = new Map<string, string>();
       for (const b of busy2 || []) {

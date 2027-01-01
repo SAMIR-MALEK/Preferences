@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { periodTime as periodFull } from '../lib/examPeriods';
+import { ctx } from '../lib/academicContext';
 
 // برنامج الامتحانات في صفحة التوقيت العامة + البحث برقم التسجيل. لا أسماء طلبة.
 const DAYS = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
@@ -30,7 +31,7 @@ export function printExamProgram(opts: { title: string; lines: [string, string][
     s{font-weight:bold}.tag{font-weight:bold;border:1.5px solid #000;padding:1px 6px;margin-right:6px}
     .note{margin-top:16px;border:1.5px solid #000;padding:10px;font-weight:bold}.foot{margin-top:24px;font-size:11px;color:#444;text-align:center}
   </style></head><body>
-    <div class="h">جامعة محمد البشير الإبراهيمي — برج بوعريريج<br>كلية الحقوق والعلوم السياسية<br>السنة الجامعية <span dir="ltr">2026/2027</span></div>
+    <div class="h">جامعة محمد البشير الإبراهيمي — برج بوعريريج<br>كلية الحقوق والعلوم السياسية<br>السنة الجامعية <span dir="ltr">${ctx.label}</span></div>
     <h1>${esc(opts.title)}</h1>
     <div class="info">${opts.lines.map(([k, v]) => `<div><b>${esc(k)}:</b>${esc(v)}</div>`).join('')}</div>
     <table><thead><tr><th style="width:8%">الرقم</th><th style="width:16%">اليوم</th><th style="width:18%">التاريخ</th><th>المقياس</th>${hasProf ? '<th style="width:22%">الأستاذ</th>' : ''}<th style="width:20%">التوقيت</th></tr></thead><tbody>

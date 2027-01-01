@@ -3,6 +3,7 @@ import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../hooks/useAuth';
 import { logAction } from '../../lib/logAction';
 import { CheckCircle, XCircle, Clock, RefreshCw, Eye, Printer } from 'lucide-react';
+import { ctx } from '../../lib/academicContext';
 
 interface Application {
   id: string;
@@ -55,7 +56,7 @@ export default function AdminVacataireTab() {
   async function loadData() {
     setLoading(true);
     const { data } = await supabase.from('vacataire_applications')
-      .select('*').eq('academic_year', '2026-2027')
+      .select('*').eq('academic_year', ctx.year)
       .order('created_at', { ascending: false });
     if (data) setApps(data);
     setLoading(false);
@@ -152,7 +153,7 @@ export default function AdminVacataireTab() {
       <p style="font-weight:bold">جامعة محمد البشير الإبراهيمي — برج بوعريريج</p>
       <p style="color:#1a3a6b;font-weight:bold">كلية الحقوق والعلوم السياسية</p>
       <h1>طلب التدريس المؤقت — ${selected.ref_number}</h1>
-      <p style="font-size:11px">الموسم الجامعي 2026/2027</p>
+      <p style="font-size:11px">الموسم الجامعي ${ctx.label}</p>
     </div>
     <table>
       <tr><th>اللقب والاسم</th><td>${selected.last_name} ${selected.first_name}</td><th>Nom & Prénom</th><td>${selected.last_name_fr} ${selected.first_name_fr}</td></tr>

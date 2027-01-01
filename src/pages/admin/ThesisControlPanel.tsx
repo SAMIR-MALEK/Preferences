@@ -5,6 +5,7 @@ import PvFieldCard from '../../components/PvFieldCard';
 import { supabase } from '../../lib/supabase';
 import { ThesisTitle, isEnglishThesis, EN_LABEL } from '../../components/ThesisTitle';
 import { Printer, Users, CheckCircle2, AlertCircle, Loader2, Hash, Eye, EyeOff, Lock } from 'lucide-react';
+import { ctx } from '../../lib/academicContext';
 
 // لوحة تحكم المذكرات: الطباعة، العرض على اللجنة العلمية، النتائج، القرار النهائي، الترقيم
 
@@ -123,7 +124,7 @@ function printTitles(specs: any[], titles: any[], chosen: string[], kind: 'named
     const caption = kind === 'final' ? 'القائمة النهائية لعناوين مذكرات الماستر المقبولة' : 'قائمة عناوين مذكرات الماستر المعروضة على اللجنة العلمية';
     return `<section${i > 0 ? ' class="brk"' : ''}>
       <div class="hd">الجمهورية الجزائرية الديمقراطية الشعبية<br>وزارة التعليم العالي والبحث العلمي<br>جامعة محمد البشير الإبراهيمي — برج بوعريريج<br>كلية الحقوق والعلوم السياسية — ${esc(DEPT_LABEL[s.department] || '')}</div>
-      <h2>${caption}<br><span>${esc(s.name_ar)} — السنة الجامعية 2026/2027 — ${list.length} عنوانا</span></h2>
+      <h2>${caption}<br><span>${esc(s.name_ar)} — السنة الجامعية ${ctx.label} — ${list.length} عنوانا</span></h2>
       <table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>
       <div class="sig"><span>رئيس اللجنة العلمية</span><span>رئيس القسم</span></div>
     </section>`;

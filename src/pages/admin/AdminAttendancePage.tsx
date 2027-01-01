@@ -2,16 +2,14 @@ import { Fragment, useState, useEffect, useMemo } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../hooks/useAuth';
 import {
-  ATT_YEAR, ABSENCE_LIMIT, ABSENCE_WARN, ST_ABSENT, J_PENDING, J_ACCEPTED, J_REJECTED, KIND_ILLNESS,
-  AttRecord, AttSession, Justification,
-  fmtDay, fmtDayShort, todayISO, dayOnly, recordCounts, justificationFor,
-  absenceLevel, LEVEL_STYLE, J_STYLE, fetchAll, fetchByIds, escHtml,
+  ABSENCE_LIMIT, ABSENCE_WARN, ST_ABSENT, J_PENDING, J_ACCEPTED, J_REJECTED, KIND_ILLNESS, AttRecord, AttSession, Justification, fmtDay, fmtDayShort, todayISO, dayOnly, recordCounts, justificationFor, absenceLevel, LEVEL_STYLE, J_STYLE, fetchAll, fetchByIds, escHtml,
 } from '../../lib/attendance';
 import {
   Search, Printer, RefreshCw, Check, X, Eye, FileText, AlertTriangle,
   ChevronDown, ChevronUp, UserX, Layers, GraduationCap,
 } from 'lucide-react';
 import AttendanceBrowser from './AttendanceBrowser';
+import { ctx } from '../../lib/academicContext';
 
 type Tab = 'follow' | 'justs' | 'views';
 
@@ -76,11 +74,11 @@ export default function AdminAttendancePage() {
       setRecords(recs);
 
       const sess = await fetchAll<AttSession>(() => supabase.from('attendance_sessions')
-        .select('*').eq('academic_year', ATT_YEAR).order('id'));
+        .select('*').eq('academic_year', ctx.year).order('id'));
       setSessions(sess);
 
       const exc = await fetchAll<any>(() => supabase.from('attendance_exclusions')
-        .select('*').eq('academic_year', ATT_YEAR).order('id'));
+        .select('*').eq('academic_year', ctx.year).order('id'));
       setExclusions(exc);
 
       const js = await fetchAll<Justification>(() => supabase.from('absence_justifications')
@@ -99,7 +97,7 @@ export default function AdminAttendancePage() {
 
       const td = await fetchAll<any>(() => supabase.from('assignments')
         .select('id, professor_id, module_id, level_id, section_number, group_number, teaching_type')
-        .eq('academic_year', ATT_YEAR).eq('semester', 1).eq('teaching_type', 'أعمال موجهة').order('id'));
+        .eq('academic_year', ctx.year).eq('semester', 1).eq('teaching_type', 'أعمال موجهة').order('id'));
       setTdAssignments(td);
 
       const pr = await fetchAll<any>(() => supabase.from('professors')
@@ -205,7 +203,7 @@ export default function AdminAttendancePage() {
   async function confirmExclusion(row: any) {
     setBusy(row.key);
     const { error } = await supabase.from('attendance_exclusions').insert({
-      student_id: row.student.id, module_id: row.module.id, academic_year: ATT_YEAR,
+      student_id: row.student.id, module_id: row.module.id, academic_year: ctx.year,
       absences_count: row.count, confirmed_by: adminName,
     });
     if (error) setMsg({ type: 'err', text: 'تعذّر تثبيت الإقصاء: ' + error.message });
@@ -263,7 +261,7 @@ export default function AdminAttendancePage() {
     </style></head><body>
       <div class="header"><div>جامعة محمد البشير الإبراهيمي — برج بوعريريج</div><div>كلية الحقوق والعلوم السياسية</div>${deptLine ? `<div>${deptLine}</div>` : ''}</div>
       <h1>${title}</h1>
-      <div class="sub">السنة الجامعية ${ATT_YEAR.replace('-', '/')} — السداسي الأول — الأعمال الموجهة</div>
+      <div class="sub">السنة الجامعية ${ctx.year.replace('-', '/')} — السداسي الأول — الأعمال الموجهة</div>
       ${body}
       <div class="sign"><div>حُرّر بتاريخ: ${fmtDay(todayISO())}</div><div class="box">رئيس القسم</div></div>
       <script>window.onload=function(){window.print();}<\/script>
@@ -345,7 +343,7 @@ export default function AdminAttendancePage() {
               <span className="text-amber-400 text-xs font-semibold">الغيابات — الأعمال الموجهة</span>
             </div>
             <h2 className="font-bold text-base">
-              {department === 'عام' ? 'قسم القانون العام' : department === 'خاص' ? 'قسم القانون الخاص' : 'جميع الأقسام'} — {ATT_YEAR}
+              {department === 'عام' ? 'قسم القانون العام' : department === 'خاص' ? 'قسم القانون الخاص' : 'جميع الأقسام'} — {ctx.year}
             </h2>
             <p className="text-xs text-gray-300 mt-1">حد الإقصاء: {ABSENCE_LIMIT} غيابات، مبررة أو غير مبررة. الإقصاء لا يُعتمد إلا بعد تثبيته هنا.</p>
           </div>

@@ -6,6 +6,7 @@ import {
   Users, BookOpen, AlertTriangle, Award, Clock, BarChart2,
   Filter, CheckCircle, AlertCircle
 } from 'lucide-react';
+import { ctx } from '../../lib/academicContext';
 
 // ══════════════════════════════════════════
 // Types
@@ -86,7 +87,6 @@ export default function MeetingMode({ onClose }: Props) {
   const [expanded, setExpanded] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const TOTAL_SLIDES = 7;
-  const ACADEMIC_YEAR = '2026-2027';
 
   useEffect(() => { loadData(); }, []);
 
@@ -113,10 +113,10 @@ export default function MeetingMode({ onClose }: Props) {
       { data: assignments },
     ] = await Promise.all([
       supabase.from('professors').select('id, last_name, first_name, rank, degree_speciality, professional_experience, wishes_locked_s1, wishes_locked_s2, wants_extra_hours_s1, wants_extra_hours_s2, extra_hours_count_s1, extra_hours_count_s2'),
-      supabase.from('wishes').select('professor_id, semester, module_id, wish_order').eq('academic_year', ACADEMIC_YEAR),
+      supabase.from('wishes').select('professor_id, semester, module_id, wish_order').eq('academic_year', ctx.year),
       supabase.from('modules').select('id, name_ar, level_id, has_lectures, has_td, semester').eq('is_active', true),
       supabase.from('levels').select('id, name_ar, code').eq('is_active', true),
-      supabase.from('assignments').select('professor_id, module_id, level_id, teaching_type, section_number, group_number, weekly_hours, wish_order_satisfied, status').eq('academic_year', ACADEMIC_YEAR),
+      supabase.from('assignments').select('professor_id, module_id, level_id, teaching_type, section_number, group_number, weekly_hours, wish_order_satisfied, status').eq('academic_year', ctx.year),
     ]);
 
     if (!profs || !wishes || !modules || !levels || !assignments) {
@@ -277,7 +277,7 @@ export default function MeetingMode({ onClose }: Props) {
           </div>
           <div>
             <p className="text-white font-bold text-sm">وضع الاجتماع — منصة الرغبات البيداغوجية</p>
-            <p className="text-[#c9a227] text-xs">كلية الحقوق والعلوم السياسية — {ACADEMIC_YEAR}</p>
+            <p className="text-[#c9a227] text-xs">كلية الحقوق والعلوم السياسية — {ctx.year}</p>
           </div>
         </div>
 
@@ -304,7 +304,7 @@ export default function MeetingMode({ onClose }: Props) {
         {/* ── الشريحة ① نظرة عامة ── */}
         {slide === 0 && (
           <div className="h-full flex flex-col gap-6">
-            <h2 className="text-[#c9a227] text-2xl font-bold text-center">نظرة عامة على الموسم الجامعي {ACADEMIC_YEAR}</h2>
+            <h2 className="text-[#c9a227] text-2xl font-bold text-center">نظرة عامة على الموسم الجامعي {ctx.year}</h2>
             <div className="grid grid-cols-4 gap-5 flex-1">
               {[
                 { label: 'إجمالي الأساتذة', value: data.stats.total_profs, sub: `${data.stats.completed_profs} أكملوا التسجيل`, color: '#c9a227', icon: Users },

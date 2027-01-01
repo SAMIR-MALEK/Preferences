@@ -10,6 +10,7 @@ import {
   ChevronDown, ChevronUp, X, Plus, RefreshCw,
   ArrowUpDown, ArrowUp, ArrowDown, Megaphone, Bell, ThumbsUp, ThumbsDown
 } from 'lucide-react';
+import { ctx } from '../../lib/academicContext';
 
 // ═══════════════════════════════════════════════════════
 // Types
@@ -108,7 +109,6 @@ export default function AdminAssignmentBoardPage() {
   const fileRef = useRef<HTMLInputElement>(null);
   const clickTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isDragging = useRef(false);
-  const ACADEMIC_YEAR = '2026-2027';
 
 interface Appeal {
   id: string;
@@ -186,7 +186,7 @@ interface AssignmentRequest {
     const { data: existing } = await supabase
       .from('assignments')
       .select('id, professor_id, module_id, level_id, teaching_type, section_number, group_number, weekly_hours, wish_order_satisfied')
-      .eq('academic_year', ACADEMIC_YEAR)
+      .eq('academic_year', ctx.year)
       .eq('semester', 1)
       .in('status', ['مؤقت', 'نهائي']);
 
@@ -226,7 +226,7 @@ interface AssignmentRequest {
       const [{ data: mods }, { data: ls }, { data: existing }] = await Promise.all([
         supabase.from('modules').select('id, level_id, has_lectures, has_td').eq('is_active', true).eq('semester', 1),
         supabase.from('level_semesters').select('level_id, num_sections, num_groups').eq('semester', 1),
-        supabase.from('assignments').select('module_id, teaching_type, section_number, group_number').eq('academic_year', ACADEMIC_YEAR).eq('semester', 1),
+        supabase.from('assignments').select('module_id, teaching_type, section_number, group_number').eq('academic_year', ctx.year).eq('semester', 1),
       ]);
       if (!mods || !ls) return;
 
@@ -241,7 +241,7 @@ interface AssignmentRequest {
         if (m.has_lectures) {
           for (let sec = 1; sec <= lsRow.num_sections; sec++) {
             if (!existingSet.has(`${m.id}__محاضرة__${sec}__null`)) {
-              toInsert.push({ module_id: m.id, professor_id: null, teaching_type: 'محاضرة', section_number: sec, group_number: null, weekly_hours: 4.5, academic_year: ACADEMIC_YEAR, semester: 1, status: 'مؤقت', wish_order_satisfied: 0, level_id: m.level_id });
+              toInsert.push({ module_id: m.id, professor_id: null, teaching_type: 'محاضرة', section_number: sec, group_number: null, weekly_hours: 4.5, academic_year: ctx.year, semester: 1, status: 'مؤقت', wish_order_satisfied: 0, level_id: m.level_id });
             }
           }
         }
@@ -250,7 +250,7 @@ interface AssignmentRequest {
             for (let grp = 1; grp <= lsRow.num_groups; grp++) {
               const realGrp = (sec - 1) * lsRow.num_groups + grp;
               if (!existingSet.has(`${m.id}__أعمال موجهة__${sec}__${realGrp}`)) {
-                toInsert.push({ module_id: m.id, professor_id: null, teaching_type: 'أعمال موجهة', section_number: sec, group_number: realGrp, weekly_hours: 1.5, academic_year: ACADEMIC_YEAR, semester: 1, status: 'مؤقت', wish_order_satisfied: 0, level_id: m.level_id });
+                toInsert.push({ module_id: m.id, professor_id: null, teaching_type: 'أعمال موجهة', section_number: sec, group_number: realGrp, weekly_hours: 1.5, academic_year: ctx.year, semester: 1, status: 'مؤقت', wish_order_satisfied: 0, level_id: m.level_id });
               }
             }
           }
@@ -513,7 +513,7 @@ interface AssignmentRequest {
     const { error } = await supabase
       .from('assignments')
       .update({ status: 'نهائي' })
-      .eq('academic_year', ACADEMIC_YEAR)
+      .eq('academic_year', ctx.year)
       .eq('semester', 1)
       .eq('status', 'مؤقت')
       .in('professor_id', ids);
@@ -532,7 +532,7 @@ interface AssignmentRequest {
     const { data } = await supabase
       .from('assignment_requests')
       .select('id, professor_id, module_id, teaching_type, weekly_hours, status, created_at, professor:professors(last_name, first_name), module:modules(name_ar, level:levels(name_ar))')
-      .eq('academic_year', ACADEMIC_YEAR)
+      .eq('academic_year', ctx.year)
       .eq('semester', 1)
       .order('created_at', { ascending: false });
     if (data) {
@@ -560,7 +560,7 @@ interface AssignmentRequest {
         professor_id: req.professor_id,
         module_id: req.module_id,
         level_id: mod?.level_id,
-        academic_year: ACADEMIC_YEAR,
+        academic_year: ctx.year,
         semester: 1,
         teaching_type: req.teaching_type,
         section_number: 1,
@@ -579,7 +579,7 @@ interface AssignmentRequest {
     const { data } = await supabase
       .from('assignment_appeals')
       .select('id, appeal_type, wish_order, wish_orders, assignment_ids, reason, status, admin_reply, replied_at, created_at, professor:professors(last_name, first_name), module:modules(name_ar), replied_by:admins(full_name)')
-      .eq('academic_year', ACADEMIC_YEAR)
+      .eq('academic_year', ctx.year)
       .eq('semester', 1)
       .order('created_at', { ascending: false });
     if (data) {
@@ -632,7 +632,7 @@ interface AssignmentRequest {
     const { error } = await supabase
       .from('assignments')
       .update({ status: 'نهائي' })
-      .eq('academic_year', ACADEMIC_YEAR)
+      .eq('academic_year', ctx.year)
       .eq('semester', 1)
       .eq('status', 'مؤقت');
     if (error) {

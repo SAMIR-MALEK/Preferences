@@ -2,11 +2,11 @@ import { Fragment, useEffect, useMemo, useState } from 'react';
 import { ClipboardCheck, Printer, Loader2, BarChart3 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { fetchAll } from '../../lib/attendance';
+import { ctx } from '../../lib/academicContext';
 
 // بطاقة متابعة حضور الأساتذة عبر القاعات — يأخذها المسؤول ويطوف بها
 // اختيار تاريخ (+ حصة أو كل حصص اليوم مرتبة بالساعة). القاعات الفارغة تظهر، والحصص عن بعد لا تظهر.
 
-const YEAR = '2026-2027';
 const SEM = 1;
 const DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 const pad = (n: any) => String(n ?? '').padStart(2, '0');
@@ -106,7 +106,7 @@ export default function AdminRoomCheckPage({ mode = 'print', department = null }
     setLoading(true); setErr('');
     fetchAll<any>(() => supabase.from('schedules')
       .select('id, room_id, time_slot_id, custom_module, custom_professor, assignment:assignments(teaching_type, section_number, group_number, module:modules(name_ar), level:levels(code, name_ar, department), professor:professors(last_name, first_name))')
-      .eq('academic_year', YEAR).eq('semester', SEM).in('time_slot_id', ids).order('id'))
+      .eq('academic_year', ctx.year).eq('semester', SEM).in('time_slot_id', ids).order('id'))
       .then(d => setSch(d.filter((s: any) => s.room_id && s.time_slot_id)))   // الحصص عن بعد (بلا قاعة/خانة) لا تظهر
       .catch(e => setErr(e.message))
       .finally(() => setLoading(false));

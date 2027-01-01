@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { Megaphone, Printer, Loader2, Search, X, UserPlus, AlertCircle } from 'lucide-react';
+import { ctx } from '../../lib/academicContext';
 
 // ممثلو الأفواج: لوحة المتابعة + السجل. للإدارة ورئيسي القسمين (كلٌّ لقسمه). لا يراها الأستاذ.
 
@@ -215,7 +216,7 @@ function Registry() {
     .hd{text-align:center;line-height:1.6;font-weight:bold}h2{text-align:center;margin:14px 0;font-size:16pt}
     table{width:100%;border-collapse:collapse}th,td{border:1px solid #000;padding:5px 6px;text-align:center}th{background:#eee}</style></head><body>
     <div class="hd">جامعة محمد البشير الإبراهيمي — برج بوعريريج<br>كلية الحقوق والعلوم السياسية</div>
-    <h2>قائمة ممثلي الأفواج — ${esc(lvl)} — 2026/2027</h2>
+    <h2>قائمة ممثلي الأفواج — ${esc(lvl)} — ${ctx.label}</h2>
     <table><thead><tr><th>الرقم</th><th>المجموعة</th><th>الفوج</th><th>الممثل</th><th>الهاتف</th><th>النائب</th><th>الهاتف</th></tr></thead><tbody>${body}</tbody></table>
     <script>window.onload=()=>setTimeout(()=>window.print(),300)<\/script></body></html>`);
     w.document.close();

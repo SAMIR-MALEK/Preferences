@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { Loader2, Send, Lock, CheckCircle2 } from 'lucide-react';
+import { ctx } from '../../lib/academicContext';
 
 // إرسال مواضيع الأساتذة لمشروع دكتوراه الأمير عبد القادر
 // مؤهَّل: أستاذ محاضر - أ، أو أستاذ التعليم العالي فقط. يُغلق تلقائيا بعد الأجل.
@@ -16,8 +17,8 @@ export default function AmirAbdelkaderTab({ prof }: { prof: any }) {
   async function load() {
     setLoading(true);
     const [{ data: settings }, { data: row }] = await Promise.all([
-      supabase.from('academic_settings').select('amir_abdelkader_deadline').eq('academic_year', '2026-2027').maybeSingle(),
-      supabase.from('amir_abdelkader_proposals').select('*').eq('professor_id', prof.id).eq('academic_year', '2026-2027').maybeSingle(),
+      supabase.from('academic_settings').select('amir_abdelkader_deadline').eq('academic_year', ctx.year).maybeSingle(),
+      supabase.from('amir_abdelkader_proposals').select('*').eq('professor_id', prof.id).eq('academic_year', ctx.year).maybeSingle(),
     ]);
     setDeadline(settings?.amir_abdelkader_deadline || null);
     setMine(row || null);
@@ -34,7 +35,7 @@ export default function AmirAbdelkaderTab({ prof }: { prof: any }) {
   async function save() {
     if (!title.trim()) { setMsg({ ok: false, text: 'الموضوع إلزامي' }); return; }
     setSaving(true); setMsg(null);
-    const payload = { professor_id: prof.id, academic_year: '2026-2027', title: title.trim(), description: description.trim() || null };
+    const payload = { professor_id: prof.id, academic_year: ctx.year, title: title.trim(), description: description.trim() || null };
     const { error } = await supabase.from('amir_abdelkader_proposals').upsert(payload, { onConflict: 'professor_id,academic_year' });
     if (error) setMsg({ ok: false, text: error.message.includes('row-level') ? 'انتهى الأجل، أو لست من الفئة المسموح لها بالإرسال.' : error.message });
     else { setMsg({ ok: true, text: 'أُرسل موضوعك بنجاح.' }); await load(); }

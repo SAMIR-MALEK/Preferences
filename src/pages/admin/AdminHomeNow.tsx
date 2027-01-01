@@ -2,11 +2,11 @@ import { useEffect, useState } from 'react';
 import { CalendarDays, Bell, Send, Clock, Gavel, CalendarCheck, ScrollText, ListChecks, Users, BookOpen, Globe } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { fetchAll } from '../../lib/attendance';
+import { ctx } from '../../lib/academicContext';
 
 // لوحة الإدارة — الموسم الجاري (نفس نسق اللوحة السابقة)
 // رئيس القسم: نفس الصفحة محصورة في مستويات قسمه، عدا ما لا يُقسَّم (إشغال القاعات)
 
-const YEAR = '2026-2027';
 const SEM = 1;
 const DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 const isVac = (u: any) => /^v/i.test(String(u || ''));
@@ -44,7 +44,7 @@ export default function AdminHomeNow({ setTab, department, allowedLevelCodes, tu
       if (slotIds.length > 0) {
         const sch = await safe(fetchAll<any>(() => supabase.from('schedules')
           .select('id, room_id, time_slot_id, assignment:assignments(teaching_type, professor_id, level_id, professor:professors(username))')
-          .in('time_slot_id', slotIds).eq('academic_year', YEAR).eq('semester', SEM).order('id')), [] as any[]);
+          .in('time_slot_id', slotIds).eq('academic_year', ctx.year).eq('semester', SEM).order('id')), [] as any[]);
         const mine = sch.filter((s: any) => s.assignment && inScope(s.assignment.level_id));
         const perm = new Set<string>(), vac = new Set<string>();
         mine.forEach((s: any) => {
@@ -67,8 +67,8 @@ export default function AdminHomeNow({ setTab, department, allowedLevelCodes, tu
         safe(fetchAll<any>(() => supabase.from('modules').select('id, level_id, has_lectures, has_td').eq('semester', 2).eq('is_active', true).order('id')), [] as any[]),
         safe(supabase.from('level_semesters').select('level_id, num_sections, num_groups').eq('semester', 2).then(r => r.data || []), [] as any[]),
         safe(fetchAll<any>(() => supabase.from('wishes').select('professor_id, module_id, teaching_type')
-          .eq('academic_year', YEAR).eq('semester', 2).order('id')), [] as any[]),
-        safe(supabase.from('academic_settings').select('registration_deadline').eq('academic_year', YEAR).maybeSingle().then(r => r.data), null as any),
+          .eq('academic_year', ctx.year).eq('semester', 2).order('id')), [] as any[]),
+        safe(supabase.from('academic_settings').select('registration_deadline').eq('academic_year', ctx.year).maybeSingle().then(r => r.data), null as any),
       ]);
       const exempt = new Set(wx);
       const required = wp.filter((p: any) => !isVac(p.username) && !exempt.has(p.id));
@@ -211,7 +211,7 @@ export default function AdminHomeNow({ setTab, department, allowedLevelCodes, tu
     <div className="space-y-5 animate-fade-in">
       <div>
         <h2 className="font-display font-bold text-gray-900 text-xl">الإدارة</h2>
-        <p className="text-gray-500 text-sm">الموسم الجامعي 2026/2027{department ? ` — قسم القانون ${department}` : ''}</p>
+        <p className="text-gray-500 text-sm">الموسم الجامعي {ctx.label}{department ? ` — قسم القانون ${department}` : ''}</p>
       </div>
 
       {/* شريط اليوم — صغير */}

@@ -2,10 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { supabase } from '../lib/supabase';
 import { studentRpc } from '../lib/studentRpc';
 import {
-  ATT_YEAR, ABSENCE_LIMIT, ABSENCE_WARNING_TEXT, ST_ABSENT, J_PENDING, J_ACCEPTED, J_REJECTED,
-  JUSTIFICATION_KINDS, AttRecord, Justification,
-  fmtDay, todayISO, dayOnly, recordCounts, justificationFor,
-  absenceLevel, LEVEL_STYLE, J_STYLE, fetchAll, fetchByIds,
+  ABSENCE_LIMIT, ABSENCE_WARNING_TEXT, ST_ABSENT, J_PENDING, J_ACCEPTED, J_REJECTED, JUSTIFICATION_KINDS, AttRecord, Justification, fmtDay, todayISO, dayOnly, recordCounts, justificationFor, absenceLevel, LEVEL_STYLE, J_STYLE, fetchAll, fetchByIds,
 } from '../lib/attendance';
 import { AlertTriangle, Upload, Send, FileText, ChevronDown, ChevronUp } from 'lucide-react';
 

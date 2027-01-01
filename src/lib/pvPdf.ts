@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { ctx } from './academicContext';
 
 // محضر دراسة العناوين: ملف PDF واحد ممضى من مسؤول الميدان، في تخزين خاص (thesis-pv)
 
@@ -45,7 +46,7 @@ export function printPv(specs: any[]) {
       `<tr><td class="n">${n + 1}</td><td>${esc(t.title)}</td><td class="p">${esc(t.prof)}</td><td class="d">${opinion(t)}</td></tr>`).join('');
     return `<section${i > 0 ? ' class="brk"' : ''}>
 <h1>محضر دراسة عناوين مذكرات الماستر</h1>
-<h2>${esc(s.spec_name)} — الموسم الجامعي 2026-2027 — ${titles.length} عنوانا</h2>
+<h2>${esc(s.spec_name)} — الموسم الجامعي ${ctx.year} — ${titles.length} عنوانا</h2>
 ${s.status === 'draft' ? '<p class="warn">نسخة غير نهائية: لم يرسل مسؤول التخصص قراراته بعد</p>' : ''}
 <table><thead><tr><th>#</th><th>العنوان</th><th>الأستاذ</th><th>رأي فريق التكوين</th></tr></thead><tbody>${rows}</tbody></table>
 <p class="sig">مسؤول ميدان التكوين</p></section>`;
