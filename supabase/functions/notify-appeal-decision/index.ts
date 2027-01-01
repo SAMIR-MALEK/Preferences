@@ -6,6 +6,7 @@ import { SMTPClient } from 'https://deno.land/x/denomailer@1.6.0/mod.ts'
 // الإرسال عبر Gmail بنفس السرّين: GMAIL_USER و GMAIL_APP_PASSWORD.
 
 const STUDENT_URL = 'https://preferences-ei8e-one.vercel.app/student'
+const PROF_URL = 'https://preferences-ei8e-one.vercel.app/'
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -38,18 +39,42 @@ function html(d: any) {
 </div>`
 }
 
+// إحالة طعن إلى أستاذ الأعمال الموجهة: { id, kind: 'referral' }
+function referralHtml(d: any) {
+  const dl = d.deadline ? new Date(d.deadline).toLocaleString('ar-DZ', { timeZone: 'Africa/Algiers', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''
+  return `
+<div dir="rtl" style="font-family:Arial,Tahoma,sans-serif;max-width:600px;margin:0 auto;color:#1f2937;line-height:1.8;font-size:14px">
+  <div style="background:#1a3a6b;padding:18px 22px;border-radius:12px 12px 0 0">
+    <p style="color:#c9a227;font-size:12px;margin:0">كلية الحقوق والعلوم السياسية — جامعة محمد البشير الإبراهيمي</p>
+    <h1 style="color:#fff;font-size:17px;margin:4px 0 0">طعن في الإقصاء محال إليكم</h1>
+  </div>
+  <div style="background:#fff;border:1px solid #e5e7eb;border-top:none;padding:18px 22px;border-radius:0 0 12px 12px">
+    <p style="margin:0 0 10px">الأستاذ(ة) <b>${esc(d.professor)}</b>،</p>
+    <p style="margin:0 0 10px">أحال إليكم رئيس القسم${d.by ? ` (${esc(d.by)})` : ''} طعن الطالب(ة) <b>${esc(d.student)}</b> — ${esc(d.level)} في مقياس <b>${esc(d.module)}</b>،
+       لإبداء رأيكم بعد التحقق من الغيابات المسجلة في الأعمال الموجهة.</p>
+    ${d.note ? `<p style="margin:0 0 10px;background:#f9fafb;border-radius:8px;padding:8px 12px">ملاحظة رئيس القسم: ${esc(d.note)}</p>` : ''}
+    ${dl ? `<p style="margin:0 0 10px;color:#991b1b;font-weight:bold">يُرجى الرد قبل: ${esc(dl)}</p>` : ''}
+    <div style="text-align:center;margin:20px 0 4px">
+      <a href="${PROF_URL}" style="background:#1a3a6b;color:#fff;text-decoration:none;padding:11px 28px;border-radius:9px;font-weight:bold;display:inline-block">فضاء الأستاذ — الطعون المحالة</a>
+    </div>
+    <p style="margin:14px 0 0;color:#9ca3af;font-size:12px">رسالة آلية من المنصة البيداغوجية، لا ترد عليها.</p>
+  </div>
+</div>`
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
   try {
     const auth = req.headers.get('Authorization') || ''
     if (!auth.startsWith('Bearer ')) throw new Error('غير مصرح')
-    const { id } = await req.json() as { id: string }
+    const { id, kind } = await req.json() as { id: string; kind?: string }
     if (!id) throw new Error('طلب غير صحيح')
+    const isRef = kind === 'referral'
 
     // بهوية المستدعي: الدالة ترفض غير رئيس القسم
     const asUser = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_ANON_KEY') ?? '',
       { global: { headers: { Authorization: auth } } })
-    const { data: d, error } = await asUser.rpc('exam_appeal_mail', { p_appeal: id })
+    const { data: d, error } = await asUser.rpc(isRef ? 'exam_appeal_referral_mail' : 'exam_appeal_mail', { p_appeal: id })
     if (error) throw new Error(error.message)
     if (!d?.send) return json({ sent: 0 })
 
@@ -57,13 +82,13 @@ Deno.serve(async (req) => {
       auth: { username: Deno.env.get('GMAIL_USER') ?? '', password: Deno.env.get('GMAIL_APP_PASSWORD') ?? '' } } })
     await client.send({
       from: Deno.env.get('GMAIL_USER') ?? '', to: d.email,
-      subject: 'Appeal decision - Faculty of Law',
-      html: html(d),
+      subject: isRef ? 'Exclusion appeal referred to you - Faculty of Law' : 'Appeal decision - Faculty of Law',
+      html: isRef ? referralHtml(d) : html(d),
     })
     await client.close()
 
     const db = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '')
-    await db.from('exclusion_appeals').update({ notified_at: new Date().toISOString() }).eq('id', id)
+    await db.from('exclusion_appeals').update(isRef ? { referral_notified_at: new Date().toISOString() } : { notified_at: new Date().toISOString() }).eq('id', id)
     return json({ sent: 1 })
   } catch (e: any) {
     return json({ error: e?.message || String(e) }, 400)

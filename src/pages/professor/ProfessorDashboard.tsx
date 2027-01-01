@@ -24,6 +24,7 @@ import FieldOpinionsView, { FO_DEADLINE_LABEL } from '../../components/FieldOpin
 import ThesisRequests from './ThesisRequests';
 import ProfSupervisionTab, { type SupItem } from './ProfSupervisionTab';
 import VacChoiceTab from './VacChoiceTab';
+import ProfAppealsTab from './ProfAppealsTab';
 import { TUT_YEAR, TUT_TITLE, tutRpc } from '../../lib/tutorat';
 import { roleTitle } from '../../lib/roles';
 import type { Wish } from '../../types';
@@ -33,7 +34,7 @@ import jsPDF from 'jspdf';
 import XLSX from 'xlsx-js-style';
 import { unzipSync, strToU8, zipSync } from 'fflate';
 
-type ProfTab = 'home' | 'profile' | 's1' | 's2' | 'card' | 'results' | 'schedule' | 'thesis' | 'disciplinary' | 'makeup' | 'tutorat' | 'tutorat_review' | 'absences' | 'pchecks' | 'committee' | 'thesis_req' | 'amirak' | 'field_opinion' | 'field_opinions_view' | 'supervision' | 'vacchoice';
+type ProfTab = 'home' | 'profile' | 's1' | 's2' | 'card' | 'results' | 'schedule' | 'thesis' | 'disciplinary' | 'makeup' | 'tutorat' | 'tutorat_review' | 'absences' | 'pchecks' | 'committee' | 'thesis_req' | 'amirak' | 'field_opinion' | 'field_opinions_view' | 'supervision' | 'vacchoice' | 'refappeals';
 
 function isProfileComplete(p: any): boolean {
   if (!p) return false;
@@ -454,6 +455,13 @@ export default function ProfessorDashboard() {
     supabase.rpc('exam_vac_choice_get').then(({ data }) => { if (data?.eligible && (data.days || []).length && (data.open || data.submitted_at)) setVacChoice(data); });
   }, []);
   const [vacChoice, setVacChoice] = useState<any>(null);
+  // الطعون المحالة إليّ (أستاذ الأعمال الموجهة)
+  const [refAppeals, setRefAppeals] = useState<{ total: number; waiting: number }>({ total: 0, waiting: 0 });
+  const loadRefAppeals = () => supabase.rpc('exam_my_referred_appeals').then(({ data }) => {
+    const rows = (data || []) as any[];
+    setRefAppeals({ total: rows.length, waiting: rows.filter(r => !r.answer && r.status === 'pending').length });
+  });
+  useEffect(() => { loadRefAppeals(); }, []);
 
   // اختيار المذكرات: يظهر حين يشغّله المشرف العام
   useEffect(() => {
@@ -560,6 +568,16 @@ export default function ProfessorDashboard() {
             <button onClick={() => setTab('vacchoice')} className="shrink-0 bg-[#c9a227] text-white rounded-xl px-4 py-2 text-xs font-bold">{vacChoice.submitted_at ? 'عرض / تعديل' : 'اختيار الأيام'}</button>
           </div>
         )}
+        {refAppeals.total > 0 && tab !== 'refappeals' && (
+          <div className={`mb-4 rounded-2xl border-2 ${refAppeals.waiting ? 'border-red-300' : 'border-gray-200'} bg-white px-4 py-3.5 flex items-center gap-3 flex-wrap`}>
+            <span className="text-2xl shrink-0">⚖️</span>
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-bold text-[#1a3a6b]">طعون في الإقصاء محالة إليكم</p>
+              <p className="text-xs text-gray-500 mt-0.5">{refAppeals.waiting ? `لديكم ${refAppeals.waiting} طعن ينتظر رأيكم` : `أجبتم عن كل الطعون المحالة (${refAppeals.total})`}</p>
+            </div>
+            <button onClick={() => setTab('refappeals')} className={`shrink-0 ${refAppeals.waiting ? 'bg-red-700' : 'bg-[#1a3a6b]'} text-white rounded-xl px-4 py-2 text-xs font-bold`}>الطعون المحالة</button>
+          </div>
+        )}
         {sup && tab !== 'supervision' && (
           <div className="mb-4 rounded-2xl border-2 border-[#c9a227]/40 bg-white px-4 py-3.5 flex items-center gap-3 flex-wrap">
             <span className="text-2xl shrink-0">🗓️</span>
@@ -658,6 +676,7 @@ export default function ProfessorDashboard() {
         {tab === 'results' && profData && resultsPublished && <AssignmentCard prof={profData} />}
         {tab === 'schedule' && profData && <ProfScheduleTab prof={profData} />}
         {tab === 'vacchoice' && vacChoice && <VacChoiceTab onDone={() => { supabase.rpc('exam_vac_choice_get').then(({ data }) => setVacChoice(data)); }} />}
+        {tab === 'refappeals' && <ProfAppealsTab onChanged={loadRefAppeals} />}
         {tab === 'supervision' && sup && <ProfSupervisionTab items={sup} name={profData ? `${profData.last_name || ''} ${profData.first_name || ''}`.trim() : ''} />}
         {tab === 'absences' && profData && <AbsencesHub prof={profData} />}
         {tab === 'pchecks' && pcVisible && <ProfChecksMine />}
