@@ -578,6 +578,21 @@ export default function ProfessorDashboard() {
             <button onClick={() => setTab('refappeals')} className={`shrink-0 ${refAppeals.waiting ? 'bg-red-700' : 'bg-[#1a3a6b]'} text-white rounded-xl px-4 py-2 text-xs font-bold`}>الطعون المحالة</button>
           </div>
         )}
+        {!isVacataire && !s2Locked && settings?.registration_deadline && tab !== 's2' && (() => {
+          const dl = new Date(String(settings.registration_deadline).replace(' ', 'T'));
+          const left = Math.ceil((dl.getTime() - Date.now()) / 86400000);
+          return (
+            <div className="mb-4 rounded-2xl border-2 border-red-300 bg-white px-4 py-3.5 flex items-center gap-3 flex-wrap">
+              <span className="text-2xl shrink-0">⏰</span>
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-bold text-red-700">رغبات السداسي الثاني: لم تُرسلوا رغباتكم بعد</p>
+                <p className="text-xs text-gray-600 mt-0.5">آخر أجل: {dl.toLocaleString('ar-DZ', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                  {left > 0 ? ` — بقي ${left} ${left === 1 ? 'يوم' : 'أيام'}` : ' — انقضى الأجل'}</p>
+              </div>
+              <button onClick={() => setTab('s2')} className="shrink-0 bg-red-700 text-white rounded-xl px-4 py-2 text-xs font-bold">رغبات السداسي الثاني</button>
+            </div>
+          );
+        })()}
         {sup && tab !== 'supervision' && (
           <div className="mb-4 rounded-2xl border-2 border-[#c9a227]/40 bg-white px-4 py-3.5 flex items-center gap-3 flex-wrap">
             <span className="text-2xl shrink-0">🗓️</span>
