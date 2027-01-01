@@ -52,6 +52,7 @@ export default function AdminWishesViewerPage({ allowedLevelCodes }: WishesViewe
   const [exemptIds, setExemptIds] = useState<Set<string>>(new Set());
   const [s2Modules, setS2Modules] = useState<any[]>([]);
   const [lateQ, setLateQ] = useState('');
+  const [deadline, setDeadline] = useState<string | null>(null);
   const [lateRank, setLateRank] = useState('');
   const [copied, setCopied] = useState(false);
   const [typeFilter, setTypeFilter] = useState('');
@@ -77,6 +78,8 @@ export default function AdminWishesViewerPage({ allowedLevelCodes }: WishesViewe
       supabase.from('modules').select('*, level:levels(*)').eq('semester', 2).eq('is_active', true),
     ]);
     setExemptIds(new Set((ex as string[] | null) || []));
+    const { data: st } = await supabase.from('academic_settings').select('registration_deadline').eq('academic_year', '2026-2027').maybeSingle();
+    setDeadline(st?.registration_deadline || null);
     setS2Modules(((mods || []) as any[]).filter(m => !allowedLevelCodes || (m.level?.code && allowedLevelCodes.includes(m.level.code))));
     if (ws) {
       const filteredWs = allowedLevelCodes
@@ -377,6 +380,8 @@ export default function AdminWishesViewerPage({ allowedLevelCodes }: WishesViewe
       </div>
 
       <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-3">
+        {deadline && (() => { const dl = new Date(String(deadline).replace(' ', 'T')); const left = Math.ceil((dl.getTime() - Date.now()) / 86400000);
+          return <p className={`text-xs font-bold mb-2 ${left > 0 ? 'text-[#1a3a6b]' : 'text-red-700'}`}>آخر أجل: {dl.toLocaleString('ar-DZ', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })} — {left > 0 ? `بقي ${left} ${left === 1 ? 'يوم' : 'أيام'}` : 'انقضى الأجل'}</p>; })()}
         <div className="flex justify-between text-xs mb-1.5"><span className="font-bold text-gray-700">نسبة الإنجاز: {donePct}% ({lockedProfs} من {required.length})</span>
           <span className="text-gray-400">المحالون على الاستيداع والمؤقتون غير معنيين</span></div>
         <div className="h-2.5 bg-gray-100 rounded-full overflow-hidden flex">
