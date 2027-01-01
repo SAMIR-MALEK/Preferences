@@ -35,6 +35,7 @@ import AdminSchedulePage      from './AdminSchedulePage';
 import AdminGroupRequests     from './AdminGroupRequests';
 import AdminSessionsPage      from './AdminSessionsPage';
 import AdminAssignmentBoardPage from './AdminAssignmentBoardPage';
+import AssignmentBoard from './AssignmentBoard';
 import AdminThesisPage        from './AdminThesisPage';
 import AdminDisciplinaryPage  from './AdminDisciplinaryPage';
 import AdminMakeupPage        from './AdminMakeupPage';
@@ -50,7 +51,7 @@ import { ctx } from '../../lib/academicContext';
 
 type AdminTab =
   | 'dashboard' | 'professors' | 'import' | 'sections'
-  | 'modules' | 'specialties' | 'sessions' | 'wishes' | 'assignment' | 'board' | 'rooms' | 'schedule' | 'audit' | 'vacataire' | 'settings' | 'email' | 'students' | 'profschedule' | 'grouprequests' | 'thesis' | 'disciplinary' | 'makeup' | 'attendance' | 'structure' | 'staff' | 'tutorat' | 'roomcheck' | 'groupreps' | 'amirak' | 'examsetup' | 'examstudents' | 'examprogram' | 'examsupervision';
+  | 'modules' | 'specialties' | 'sessions' | 'wishes' | 'assignment' | 'board' | 'boardold' | 'rooms' | 'schedule' | 'audit' | 'vacataire' | 'settings' | 'email' | 'students' | 'profschedule' | 'grouprequests' | 'thesis' | 'disciplinary' | 'makeup' | 'attendance' | 'structure' | 'staff' | 'tutorat' | 'roomcheck' | 'groupreps' | 'amirak' | 'examsetup' | 'examstudents' | 'examprogram' | 'examsupervision';
 
 export default function AdminDashboard() {
   const { user, signOut } = useAuth();
@@ -169,6 +170,7 @@ export default function AdminDashboard() {
         { id: 'wishes',       label: 'الرغبات',           icon: Eye           },
         { id: 'assignment',   label: 'الإسناد',           icon: Award         },
         { id: 'board',        label: 'لوحة الإسناد',      icon: Layers        },
+        { id: 'boardold',     label: 'إسناد السداسي الأول (الأداة السابقة)', icon: Layers },
         { id: 'schedule',     label: 'التوقيت',            icon: CalendarDays  },
         { id: 'profschedule', label: 'برامج الأساتذة',    icon: CalendarDays  },
         { id: 'roomcheck',    label: 'بطاقة متابعة القاعات', icon: ClipboardCheck },
@@ -216,7 +218,7 @@ export default function AdminDashboard() {
   // ممثلو الأفواج: الإدارة (مشرف عام/مدير) ورئيسا القسمين، لا المصالح
   const repsVisible = !isStaff && (isDeptHead ? (department === 'عام' || department === 'خاص')
     : (user?.admin?.role === 'super_admin' || user?.admin?.role === 'admin'));
-  const deptHeadHidden: AdminTab[] = ['assignment', 'settings', 'email', 'audit', 'staff', 'amirak', ...(tutoratMode ? [] : ['tutorat' as AdminTab]), ...(repsVisible ? [] : ['groupreps' as AdminTab])];
+  const deptHeadHidden: AdminTab[] = ['assignment', 'boardold', 'settings', 'email', 'audit', 'staff', 'amirak', ...(tutoratMode ? [] : ['tutorat' as AdminTab]), ...(repsVisible ? [] : ['groupreps' as AdminTab])];
   const navGroups: NavGroup[] = allGroups.map(g => ({
     ...g,
     items: isStaff ? g.items.filter(i => STAFF_TABS.includes(i.id) && i.id !== 'import')
@@ -379,7 +381,8 @@ export default function AdminDashboard() {
         {!isStaff && tab === 'specialties' && <AdminSpecialtiesPage />}
         {!isStaff && tab === 'wishes'     && <AdminWishesViewerPage allowedLevelCodes={allowedLevelCodes} />}
         {!isDeptHead && tab === 'assignment' && <AdminAssignmentPage />}
-        {!isStaff && tab === 'board'      && <AdminAssignmentBoardPage />}
+        {!isStaff && tab === 'board'      && <AssignmentBoard department={isDeptHead ? (department || null) : null} isDeptHead={isDeptHead} isSuper={isSuperAdmin} />}
+        {!isStaff && !isDeptHead && tab === 'boardold' && <AdminAssignmentBoardPage />}
         {tab === 'rooms'      && <AdminRoomsPage />}
         {tab === 'schedule'   && <AdminSchedulePage />}
         {!isDeptHead && tab === 'audit'      && <AdminAuditPage />}
