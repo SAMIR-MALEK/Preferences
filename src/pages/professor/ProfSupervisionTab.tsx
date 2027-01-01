@@ -22,6 +22,12 @@ const leadGroups = (l: SupItem[]): LeadGroup[] => {
   }
   return [...m.values()].map(g => ({ ...g, rooms: g.rooms.sort((a, b) => (a.floor ?? 0) - (b.floor ?? 0) || (a.room || '').localeCompare(b.room || '', 'ar', { numeric: true })) }));
 };
+// القاعات مجمعة حسب الطابق: «الطابق الأرضي: القاعة 02 (21)، القاعة 03 (21)»
+const byFloor = (rooms: SupItem[]) => {
+  const m = new Map<number, SupItem[]>();
+  rooms.forEach(i => { const f = i.floor ?? -1; if (!m.has(f)) m.set(f, []); m.get(f)!.push(i); });
+  return [...m.entries()].sort((a, b) => a[0] - b[0]).map(([f, rs]) => ({ floor: f < 0 ? '' : floorName(f), rooms: rs }));
+};
 const paperTotals = (gs: LeadGroup[]) => {
   const t = new Map<string, number>();
   gs.forEach(g => t.set(g.module, (t.get(g.module) || 0) + g.total));
@@ -44,11 +50,8 @@ export default function ProfSupervisionTab({ items, name }: { items: SupItem[]; 
     const w = window.open('', '_blank');
     if (!w) return;
     const leadHtml = (gs: LeadGroup[]) => `<b>مسؤول المقياس${gs.length > 1 ? ` (${gs.length} مجموعات في الوقت نفسه)` : ''}</b>` + gs.map(g => `
-      <div class="g"><b>${escHtml(g.module)}</b> — ${escHtml(g.level)}
-      <table class="r"><tr>${[0, 1, 2].map(() => '<th>القاعة</th><th>الطلبة</th>').join('')}</tr>${
-        Array.from({ length: Math.ceil(g.rooms.length / 3) }, (_, r) => `<tr>${[0, 1, 2].map(c => { const i = g.rooms[r * 3 + c];
-          return i ? `<td>${escHtml(i.room)}<small> — ${escHtml(floorName(i.floor))}</small></td><td class="c"><b>${i.students ?? 0}</b></td>` : '<td></td><td></td>'; }).join('')}</tr>`).join('')}
-      <tr class="t"><td colspan="5">المجموع</td><td class="c">${g.total}</td></tr></table></div>`).join('')
+      <div class="g"><b>${escHtml(g.module)}</b> — ${escHtml(g.level)} — <b>${g.total} طالبا</b><br>${
+        byFloor(g.rooms).map(f => `${f.floor ? `<u>${escHtml(f.floor)}</u>: ` : ''}${f.rooms.map(i => `${escHtml(i.room)} (${i.students ?? 0})`).join('، ')}`).join('<br>')}</div>`).join('')
       + (gs.length > 1 ? `<div class="p">عدد الأوراق: ${paperTotals(gs).map(([mo, n]) => `${escHtml(mo)}: <b>${n}</b>`).join(' — ')}</div>` : '');
     const rows = days.map(([d, its]) => {
       const lead = its.filter(i => i.leading);
@@ -67,7 +70,7 @@ export default function ProfSupervisionTab({ items, name }: { items: SupItem[]; 
       .h{text-align:center;font-weight:bold;line-height:1.5;border-bottom:2px solid #000;padding-bottom:4px;font-size:11.5px}
       h1{text-align:center;font-size:16px;margin:8px 0 3px}.n{text-align:center;margin-bottom:6px}
       table{width:100%;border-collapse:collapse}th,td{border:1px solid #000;padding:3px 5px;text-align:right;vertical-align:top}th{background:#e5e5e5}.c{text-align:center}
-      tr{page-break-inside:avoid}.g{margin-top:3px}.r{width:100%;margin-top:2px;font-size:10px}.r th,.r td{padding:1px 6px}.r .t td{font-weight:bold;background:#f3f3f3}
+      tr{page-break-inside:avoid}.g{margin-top:3px}
       .p{margin-top:3px;font-weight:bold}.s{margin-top:14px;display:flex;justify-content:space-between;font-size:11.5px}
     </style></head><body><div class="h">الجمهورية الجزائرية الديمقراطية الشعبية<br>جامعة محمد البشير الإبراهيمي — برج بوعريريج — كلية الحقوق والعلوم السياسية<br>نيابة العمادة المكلفة بالبيداغوجيا</div>
     <h1>تكليف بمراقبة امتحانات السداسي الأول — <span dir="ltr">2026/2027</span></h1>
@@ -99,21 +102,22 @@ export default function ProfSupervisionTab({ items, name }: { items: SupItem[]; 
                 return (
                   <div key={'l' + p} className="px-4 py-3 flex gap-3">
                     <span className="w-24 shrink-0 text-xs font-bold text-gray-500">الفترة {p}<span className="block font-normal" dir="ltr">{periodTime(p)}</span></span>
-                    <div className="flex-1 min-w-0 space-y-2">
+                    <div className="flex-1 min-w-0 space-y-1.5">
                       <p className="text-sm font-bold text-gray-900">مسؤول المقياس{gs.length > 1 ? ` — ${gs.length} مجموعات في الوقت نفسه` : ''}</p>
                       {gs.map((g, gi) => (
-                        <div key={gi} className="rounded-xl border border-gray-200 overflow-hidden">
-                          <p className="px-3 py-1.5 bg-[#1a3a6b]/5 text-xs"><b className="text-[#1a3a6b]">{g.module}</b> — {g.level}</p>
-                          <table className="w-full text-xs">
-                            <thead><tr className="text-gray-500 bg-gray-50"><th className="text-right px-3 py-1 font-semibold">القاعة</th><th className="text-right px-3 py-1 font-semibold">الطابق</th><th className="text-center px-3 py-1 font-semibold">الطلبة</th></tr></thead>
-                            <tbody className="divide-y divide-gray-100">
-                              {g.rooms.map((i, k) => (
-                                <tr key={k}><td className="px-3 py-1 font-semibold text-gray-800">{i.room}</td><td className="px-3 py-1 text-gray-600">{floorName(i.floor)}</td><td className="px-3 py-1 text-center font-bold">{i.students ?? 0}</td></tr>
-                              ))}
-                              <tr className="bg-gray-50"><td colSpan={2} className="px-3 py-1 font-bold">المجموع</td><td className="px-3 py-1 text-center font-bold text-[#1a3a6b]">{g.total}</td></tr>
-                            </tbody>
-                          </table>
-                        </div>
+                        <details key={gi} className="group">
+                          <summary className="cursor-pointer list-none">
+                            <p className="text-xs text-gray-800"><b className="text-[#1a3a6b]">{g.module}</b> — {g.level}</p>
+                            <p className="text-xs text-gray-700 mt-0.5 leading-relaxed">
+                              {g.rooms.map(i => `${i.room} (${i.students ?? 0})`).join('، ')}
+                              <span className="font-bold text-[#1a3a6b]"> — المجموع: {g.total} طالبا</span>
+                              <span className="text-[#c9a227] font-bold mr-1 group-open:hidden"> · التفاصيل</span>
+                            </p>
+                          </summary>
+                          <div className="mt-1 text-xs text-gray-600 bg-gray-50 rounded-lg px-3 py-1.5 space-y-0.5">
+                            {byFloor(g.rooms).map((f, k) => <p key={k}>{f.floor && <b>{f.floor}: </b>}{f.rooms.map(i => `${i.room} (${i.students ?? 0} طالبا)`).join('، ')}</p>)}
+                          </div>
+                        </details>
                       ))}
                       {gs.length > 1 && <p className="text-xs font-bold text-white bg-[#1a3a6b] rounded-lg px-3 py-1.5 w-fit">عدد الأوراق: {paperTotals(gs).map(([mo, n]) => `${mo}: ${n}`).join(' — ')}</p>}
                     </div>
