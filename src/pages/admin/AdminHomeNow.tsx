@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Bell, Users, CheckCircle, ScrollText, Shield, HeartHandshake, CalendarDays } from 'lucide-react';
+import { CalendarDays } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
-import { fetchAll, J_PENDING } from '../../lib/attendance';
-import { TUT_YEAR, tutRpc } from '../../lib/tutorat';
+import { fetchAll } from '../../lib/attendance';
 
 // لوحة الإدارة — الموسم الجاري (نفس نسق اللوحة السابقة)
 // رئيس القسم: نفس الصفحة محصورة في مستويات قسمه، عدا ما لا يُقسَّم (إشغال القاعات)
@@ -10,15 +9,8 @@ import { TUT_YEAR, tutRpc } from '../../lib/tutorat';
 const YEAR = '2026-2027';
 const SEM = 1;
 const DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
-const FACULTY_COUNCIL = 'المجلس التأديبي للكلية';
-const DEPT_COUNCIL: Record<string, string> = {
-  'عام': 'المجلس التأديبي لقسم القانون العام',
-  'خاص': 'المجلس التأديبي لقسم القانون الخاص',
-};
-const COUNCIL_LABEL: Record<string, string> = {
-  [FACULTY_COUNCIL]: 'الكلية', [DEPT_COUNCIL['عام']]: 'القسم العام', [DEPT_COUNCIL['خاص']]: 'القسم الخاص',
-};
 const isVac = (u: any) => /^v/i.test(String(u || ''));
+const fmt = (iso: string | null) => iso ? `${String(iso).slice(8, 10)}/${String(iso).slice(5, 7)}` : '';
 
 interface Props {
   setTab: (t: any) => void;
@@ -33,7 +25,7 @@ export default function AdminHomeNow({ setTab, department, allowedLevelCodes, tu
   useEffect(() => {
     let alive = true;
     (async () => {
-      const safe = async <T,>(p: Promise<T>, fb: T): Promise<T> => { try { return await p; } catch { return fb; } };
+      const safe = async <T,>(p: PromiseLike<T>, fb: T): Promise<T> => { try { return await p; } catch { return fb; } };
 
       // ── المستويات والنطاق ──
       const { data: lv } = await supabase.from('levels').select('id, code, name_ar, department');
@@ -68,80 +60,40 @@ export default function AdminHomeNow({ setTab, department, allowedLevelCodes, tu
         };
       }
 
-      // ── الأساتذة واقتراح العناوين (مستويات ماستر 2 في النطاق) ──
-      const profs = await safe(fetchAll<any>(() => supabase.from('professors').select('id, username').eq('is_active', true).order('id')), [] as any[]);
-      const permProfs = profs.filter((p: any) => !isVac(p.username));
-      const m2 = levels.filter((l: any) => String(l.name_ar || '').startsWith('ماستر 2') && (!department || l.department === department));
-      const m2ids = m2.map((l: any) => String(l.id));
-      let proposers = new Set<string>();
-      if (m2ids.length > 0) {
-        const list = `(${m2ids.join(',')})`;
-        let props = await safe(fetchAll<any>(() => supabase.from('thesis_proposals').select('id, professor_id')
-          .or(`level_id.in.${list},speciality.in.${list}`).eq('academic_year', YEAR).order('id')), [] as any[]);
-        if (props.length === 0) props = await safe(fetchAll<any>(() => supabase.from('thesis_proposals').select('id, professor_id')
-          .or(`level_id.in.${list},speciality.in.${list}`).order('id')), [] as any[]);
-        proposers = new Set(props.map((p: any) => p.professor_id).filter(Boolean));
-      }
-      const permIds = new Set(permProfs.map((p: any) => p.id));
-      const proposed = [...proposers].filter(id => permIds.has(id)).length;
+      // ── رغبات السداسي الثاني ──
+      const [wp, wx, wm, wl, ws, st] = await Promise.all([
+        safe(fetchAll<any>(() => supabase.from('professors').select('id, username, wishes_locked_s2').eq('is_active', true).order('id')), [] as any[]),
+        safe(supabase.rpc('thesis_exempt_ids').then(r => (r.data as string[] | null) || []), [] as string[]),
+        safe(fetchAll<any>(() => supabase.from('modules').select('id, level_id, has_lectures, has_td').eq('semester', 2).eq('is_active', true).order('id')), [] as any[]),
+        safe(supabase.from('level_semesters').select('level_id, num_sections, num_groups').eq('semester', 2).then(r => r.data || []), [] as any[]),
+        safe(fetchAll<any>(() => supabase.from('wishes').select('professor_id, module_id, teaching_type')
+          .eq('academic_year', YEAR).eq('semester', 2).order('id')), [] as any[]),
+        safe(supabase.from('academic_settings').select('registration_deadline').eq('academic_year', YEAR).maybeSingle().then(r => r.data), null as any),
+      ]);
+      const exempt = new Set(wx);
+      const required = wp.filter((p: any) => !isVac(p.username) && !exempt.has(p.id));
+      const wCount = new Map<string, number>();
+      ws.forEach((w: any) => wCount.set(w.professor_id, (wCount.get(w.professor_id) || 0) + 1));
+      const sent = required.filter((p: any) => p.wishes_locked_s2).length;
+      const started = required.filter((p: any) => !p.wishes_locked_s2 && (wCount.get(p.id) || 0) > 0).length;
+      const cov = { none: 0, short: 0, compete: 0, ok: 0 } as Record<string, number>;
+      wm.filter((m: any) => inScope(m.level_id)).forEach((m: any) => {
+        const ls = wl.find((x: any) => x.level_id === m.level_id);
+        [...(m.has_lectures ? ['محاضرة'] : []), ...(m.has_td ? ['أعمال موجهة'] : [])].forEach(type => {
+          const need = ls ? (type === 'محاضرة' ? ls.num_sections : ls.num_sections * ls.num_groups) : 1;
+          const all = ws.filter((w: any) => w.module_id === m.id && w.teaching_type === type).length;
+          cov[all === 0 ? 'none' : all < need ? 'short' : all > need ? 'compete' : 'ok']++;
+        });
+      });
+      const wishes = { required: required.length, sent, started, notStarted: required.length - sent - started,
+        deadline: st?.registration_deadline || null, cov };
 
-      // ── الإسناد والتوقيت والغيابات ──
-      const asg = (await safe(fetchAll<any>(() => supabase.from('assignments')
-        .select('id, professor_id, module_id, level_id, teaching_type, group_number')
-        .eq('academic_year', YEAR).eq('semester', SEM).in('status', ['مؤقت', 'نهائي']).order('id')), [] as any[]))
-        .filter((a: any) => inScope(a.level_id));
-      const unassigned = asg.filter((a: any) => !a.professor_id).length;
-      const schAll = await safe(fetchAll<any>(() => supabase.from('schedules').select('assignment_id')
-        .eq('academic_year', YEAR).eq('semester', SEM).order('id')), [] as any[]);
-      const scheduled = new Set(schAll.map((s: any) => s.assignment_id));
-      const unscheduled = asg.filter((a: any) => a.professor_id && !scheduled.has(a.id)).length;
-      const sess = await safe(fetchAll<any>(() => supabase.from('attendance_sessions').select('module_id, group_number')
-        .eq('academic_year', YEAR).order('id')), [] as any[]);
-      const recorded = new Set(sess.map((s: any) => `${s.module_id}_${s.group_number}`));
-      const noAbs = asg.filter((a: any) => a.professor_id && a.teaching_type === 'أعمال موجهة'
-        && !recorded.has(`${a.module_id}_${a.group_number}`)).length;
-
-      // ── التبريرات المعلقة ──
-      const js = await safe(fetchAll<any>(() => supabase.from('absence_justifications').select('id, student_id')
-        .eq('status', J_PENDING).order('id')), [] as any[]);
-      let pendingJ = js.length;
-      if (department && js.length > 0) {
-        const ids = [...new Set(js.map((j: any) => j.student_id))];
-        const { data: sts } = await supabase.from('students').select('id, specialite').in('id', ids.slice(0, 500));
-        const byName = new Map(levels.map((l: any) => [String(l.name_ar || '').trim(), l]));
-        const sMap = new Map((sts || []).map((s: any) => [s.id, s]));
-        pendingJ = js.filter((j: any) => {
-          const l: any = byName.get(String((sMap.get(j.student_id) as any)?.specialite || '').trim());
-          return !l || l.department === department;
-        }).length;
-      }
-
-      // ── الحصص التعويضية المعلقة ──
-      const mk = await safe(fetchAll<any>(() => supabase.from('makeup_requests')
-        .select('id, assignment:assignments(level_id)').eq('status', 'pending').order('id')), [] as any[]);
-      const pendingMk = mk.filter((m: any) => inScope(m.assignment?.level_id)).length;
-
-      // ── المجلس التأديبي ──
-      const noms = await safe(fetchAll<any>(() => supabase.from('disciplinary_nominations')
-        .select('professor_id, council').eq('academic_year', YEAR).order('professor_id')), [] as any[]);
-      const councils = [FACULTY_COUNCIL, ...(department ? [DEPT_COUNCIL[department]] : Object.values(DEPT_COUNCIL))]
-        .map(c => ({ c, n: noms.filter((x: any) => x.council === c).length }));
-      const nomProfs = new Set(noms.filter((x: any) => councils.some(c => c.c === x.council)).map((x: any) => x.professor_id)).size;
-
-      // ── المرافقة البيداغوجية ──
-      let tut: { open: boolean; n: number } | null = null;
-      if (tutoratMode) {
-        const [c, l] = await Promise.all([
-          safe(tutRpc<any>('tut_campaign', { p_year: TUT_YEAR }), null),
-          safe(tutRpc<any[]>('tut_list', { p_year: TUT_YEAR }), [] as any[]),
-        ]);
-        tut = { open: c?.open_now === true, n: (l || []).length };
-      }
+      // ── الامتحانات والطعون والمذكرات (دالة واحدة) ──
+      const { data: hs } = await supabase.rpc('admin_home_stats', { p_dept: department });
 
       if (alive) setD({
         dayName, dateStr: `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`, today,
-        profs: profs.length, perm: permProfs.length, proposed, unassigned, unscheduled, noAbs, pendingJ, pendingMk,
-        councils, nomProfs, tut,
+        wishes, hs: hs || null,
       });
     })();
     return () => { alive = false; };
@@ -149,23 +101,57 @@ export default function AdminHomeNow({ setTab, department, allowedLevelCodes, tu
 
   if (!d) return <div className="flex justify-center p-10"><div className="animate-spin h-6 w-6 border-2 border-[#1a3a6b] border-t-transparent rounded-full" /></div>;
 
-  const pct = d.perm > 0 ? Math.round((d.proposed / d.perm) * 100) : 0;
   const t = d.today;
+  const w = d.wishes;
+  const hs = d.hs;
+  const ex = hs?.exams, xl = hs?.excl, th = hs?.thesis;
+  const daysTo = (iso: string | null) => {
+    if (!iso) return null;
+    const a = new Date(); a.setHours(0, 0, 0, 0);
+    const b = new Date(String(iso).slice(0, 10) + 'T00:00:00');
+    return Math.round((b.getTime() - a.getTime()) / 86400000);
+  };
+  const dl = w.deadline ? new Date(String(w.deadline).replace(' ', 'T')) : null;
+  const wOpen = !!dl && dl.getTime() > Date.now();
+  const wLeft = dl ? Math.ceil((dl.getTime() - Date.now()) / 86400000) : null;
+  const wPct = w.required ? Math.round(w.sent * 100 / w.required) : 0;
+  const exTo = daysTo(ex?.first_day), exEnd = daysTo(ex?.last_day);
+  const exState = exTo == null ? '' : exTo > 0 ? `تبدأ بعد ${exTo} ${exTo === 1 ? 'يوم' : 'أيام'} (${fmt(ex.first_day)})`
+    : exEnd != null && exEnd >= 0 ? 'الدورة جارية' : 'انتهت الدورة';
 
-  // يحتاج انتباهك: يظهر السطر إن كان الرقم أكبر من صفر؛ وسطرا المجلس والمرافقة إعلاميان
-  const lines: { n: string; t: string; tab: string; c: string; show: boolean; info?: boolean }[] = [
-    { n: String(d.unassigned), t: 'خانة إسناد بلا أستاذ', tab: 'board', c: '#dc2626', show: d.unassigned > 0 },
-    { n: String(d.unscheduled), t: 'حصة مسندة غير مبرمجة في التوقيت', tab: 'schedule', c: '#dc2626', show: d.unscheduled > 0 },
-    { n: String(d.noAbs), t: 'فوج أعمال موجهة بلا تسجيل غيابات', tab: 'attendance', c: '#d97706', show: d.noAbs > 0 },
-    { n: String(d.pendingJ), t: 'تبرير غياب بانتظار القرار', tab: 'attendance', c: '#0891b2', show: d.pendingJ > 0 },
-    { n: String(d.pendingMk), t: 'طلب حصة تعويضية', tab: 'makeup', c: '#0891b2', show: d.pendingMk > 0 },
-    { n: '🛡', t: 'المجلس التأديبي — ' + d.councils.map((c: any) => `${COUNCIL_LABEL[c.c]} ${c.n}`).join(' — '),
-      tab: 'disciplinary', c: '#c9a227', show: true, info: true },
-    ...(d.tut ? [{ n: '🤝', t: `الترشح للمرافقة البيداغوجية ${d.tut.open ? 'مفتوح' : 'مغلق'} — عدد المترشحين: ${d.tut.n}`,
-      tab: 'tutorat', c: '#16a34a', show: true, info: true }] : []),
+  // يحتاج انتباهك: يظهر السطر إن كان فيه شيء
+  const lines: { n: string; t: string; tab: string; c: string; show: boolean }[] = [
+    { n: String(w.required - w.sent), t: `أستاذا دائما لم يُرسلوا رغبات السداسي الثاني${wOpen ? ` — يبقى ${wLeft} ${wLeft === 1 ? 'يوم' : 'أيام'}` : ' — انقضى الأجل'}`,
+      tab: 'wishes', c: '#dc2626', show: !department && w.required - w.sent > 0 },
+    { n: String(w.cov.none), t: 'مقياس/نوع في السداسي الثاني بلا أي رغبة', tab: 'wishes', c: '#dc2626', show: w.cov.none > 0 },
+    { n: String(xl?.pending || 0), t: 'طعن في الإقصاء ينتظر القرار', tab: 'examstudents', c: '#d97706', show: (xl?.pending || 0) > 0 },
+    { n: String(xl?.overdue || 0), t: 'إحالة تجاوزت 24 ساعة دون رأي أستاذ الأعمال الموجهة', tab: 'examstudents', c: '#dc2626', show: (xl?.overdue || 0) > 0 },
+    { n: '!', t: `المراقبة غير منشورة${exTo != null && exTo > 0 ? ` — الامتحانات بعد ${exTo} ${exTo === 1 ? 'يوم' : 'أيام'}` : ''}`,
+      tab: 'examsupervision', c: '#d97706', show: !!ex && ex.exams > 0 && !ex.pub_supervision },
+    { n: String(ex?.no_lead || 0), t: 'امتحان بلا مسؤول مقياس', tab: 'examprogram', c: '#dc2626', show: (ex?.no_lead || 0) > 0 },
+    { n: String(th?.draft || 0), t: 'تخصص لم يُرسل محضر دراسة العناوين', tab: 'thesis', c: '#d97706', show: (th?.draft || 0) > 0 },
+    { n: String((th?.confirmed || 0) - (th?.approved || 0)), t: 'محضر مؤكَّد ينتظر مصادقة اللجنة العلمية', tab: 'thesis', c: '#0891b2',
+      show: (th?.confirmed || 0) - (th?.approved || 0) > 0 },
+    { n: String((th?.approved || 0) - (th?.decided || 0)), t: 'تخصص صادقت عليه اللجنة وينتظر قرار رئيس القسم', tab: 'thesis', c: '#0891b2',
+      show: (th?.approved || 0) - (th?.decided || 0) > 0 },
   ];
   const shown = lines.filter(l => l.show);
-  const allGood = !lines.some(l => !l.info && l.show);
+
+  const Stat = ({ v, l, c }: { v: any; l: string; c?: string }) => (
+    <div className="min-w-0"><p className="font-display font-bold text-xl" style={{ color: c || '#111827' }}>{v ?? '—'}</p><p className="text-[11px] text-gray-500 leading-tight">{l}</p></div>
+  );
+  const Pub = ({ ok, l }: { ok: boolean; l: string }) => (
+    <span className={`text-[11px] font-bold rounded-full px-2 py-0.5 ${ok ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-500'}`}>{ok ? '✓' : '○'} {l}</span>
+  );
+  const Card = ({ title, sub, tab, children }: { title: string; sub?: string; tab: string; children: any }) => (
+    <button onClick={() => setTab(tab)} className="w-full text-right bg-white rounded-2xl border border-gray-100 shadow-sm p-4 hover:shadow-md transition-shadow">
+      <div className="flex items-baseline justify-between gap-2 mb-3 flex-wrap">
+        <h3 className="font-display font-bold text-[#1a3a6b] text-base">{title}</h3>
+        {sub && <span className="text-xs text-gray-500">{sub}</span>}
+      </div>
+      {children}
+    </button>
+  );
 
   return (
     <div className="space-y-5 animate-fade-in">
@@ -189,63 +175,94 @@ export default function AdminHomeNow({ setTab, department, allowedLevelCodes, tu
         ) : <span className="text-gray-500">لا حصص مبرمجة اليوم</span>}
       </button>
 
-      {/* اللافتة */}
-      <div className="bg-gradient-to-l from-[#0a1628] to-[#1a3a6b] rounded-2xl p-5 text-white relative overflow-hidden">
-        <div className="absolute inset-0 opacity-[0.04]"
-          style={{ backgroundImage: 'radial-gradient(#c9a227 1px,transparent 1px)', backgroundSize: '20px 20px' }} />
-        <div className="relative flex items-center justify-between flex-wrap gap-4">
-          <div>
-            <div className="flex items-center gap-2 mb-2">
-              <Bell className="w-4 h-4 text-[#c9a227]" />
-              <span className="text-[#c9a227] text-xs font-semibold">مرحلة اقتراح عناوين المذكرات</span>
+      {/* 1) رغبات السداسي الثاني */}
+      <Card title="رغبات السداسي الثاني" tab="wishes"
+        sub={dl ? `${wOpen ? 'مفتوح' : 'مغلق'} — الأجل ${String(w.deadline).slice(8, 10)}/${String(w.deadline).slice(5, 7)} على ${String(w.deadline).slice(11, 16)}${wOpen ? ` · يبقى ${wLeft} ${wLeft === 1 ? 'يوم' : 'أيام'}` : ''}` : undefined}>
+        {!department && (
+          <>
+            <div className="h-2 rounded-full bg-gray-100 overflow-hidden mb-3"><div className="h-full bg-green-600" style={{ width: `${wPct}%` }} /></div>
+            <div className="grid grid-cols-4 gap-3 mb-3">
+              <Stat v={w.required} l="المعنيون (الدائمون)" />
+              <Stat v={`${w.sent} (${wPct}%)`} l="أرسلوا" c="#15803d" />
+              <Stat v={w.started} l="بدأوا ولم يُرسلوا" c="#d97706" />
+              <Stat v={w.notStarted} l="لم يبدأوا" c="#dc2626" />
             </div>
-            <h3 className="font-display font-bold text-xl">نسبة الاقتراح: {pct}%</h3>
-            <p className="text-gray-300 text-sm mt-1">{d.proposed} أستاذا اقترحوا من {d.perm} — بقي {Math.max(0, d.perm - d.proposed)}</p>
-          </div>
-          <div className="w-16 h-16 relative flex-shrink-0">
-            <svg width="64" height="64" viewBox="0 0 36 36" style={{ transform: 'rotate(-90deg)' }}>
-              <circle cx="18" cy="18" r="14" fill="none" stroke="rgba(255,255,255,.1)" strokeWidth="3" />
-              <circle cx="18" cy="18" r="14" fill="none" stroke="#c9a227" strokeWidth="3"
-                strokeDasharray={`${(pct / 100) * 87.96} ${87.96}`} strokeLinecap="round" />
-            </svg>
-            <div className="absolute inset-0 flex items-center justify-center font-display font-bold text-white text-sm">{pct}%</div>
-          </div>
+          </>
+        )}
+        <div className="flex flex-wrap gap-1.5 text-[11px] font-bold">
+          <span className="text-gray-500 font-normal ml-1">تغطية المقاييس:</span>
+          <span className="rounded-full px-2 py-0.5 bg-red-50 text-red-700">بلا رغبات {w.cov.none}</span>
+          <span className="rounded-full px-2 py-0.5 bg-amber-50 text-amber-700">أقل من الحاجة {w.cov.short}</span>
+          <span className="rounded-full px-2 py-0.5 bg-blue-50 text-blue-700">تنافس {w.cov.compete}</span>
+          <span className="rounded-full px-2 py-0.5 bg-green-50 text-green-700">متوازن {w.cov.ok}</span>
         </div>
-      </div>
+      </Card>
 
-      {/* المربعات */}
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-        {[
-          { l: 'الأساتذة', v: d.profs, i: Users, c: '#1a3a6b', bg: 'rgba(26,58,107,.08)', t: 'professors' },
-          { l: 'اقترحوا عناوين', v: d.proposed, i: CheckCircle, c: '#059669', bg: 'rgba(5,150,105,.08)', t: 'thesis' },
-          { l: 'لم يقترحوا', v: Math.max(0, d.perm - d.proposed), i: ScrollText, c: '#d97706', bg: 'rgba(217,119,6,.08)', t: 'thesis' },
-          { l: 'مترشحو المجالس', v: d.nomProfs, i: Shield, c: '#c9a227', bg: 'rgba(201,162,39,.10)', t: 'disciplinary' },
-          { l: 'مترشحو المرافقة', v: d.tut ? d.tut.n : '—', i: HeartHandshake, c: '#16a34a', bg: 'rgba(22,163,74,.08)', t: d.tut ? 'tutorat' : 'dashboard' },
-        ].map(s => {
-          const Icon = s.i;
-          return (
-            <button key={s.l} onClick={() => setTab(s.t)}
-              className="bg-white rounded-xl p-3 border border-gray-100 shadow-sm text-right hover:shadow-md transition-all cursor-pointer"
-              onMouseEnter={e => (e.currentTarget.style.transform = 'translateY(-2px)')}
-              onMouseLeave={e => (e.currentTarget.style.transform = 'none')}>
-              <div className="w-9 h-9 rounded-xl flex items-center justify-center mb-2" style={{ background: s.bg }}>
-                <Icon style={{ color: s.c }} size={18} />
+      {/* 2) امتحانات السداسي الأول */}
+      {ex && (
+        <Card title="امتحانات السداسي الأول" tab="examsupervision"
+          sub={ex.first_day ? `${fmt(ex.first_day)} ← ${fmt(ex.last_day)}${exState ? ` · ${exState}` : ''}` : undefined}>
+          <div className="grid grid-cols-3 sm:grid-cols-6 gap-3 mb-3">
+            <Stat v={ex.days} l="أيام" />
+            <Stat v={ex.periods} l="فترة" />
+            <Stat v={ex.exams} l="امتحانا" />
+            <Stat v={ex.students} l="طالبا" />
+            <Stat v={ex.rooms} l="قاعة" />
+            <Stat v={ex.no_perm} l="محل دون دائم" c={ex.no_perm ? '#d97706' : '#15803d'} />
+          </div>
+          <div className="grid grid-cols-3 gap-3 mb-3">
+            <Stat v={ex.perm} l="مراقبا دائما" c="#1a3a6b" />
+            <Stat v={ex.vac} l="مراقبا مؤقتا" c="#b45309" />
+            {ex.reserve != null && <Stat v={ex.reserve} l="احتياط (حصة)" />}
+          </div>
+          <div className="flex flex-wrap gap-1.5 mb-3">
+            <span className="text-[11px] text-gray-500 ml-1">النشر:</span>
+            <Pub ok={!!ex.pub_program} l="البرنامج" /><Pub ok={!!ex.pub_rooms} l="القاعات" /><Pub ok={!!ex.pub_supervision} l="المراقبة" />
+          </div>
+          {xl && (
+            <div className="border-t border-gray-100 pt-3">
+              <p className="text-xs font-bold text-gray-700 mb-2">الإقصاء والطعون</p>
+              <div className="grid grid-cols-3 sm:grid-cols-6 gap-3">
+                <Stat v={xl.students} l="طالبا مقصى" />
+                <Stat v={xl.appeals} l="طعنا" />
+                <Stat v={xl.pending} l="ينتظر القرار" c={xl.pending ? '#d97706' : undefined} />
+                <Stat v={xl.waiting_prof} l="محال إلى الأستاذ" c="#0891b2" />
+                <Stat v={xl.accepted} l="مقبول" c="#15803d" />
+                <Stat v={xl.rejected} l="مرفوض" c="#dc2626" />
               </div>
-              <p className="font-display font-bold text-2xl text-gray-900">{s.v}</p>
-              <p className="text-gray-400 text-xs mt-1">{s.l}</p>
-            </button>
-          );
-        })}
-      </div>
+            </div>
+          )}
+        </Card>
+      )}
+
+      {/* 3) المذكرات */}
+      {th && (
+        <Card title="المذكرات — محاضر دراسة العناوين" tab="thesis" sub={`${th.titles} عنوانا في ${th.specs} تخصصا`}>
+          <div className="grid grid-cols-5 gap-2">
+            {[
+              { v: th.draft, l: 'لم يُرسل', c: '#dc2626' },
+              { v: th.submitted, l: 'أرسله مسؤول التخصص', c: '#d97706' },
+              { v: th.confirmed, l: 'أكّدته الشعبة/الميدان', c: '#0891b2' },
+              { v: th.approved, l: 'صادقت عليه اللجنة', c: '#1a3a6b' },
+              { v: th.decided, l: 'قرار رئيس القسم', c: '#15803d' },
+            ].map(x => (
+              <div key={x.l} className="rounded-xl p-2 text-center" style={{ background: `${x.c}10` }}>
+                <p className="font-display font-bold text-xl" style={{ color: x.c }}>{x.v}</p>
+                <p className="text-[10px] text-gray-600 leading-tight">{x.l}</p>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
 
       {/* يحتاج انتباهك */}
       <div className="bg-white rounded-2xl p-5 border border-gray-100 shadow-sm">
         <h3 className="font-display font-bold text-gray-800 text-sm mb-4">يحتاج انتباهك</h3>
         <div className="space-y-3">
-          {allGood && (
+          {!shown.length && (
             <div className="flex items-center gap-3">
               <div className="w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold flex-shrink-0 text-white" style={{ background: '#15803d', border: '2px solid #15803d' }}>✓</div>
-              <span className="flex-1 text-sm text-green-700">الإسناد والتوقيت والغيابات والطلبات: لا شيء معلق</span>
+              <span className="flex-1 text-sm text-green-700">لا شيء معلق</span>
             </div>
           )}
           {shown.map((s, i) => (
@@ -270,10 +287,10 @@ export default function AdminHomeNow({ setTab, department, allowedLevelCodes, tu
         <h3 className="font-display font-bold text-gray-800 text-sm mb-3">إجراءات سريعة</h3>
         <div className="flex flex-wrap gap-2">
           {[
-            { label: 'المذكرات', tab: 'thesis', style: { background: 'linear-gradient(135deg,#1a3a6b,#0d2040)', color: 'white' } },
-            { label: 'المجلس التأديبي', tab: 'disciplinary', style: { background: 'linear-gradient(135deg,#c9a227,#a07820)', color: 'white' } },
-            ...(tutoratMode ? [{ label: 'المرافقة البيداغوجية', tab: 'tutorat', style: { background: 'linear-gradient(135deg,#059669,#065f46)', color: 'white' } }] : []),
-            { label: 'التوقيت', tab: 'schedule', style: { background: '#f1f5f9', color: '#475569' } },
+            { label: 'رغبات السداسي الثاني', tab: 'wishes', style: { background: 'linear-gradient(135deg,#1a3a6b,#0d2040)', color: 'white' } },
+            { label: 'المراقبة', tab: 'examsupervision', style: { background: 'linear-gradient(135deg,#c9a227,#a07820)', color: 'white' } },
+            { label: 'الطعون', tab: 'examstudents', style: { background: 'linear-gradient(135deg,#059669,#065f46)', color: 'white' } },
+            { label: 'المذكرات', tab: 'thesis', style: { background: '#f1f5f9', color: '#475569' } },
           ].map(a => (
             <button key={a.label} onClick={() => setTab(a.tab)}
               className="px-4 py-2 rounded-xl text-xs font-medium transition-all hover:opacity-90" style={a.style}>
