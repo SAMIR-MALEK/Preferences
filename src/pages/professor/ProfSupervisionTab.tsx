@@ -22,12 +22,6 @@ const leadGroups = (l: SupItem[]): LeadGroup[] => {
   }
   return [...m.values()].map(g => ({ ...g, rooms: g.rooms.sort((a, b) => (a.floor ?? 0) - (b.floor ?? 0) || (a.room || '').localeCompare(b.room || '', 'ar', { numeric: true })) }));
 };
-// القاعات مجمعة حسب الطابق: «الطابق الأرضي: القاعة 02 (21)، القاعة 03 (21)»
-const byFloor = (rooms: SupItem[]) => {
-  const m = new Map<number, SupItem[]>();
-  rooms.forEach(i => { const f = i.floor ?? -1; if (!m.has(f)) m.set(f, []); m.get(f)!.push(i); });
-  return [...m.entries()].sort((a, b) => a[0] - b[0]).map(([f, rs]) => ({ floor: f < 0 ? '' : floorName(f), rooms: rs }));
-};
 const paperTotals = (gs: LeadGroup[]) => {
   const t = new Map<string, number>();
   gs.forEach(g => t.set(g.module, (t.get(g.module) || 0) + g.total));
@@ -50,8 +44,8 @@ export default function ProfSupervisionTab({ items, name }: { items: SupItem[]; 
     const w = window.open('', '_blank');
     if (!w) return;
     const leadHtml = (gs: LeadGroup[]) => `<b>مسؤول المقياس${gs.length > 1 ? ` (${gs.length} مجموعات في الوقت نفسه)` : ''}</b>` + gs.map(g => `
-      <div class="g"><b>${escHtml(g.module)}</b> — ${escHtml(g.level)} — <b>${g.total} طالبا</b><br>${
-        byFloor(g.rooms).map(f => `${f.floor ? `<u>${escHtml(f.floor)}</u>: ` : ''}${f.rooms.map(i => `${escHtml(i.room)} (${i.students ?? 0})`).join('، ')}`).join('<br>')}</div>`).join('')
+      <div class="g"><b>${escHtml(g.module)}</b> — ${escHtml(g.level)}<br>${
+        g.rooms.map(i => `${escHtml(i.room)} (${escHtml(floorName(i.floor))}) — ${i.students ?? 0} طالبا`).join('<br>')}<br><b>المجموع: ${g.total} طالبا</b></div>`).join('')
       + (gs.length > 1 ? `<div class="p">عدد الأوراق: ${paperTotals(gs).map(([mo, n]) => `${escHtml(mo)}: <b>${n}</b>`).join(' — ')}</div>` : '');
     const rows = days.map(([d, its]) => {
       const lead = its.filter(i => i.leading);
@@ -91,47 +85,37 @@ export default function ProfSupervisionTab({ items, name }: { items: SupItem[]; 
         {items.length > 0 && <button onClick={print} className="bg-[#c9a227] text-white px-4 py-2 rounded-xl text-xs font-bold">طباعة التكليف</button>}
       </div>
       {!items.length ? <p className="text-sm text-gray-400 bg-white rounded-2xl border border-gray-100 p-8 text-center">لا مراقبة مسندة إليك.</p> : days.map(([d, its]) => {
-        const lead = its.filter(i => i.leading);
-        const leadPeriods = [...new Set(lead.map(i => i.period))];
+        const periods = [...new Set(its.map(i => i.period))].sort();
         return (
           <div key={d} className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
             <p className="px-4 py-2 bg-gray-50 border-b border-gray-100 font-bold text-sm text-[#1a3a6b]">{dayName(d)} {fmtDay(d)}</p>
             <div className="divide-y divide-gray-50">
-              {leadPeriods.map(p => {
-                const gs = leadGroups(lead.filter(i => i.period === p));
+              {periods.map(p => {
+                const lead = its.filter(i => i.leading && i.period === p);
+                const sup = its.filter(i => !i.leading && i.period === p);
+                const gs = leadGroups(lead);
                 return (
-                  <div key={'l' + p} className="px-4 py-3 flex gap-3">
+                  <div key={p} className="px-4 py-3 flex gap-3">
                     <span className="w-24 shrink-0 text-xs font-bold text-gray-500">الفترة {p}<span className="block font-normal" dir="ltr">{periodTime(p)}</span></span>
-                    <div className="flex-1 min-w-0 space-y-1.5">
-                      <p className="text-sm font-bold text-gray-900">مسؤول المقياس{gs.length > 1 ? ` — ${gs.length} مجموعات في الوقت نفسه` : ''}</p>
-                      {gs.map((g, gi) => (
-                        <details key={gi} className="group">
-                          <summary className="cursor-pointer list-none">
+                    <div className="flex-1 min-w-0 space-y-2">
+                      {lead.length > 0 && <>
+                        <p className="text-sm font-bold text-gray-900">مسؤول المقياس{gs.length > 1 ? ` — ${gs.length} مجموعات في الوقت نفسه` : ''}</p>
+                        {gs.map((g, gi) => (
+                          <div key={gi}>
                             <p className="text-xs text-gray-800"><b className="text-[#1a3a6b]">{g.module}</b> — {g.level}</p>
-                            <p className="text-xs text-gray-700 mt-0.5 leading-relaxed">
-                              {g.rooms.map(i => `${i.room} (${i.students ?? 0})`).join('، ')}
-                              <span className="font-bold text-[#1a3a6b]"> — المجموع: {g.total} طالبا</span>
-                              <span className="text-[#c9a227] font-bold mr-1 group-open:hidden"> · التفاصيل</span>
-                            </p>
-                          </summary>
-                          <div className="mt-1 text-xs text-gray-600 bg-gray-50 rounded-lg px-3 py-1.5 space-y-0.5">
-                            {byFloor(g.rooms).map((f, k) => <p key={k}>{f.floor && <b>{f.floor}: </b>}{f.rooms.map(i => `${i.room} (${i.students ?? 0} طالبا)`).join('، ')}</p>)}
+                            {g.rooms.map((i, k) => <p key={k} className="text-xs text-gray-700">{i.room} ({floorName(i.floor)}) — <b>{i.students ?? 0}</b> طالبا</p>)}
+                            <p className="text-xs font-bold text-[#1a3a6b]">المجموع: {g.total} طالبا</p>
                           </div>
-                        </details>
-                      ))}
-                      {gs.length > 1 && <p className="text-xs font-bold text-white bg-[#1a3a6b] rounded-lg px-3 py-1.5 w-fit">عدد الأوراق: {paperTotals(gs).map(([mo, n]) => `${mo}: ${n}`).join(' — ')}</p>}
+                        ))}
+                        {gs.length > 1 && <p className="text-xs font-bold text-white bg-[#1a3a6b] rounded-lg px-3 py-1.5 w-fit">عدد الأوراق: {paperTotals(gs).map(([mo, n]) => `${mo}: ${n}`).join(' — ')}</p>}
+                      </>}
+                      {sup.map((i, k) => i.presence
+                        ? <div key={k}><p className="text-sm font-bold text-[#1a3a6b]">حضور</p><p className="text-xs text-gray-500">يُحدَّد مكانك عند وصولك، قبل بداية الامتحان بربع ساعة</p></div>
+                        : <div key={k}><p className="text-sm font-bold text-[#1a3a6b]">مراقبة — {roomFloor(i)}</p><p className="text-xs text-gray-500">{examLine(i)}</p></div>)}
                     </div>
                   </div>
                 );
               })}
-              {its.filter(i => !i.leading).sort((a, b) => a.period - b.period).map((i, k) => (
-                <div key={k} className="px-4 py-2.5 flex gap-3">
-                  <span className="w-24 shrink-0 text-xs font-bold text-gray-500">الفترة {i.period}<span className="block font-normal" dir="ltr">{periodTime(i.period)}</span></span>
-                  {i.presence
-                    ? <div><p className="text-sm font-bold text-[#1a3a6b]">حضور</p><p className="text-xs text-gray-500">يُحدَّد مكانك عند وصولك، قبل بداية الامتحان بربع ساعة</p></div>
-                    : <div><p className="text-sm font-bold text-[#1a3a6b]">مراقبة — {roomFloor(i)}</p><p className="text-xs text-gray-500">{examLine(i)}</p></div>}
-                </div>
-              ))}
             </div>
           </div>
         );
