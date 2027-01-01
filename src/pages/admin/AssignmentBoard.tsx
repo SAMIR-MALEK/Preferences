@@ -140,6 +140,13 @@ export default function AssignmentBoard({ department, isDeptHead, isSuper, isVdp
     const { error } = await supabase.rpc('asg_set', { p_module: u.module.id, p_type: u.type, p_section: s.section, p_group: s.group, p_prof: profId });
     if (error) throw new Error(error.message);
   }
+  // من لوحة الأستاذ المفتوحة: تبقى مفتوحة لإسناد خانة أخرى مباشرة
+  async function toggleSlot(u: Unit, s: Slot, profId: string) {
+    setBusy(true); setMsg(null);
+    try { await setSlot(u, s, s.asg?.professor_id === profId ? null : profId); }
+    catch (e: any) { setMsg({ ok: false, t: e.message }); }
+    setBusy(false); load();
+  }
   async function assign(u: Unit, s: Slot, profId: string | null) {
     setBusy(true); setMsg(null);
     try { await setSlot(u, s, profId); setOpen(null); setAddFor(null); setAddProf(null); setPq(''); }
@@ -312,7 +319,6 @@ export default function AssignmentBoard({ department, isDeptHead, isSuper, isVdp
               {cands.map((c, i) => {
                 const got = u.slots.filter(s => s.asg?.professor_id === c.p.id);
                 const okey = `${u.key}|${c.p.id}`; const isOpen = open === okey;
-                const empty = u.slots.filter(s => !s.asg?.professor_id);
                 const also = alsoOf(c.p.id, u);
                 const full = c.load >= c.max && !got.length;
                 return (
@@ -334,13 +340,19 @@ export default function AssignmentBoard({ department, isDeptHead, isSuper, isVdp
                     </button>
                     {isOpen && (
                       <div className="mt-1 mr-6 rounded-xl bg-amber-50 border border-amber-100 p-2 flex flex-wrap gap-1.5 items-center">
-                        {empty.length ? <>
-                          <span className="text-[11px] text-amber-900 ml-1">أسنِد إليه:</span>
-                          {empty.map(s => (
-                            <button key={s.key} disabled={busy} onClick={() => assign(u, s, c.p.id)}
-                              className="text-xs font-bold rounded-lg px-3 py-1.5 bg-white border border-[#c9a227] text-[#1a3a6b] disabled:opacity-50">{s.lab}</button>
-                          ))}
-                        </> : <span className="text-[11px] text-gray-500">لا خانات شاغرة في هذا المقياس</span>}
+                        <span className="text-[11px] text-amber-900 ml-1">اضغط لإسناد أو إلغاء:</span>
+                        {u.slots.map(s => {
+                          const mine = s.asg?.professor_id === c.p.id;
+                          const other = s.asg?.professor_id && !mine;
+                          return (
+                            <button key={s.key} disabled={busy || !!other} onClick={() => toggleSlot(u, s, c.p.id)}
+                              title={other ? M.name(s.asg.professor_id) : undefined}
+                              className={`text-xs font-bold rounded-lg px-3 py-1.5 border disabled:cursor-not-allowed ${mine ? 'bg-green-700 border-green-700 text-white' : other ? 'bg-gray-100 border-gray-200 text-gray-400' : 'bg-white border-[#c9a227] text-[#1a3a6b]'}`}>
+                              {mine ? '✓ ' : ''}{s.lab}{other ? ` — ${M.name(s.asg.professor_id)}` : ''}
+                            </button>
+                          );
+                        })}
+                        <button onClick={() => setOpen(null)} className="text-[11px] text-gray-500 px-2">تم</button>
                       </div>
                     )}
                   </div>
