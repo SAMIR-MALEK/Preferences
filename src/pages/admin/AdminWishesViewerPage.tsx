@@ -52,6 +52,8 @@ export default function AdminWishesViewerPage({ allowedLevelCodes }: WishesViewe
   const [exemptIds, setExemptIds] = useState<Set<string>>(new Set());
   const [s2Modules, setS2Modules] = useState<any[]>([]);
   const [lateQ, setLateQ] = useState('');
+  const [levelFilter, setLevelFilter] = useState('');
+  const [covFilter, setCovFilter] = useState<'all' | 'none' | 'short' | 'compete' | 'ok'>('all');
   const [lateRank, setLateRank] = useState('');
   const [copied, setCopied] = useState(false);
   const [typeFilter, setTypeFilter] = useState('');
@@ -94,6 +96,7 @@ export default function AdminWishesViewerPage({ allowedLevelCodes }: WishesViewe
       const prof = w.professor;
       if (semFilter !== 0 && w.semester !== semFilter) return false;
       if (typeFilter && w.teaching_type !== typeFilter) return false;
+      if (levelFilter && w.level_id !== levelFilter) return false;
       if (rankFilter && prof?.rank !== rankFilter) return false;
       if (lockFilter === 'locked' && !prof?.wishes_locked_s2) return false;
       if (lockFilter === 'pending' && prof?.wishes_locked_s2) return false;
@@ -104,7 +107,7 @@ export default function AdminWishesViewerPage({ allowedLevelCodes }: WishesViewe
       }
       return true;
     });
-  }, [wishes, semFilter, typeFilter, rankFilter, lockFilter, search]);
+  }, [wishes, semFilter, typeFilter, levelFilter, rankFilter, lockFilter, search]);
 
   const conflicts = useMemo(() => {
     // تجميع الرغبات حسب (مقياس + نوع تدريس + رقم الرغبة + سداسي)
@@ -239,6 +242,30 @@ export default function AdminWishesViewerPage({ allowedLevelCodes }: WishesViewe
     ...(m.has_lectures ? [{ m, type: 'محاضرة' }] : []), ...(m.has_td ? [{ m, type: 'أعمال موجهة' }] : []),
   ]).filter(x => !wishes.some(w => w.module_id === x.m.id && w.teaching_type === x.type))
     .sort((a, b) => (a.m.level?.name_ar || '').localeCompare(b.m.level?.name_ar || '', 'ar') || a.m.name_ar.localeCompare(b.m.name_ar, 'ar'));
+  // تغطية كل مقياس × نوع: الرغبات مقابل الحاجة (المحاضرة: عدد المجموعات، الأعمال الموجهة: عدد الأفواج)
+  const covRows = s2Modules.flatMap((m: any) => [
+    ...(m.has_lectures ? ['محاضرة'] : []), ...(m.has_td ? ['أعمال موجهة'] : []),
+  ].map(type => {
+    const ls = levelSemesters.find(x => x.level_id === m.level_id && x.semester === 2);
+    const need = ls ? (type === 'محاضرة' ? ls.num_sections : ls.num_sections * ls.num_groups) : 1;
+    const ws = filtered.filter(w => w.module_id === m.id && w.teaching_type === type).sort((a, b) => a.wish_order - b.wish_order);
+    const all = wishes.filter(w => w.module_id === m.id && w.teaching_type === type).length;
+    const st: 'none' | 'short' | 'compete' | 'ok' = all === 0 ? 'none' : all < need ? 'short' : all > need ? 'compete' : 'ok';
+    return { key: `${m.id}|${type}`, m, type, need, ws, all, st };
+  })).filter(r => (!levelFilter || r.m.level_id === levelFilter) && (!typeFilter || r.type === typeFilter)
+      && (covFilter === 'all' || r.st === covFilter)
+      && (!search || `${r.m.name_ar} ${r.m.level?.name_ar || ''} ${r.ws.map(w => `${w.professor?.last_name} ${w.professor?.first_name}`).join(' ')}`.includes(search)))
+    .sort((a, b) => (a.m.level?.name_ar || '').localeCompare(b.m.level?.name_ar || '', 'ar') || a.m.name_ar.localeCompare(b.m.name_ar, 'ar') || a.type.localeCompare(b.type, 'ar'));
+  const COV: Record<string, { l: string; c: string; bg: string }> = {
+    none: { l: 'بلا رغبات', c: '#b91c1c', bg: '#fef2f2' }, short: { l: 'رغبات أقل من الحاجة', c: '#b45309', bg: '#fffbeb' },
+    compete: { l: 'تنافس', c: '#1d4ed8', bg: '#eff6ff' }, ok: { l: 'متوازن', c: '#15803d', bg: '#f0fdf4' },
+  };
+  const covCount = (k: string) => s2Modules.flatMap((m: any) => [...(m.has_lectures ? ['محاضرة'] : []), ...(m.has_td ? ['أعمال موجهة'] : [])].map(type => {
+    const ls = levelSemesters.find(x => x.level_id === m.level_id && x.semester === 2);
+    const need = ls ? (type === 'محاضرة' ? ls.num_sections : ls.num_sections * ls.num_groups) : 1;
+    const all = wishes.filter(w => w.module_id === m.id && w.teaching_type === type).length;
+    return { m, type, st: all === 0 ? 'none' : all < need ? 'short' : all > need ? 'compete' : 'ok' };
+  })).filter(r => (!levelFilter || r.m.level_id === levelFilter) && (!typeFilter || r.type === typeFilter) && (k === 'all' || r.st === k)).length;
 
   function exportFull() {
     const header = ['الأستاذ','الرتبة','التخصص','السداسي','رقم الرغبة','المستوى','المقياس','نوع التدريس','الساعات','درّسه سابقاً','السنوات','حالة الأستاذ'];
@@ -422,6 +449,7 @@ export default function AdminWishesViewerPage({ allowedLevelCodes }: WishesViewe
               className="w-full border border-gray-200 rounded-xl pr-10 pl-4 py-2.5 text-sm focus:outline-none bg-white" />
           </div>
           {[
+            { val: levelFilter, set: setLevelFilter, opts: [['كل التخصصات',''], ...[...new Map(s2Modules.map((m: any) => [m.level_id, m.level?.name_ar || ''])).entries()].sort((a, b) => a[1].localeCompare(b[1], 'ar')).map(([id, n]) => [n, id])] },
             { val: typeFilter, set: setTypeFilter, opts: [['كل الأنواع',''],['محاضرة','محاضرة'],['أعمال موجهة','أعمال موجهة']] },
             { val: rankFilter, set: setRankFilter, opts: [['كل الرتب',''],['أستاذ التعليم العالي','أستاذ التعليم العالي'],['أستاذ محاضر - أ','أستاذ محاضر - أ'],['أستاذ محاضر - ب','أستاذ محاضر - ب'],['أستاذ مساعد - أ','أستاذ مساعد - أ'],['أستاذ مساعد - ب','أستاذ مساعد - ب']] },
             { val: lockFilter, set: setLockFilter, opts: [['كل الحالات','all'],['مقفل ✓','locked'],['قيد الإدخال','pending']] },
@@ -552,72 +580,62 @@ export default function AdminWishesViewerPage({ allowedLevelCodes }: WishesViewe
       {/* VIEW: حسب المقياس */}
       {viewMode === 'by_module' && (
         <div className="space-y-3">
-          {uncovered.length > 0 && (
-            <div className="bg-red-50 border border-red-200 rounded-2xl p-4">
-              <p className="font-bold text-sm text-red-800 mb-2">مقاييس بلا أي رغبة ({uncovered.length}) — ستُسند دون اختيار</p>
-              <div className="flex flex-wrap gap-1.5">
-                {uncovered.map((x, i) => <span key={i} className="text-xs bg-white border border-red-200 rounded-lg px-2 py-1 text-red-800">{x.m.name_ar} · {x.type} <span className="text-red-400">({x.m.level?.name_ar})</span></span>)}
-              </div>
-            </div>
-          )}
-          {moduleGroups.map(g => {
-            const isExp = expandedMod === g.key;
-            const hasConflict = g.ws.some((w1, i) => g.ws.slice(i+1).some(w2 => w1.wish_order === w2.wish_order));
+          <div className="flex gap-1.5 flex-wrap">
+            {(['all', 'none', 'short', 'compete', 'ok'] as const).map(k => (
+              <button key={k} onClick={() => setCovFilter(k)}
+                className="px-3 py-1.5 rounded-lg text-xs font-bold border"
+                style={covFilter === k ? { background: k === 'all' ? '#1a3a6b' : COV[k].c, color: 'white', borderColor: 'transparent' } : { background: 'white', color: k === 'all' ? '#475569' : COV[k].c, borderColor: '#e5e7eb' }}>
+                {k === 'all' ? 'الكل' : COV[k].l} ({covCount(k)})
+              </button>
+            ))}
+          </div>
+          {!covRows.length && <div className="bg-white rounded-2xl p-10 text-center text-gray-400 text-sm">لا توجد نتائج مطابقة</div>}
+          {[...new Set(covRows.map(r => r.m.level_id))].map(lid => {
+            const rows = covRows.filter(r => r.m.level_id === lid);
             return (
-              <div key={g.key} className="bg-white rounded-2xl shadow-sm overflow-hidden"
-                style={{ border: `1px solid ${hasConflict ? '#fde68a' : '#e8ecf3'}` }}>
-                <button onClick={() => setExpandedMod(isExp ? null : g.key)}
-                  className="w-full flex items-center gap-3 p-4 text-right hover:bg-gray-50/50 transition-colors">
-                  <div className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
-                    style={{ background: g.sem===1?'rgba(26,58,107,.08)':'rgba(201,162,39,.1)' }}>
-                    <BookOpen className="w-5 h-5" style={{ color: g.sem===1?'#1a3a6b':'#c9a227' }} />
-                  </div>
-                  <div className="flex-1">
-                    <div className="flex items-center gap-2 flex-wrap mb-1">
-                      <span className="font-display font-bold text-gray-800">{g.modName}</span>
-                      <span className="text-xs px-2 py-0.5 rounded-full" style={{ background: g.sem===1?'rgba(26,58,107,.09)':'rgba(201,162,39,.1)', color: g.sem===1?'#1a3a6b':'#92400e' }}>س{g.sem}</span>
-                      <span className="text-xs px-2 py-0.5 rounded-full" style={{ background: g.type==='محاضرة'?'rgba(26,58,107,.06)':'rgba(201,162,39,.08)', color: g.type==='محاضرة'?'#1a3a6b':'#92400e' }}>{g.type}</span>
-                      {hasConflict && <span className="text-xs bg-amber-50 text-amber-700 px-2 py-0.5 rounded-full flex items-center gap-1"><AlertTriangle className="w-3 h-3" /> تصادم محتمل</span>}
-                    </div>
-                    <div className="flex gap-4 text-xs text-gray-500">
-                      <span>{g.level}</span>
-                      <span><strong className="text-gray-700">{toArabicNum(g.ws.length)}</strong> أستاذ طلبه</span>
-                    </div>
-                  </div>
-                  {isExp ? <ChevronUp className="w-4 h-4 text-gray-400" /> : <ChevronDown className="w-4 h-4 text-gray-400" />}
-                </button>
-                {isExp && (
-                  <div className="border-t border-gray-100 overflow-x-auto">
-                    <table className="w-full text-sm">
-                      <thead>
-                        <tr className="bg-gray-50 border-b border-gray-100">
-                          {['الرغبة','الأستاذ','الرتبة','التخصص','الخبرة','درّسه سابقاً','السنوات'].map(h => (
-                            <th key={h} className="text-right px-4 py-2.5 text-xs font-semibold text-gray-500 whitespace-nowrap">{h}</th>
-                          ))}
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-gray-50">
-                        {g.ws.map((w, i) => {
-                          const prof = w.professor;
-                          const isConflict = g.ws.some((x, j) => j !== i && x.wish_order === w.wish_order);
-                          return (
-                            <tr key={w.id} style={{ background: isConflict ? '#fffbeb' : 'white' }}
-                              onMouseEnter={e => e.currentTarget.style.background = isConflict?'#fef3c7':'#fafafa'}
-                              onMouseLeave={e => e.currentTarget.style.background = isConflict?'#fffbeb':'white'}>
-                              <td className="px-4 py-2.5"><div style={wishBadge(w.wish_order)} className="font-display">{w.wish_order}</div></td>
-                              <td className="px-4 py-2.5 font-semibold text-gray-800 whitespace-nowrap">{prof?.last_name} {prof?.first_name}</td>
-                              <td className="px-4 py-2.5"><span className="text-xs px-2 py-0.5 rounded-full bg-[#1a3a6b]/08 text-[#1a3a6b] whitespace-nowrap">{prof?.rank?.replace('أستاذ ','أ. ')}</span></td>
-                              <td className="px-4 py-2.5 text-xs text-gray-500">{prof?.degree_speciality}</td>
-                              <td className="px-4 py-2.5 text-xs text-gray-600 text-center">{prof?.professional_experience}س</td>
-                              <td className="px-4 py-2.5 text-xs" style={{ color: w.taught_before?'#15803d':'#94a3b8' }}>{w.taught_before?'✓ نعم':'—'}</td>
-                              <td className="px-4 py-2.5 text-xs text-gray-500">{w.previous_years?.join(' · ')||'—'}</td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
+              <div key={lid} className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+                <p className="px-4 py-2.5 bg-gray-50 border-b border-gray-100 font-bold text-sm text-[#1a3a6b] flex items-center gap-2 flex-wrap">{rows[0].m.level?.name_ar}
+                  <span className="text-xs font-normal text-gray-500">{rows.length} مقياس/نوع · بلا رغبات: <b className="text-red-700">{rows.filter(r => r.st === 'none').length}</b></span></p>
+                <div className="divide-y divide-gray-50">
+                  {rows.map(r => {
+                    const isExp = expandedMod === r.key;
+                    return (
+                      <div key={r.key}>
+                        <button onClick={() => r.ws.length && setExpandedMod(isExp ? null : r.key)} className="w-full flex items-center gap-3 px-4 py-2.5 text-right hover:bg-gray-50/60">
+                          <div className="flex-1 min-w-0">
+                            <p className="text-sm font-bold text-gray-800">{r.m.name_ar}
+                              <span className="text-xs font-normal px-2 py-0.5 rounded-full mr-2" style={{ background: r.type === 'محاضرة' ? 'rgba(26,58,107,.08)' : 'rgba(201,162,39,.12)', color: r.type === 'محاضرة' ? '#1a3a6b' : '#92400e' }}>{r.type}</span></p>
+                            <p className="text-xs text-gray-500 mt-0.5">الحاجة: <b>{r.need}</b> {r.type === 'محاضرة' ? (r.need === 1 ? 'مجموعة' : 'مجموعات') : (r.need === 1 ? 'فوج' : 'أفواج')} · الرغبات: <b>{r.all}</b>
+                              {r.ws.length > 0 && <span className="text-gray-400"> — {r.ws.slice(0, 4).map(w => `${w.professor?.last_name} (${w.wish_order})`).join('، ')}{r.ws.length > 4 ? '…' : ''}</span>}</p>
+                          </div>
+                          <span className="text-xs font-bold px-2.5 py-1 rounded-full shrink-0" style={{ background: COV[r.st].bg, color: COV[r.st].c }}>{COV[r.st].l}</span>
+                          {r.ws.length > 0 && (isExp ? <ChevronUp className="w-4 h-4 text-gray-400" /> : <ChevronDown className="w-4 h-4 text-gray-400" />)}
+                        </button>
+                        {isExp && (
+                          <div className="border-t border-gray-100 overflow-x-auto">
+                            <table className="w-full text-sm">
+                              <thead><tr className="bg-gray-50 border-b border-gray-100">
+                                {['الرغبة', 'الأستاذ', 'الرتبة', 'التخصص', 'الخبرة', 'درّسه سابقاً', 'الحالة'].map(h => <th key={h} className="text-right px-4 py-2 text-xs font-semibold text-gray-500 whitespace-nowrap">{h}</th>)}
+                              </tr></thead>
+                              <tbody className="divide-y divide-gray-50">
+                                {r.ws.map(w => { const prof = w.professor; return (
+                                  <tr key={w.id}>
+                                    <td className="px-4 py-2"><div style={wishBadge(w.wish_order)} className="font-display">{w.wish_order}</div></td>
+                                    <td className="px-4 py-2 font-semibold text-gray-800 whitespace-nowrap">{prof?.last_name} {prof?.first_name}</td>
+                                    <td className="px-4 py-2 text-xs whitespace-nowrap">{prof?.rank?.replace('أستاذ ', 'أ. ')}</td>
+                                    <td className="px-4 py-2 text-xs text-gray-500">{prof?.degree_speciality}</td>
+                                    <td className="px-4 py-2 text-xs text-center">{prof?.professional_experience}س</td>
+                                    <td className="px-4 py-2 text-xs" style={{ color: w.taught_before ? '#15803d' : '#94a3b8' }}>{w.taught_before ? `✓ ${w.previous_years?.join(' · ') || ''}` : '—'}</td>
+                                    <td className="px-4 py-2 text-xs">{prof?.wishes_locked_s2 ? '✓ مقفل' : '⏳ قيد الإدخال'}</td>
+                                  </tr>); })}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             );
           })}
