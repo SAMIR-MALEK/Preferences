@@ -195,11 +195,8 @@ export default function AssignmentResults({ prof }: Props) {
 
     // تحميل الطعون المرسلة
     // جلب إعداد باب الطعون
-    const { data: settingsData } = await supabase
-      .from('academic_settings')
-      .select('appeals_open')
-      .single();
-    setAppealsOpen(settingsData?.appeals_open === true);
+    const { data: st } = await supabase.rpc('asg_appeals_state', { p_semester: SEM() });
+    setAppealsOpen((st as any)?.open === true);
     const { data: appealsData } = await supabase
       .from('assignment_appeals')
       .select('id, appeal_type, wish_order, module_id, reason, status, admin_reply, assignment_id')

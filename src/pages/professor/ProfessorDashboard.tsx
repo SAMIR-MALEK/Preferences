@@ -37,7 +37,7 @@ import XLSX from 'xlsx-js-style';
 import { unzipSync, strToU8, zipSync } from 'fflate';
 import { ctx, semName } from '../../lib/academicContext';
 
-type ProfTab = 'home' | 'profile' | 's1' | 's2' | 'card' | 'results' | 'schedule' | 'thesis' | 'disciplinary' | 'makeup' | 'tutorat' | 'tutorat_review' | 'absences' | 'pchecks' | 'committee' | 'thesis_req' | 'amirak' | 'field_opinion' | 'field_opinions_view' | 'supervision' | 'vacchoice' | 'refappeals';
+type ProfTab = 'home' | 'profile' | 's1' | 's2' | 'card' | 'results' | 'schedule' | 'thesis' | 'disciplinary' | 'makeup' | 'tutorat' | 'tutorat_review' | 'absences' | 'pchecks' | 'committee' | 'thesis_req' | 'amirak' | 'field_opinion' | 'field_opinions_view' | 'supervision' | 'vacchoice' | 'refappeals' | 'asgprep';
 
 function isProfileComplete(p: any): boolean {
   if (!p) return false;
@@ -344,6 +344,9 @@ export default function ProfessorDashboard() {
 
   const [profData, setProfData] = useState(prof);
   const [hasResults, setHasResults] = useState(false);
+  // تنبيه إعلان الإسناد أو تعديله
+  const [asgNotice, setAsgNotice] = useState<any>(null);
+  useEffect(() => { supabase.rpc('asg_my_notice').then(({ data }) => setAsgNotice(data || null)); }, []);
   const [resultsPublished, setResultsPublished] = useState(false);
   const [registrationOpen, setRegistrationOpen] = useState(false);
   const [settings, setSettings] = useState<any>(null);
@@ -645,17 +648,20 @@ export default function ProfessorDashboard() {
             onOpenAmirAk={() => setTab('amirak')}
           />
         )}
-        {tab === 'home' && hasResults && resultsPublished && (
+        {tab === 'home' && (hasResults || asgNotice) && (
           <div
-            onClick={() => setTab('results')}
+            onClick={() => { setTab('asgprep'); if (asgNotice) { supabase.rpc('asg_notice_seen').then(() => setAsgNotice(null)); } }}
             className="cursor-pointer bg-gradient-to-l from-[#1a3a6b] to-[#0d2040] text-white rounded-2xl p-5 flex items-center gap-4 shadow-lg hover:shadow-xl transition-all mb-2 animate-fade-in">
             <div className="w-12 h-12 bg-[#c9a227] rounded-xl flex items-center justify-center flex-shrink-0">
               <Award className="w-6 h-6 text-white" />
             </div>
             <div className="flex-1">
-              <p className="font-bold text-lg">صدرت نتائج الإسناد النهائية للسداسي الأول</p>
-              <p className="text-white/70 text-sm mt-0.5">اضغط هنا للاطلاع على المقاييس المُسنَدة إليك</p>
+              <p className="font-bold text-lg">{asgNotice?.kind === 'changed'
+                ? `عُدّل إسنادك للسداسي ${semName(asgNotice.semester)} — الإسناد النهائي`
+                : `صدر إسنادك للسداسي ${semName(asgNotice?.semester || ctx.prep)}`}</p>
+              <p className="text-white/70 text-sm mt-0.5">اضغط هنا للاطلاع على المقاييس المُسنَدة إليك{asgNotice ? '' : ' وتقديم طعن إن كان مفتوحا'}</p>
             </div>
+            {asgNotice && <span className="bg-[#c9a227] text-[#3b2a00] text-[11px] font-bold rounded-full px-2 py-0.5">جديد</span>}
             <div className="text-white/50 text-2xl">←</div>
           </div>
         )}
@@ -692,6 +698,7 @@ export default function ProfessorDashboard() {
         )}
         {tab === 'card' && <WishCard prof={profData} />}
         {tab === 'results' && profData && resultsPublished && <AssignmentCard prof={profData} />}
+        {tab === 'asgprep' && profData && <AssignmentResults prof={profData} />}
         {tab === 'schedule' && profData && <ProfScheduleTab prof={profData} />}
         {tab === 'vacchoice' && vacChoice && <VacChoiceTab onDone={() => { supabase.rpc('exam_vac_choice_get').then(({ data }) => setVacChoice(data)); }} />}
         {tab === 'refappeals' && <ProfAppealsTab onChanged={loadRefAppeals} />}

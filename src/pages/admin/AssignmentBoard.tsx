@@ -10,7 +10,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { fetchAll } from '../../lib/attendance';
 import { ctx, semName } from '../../lib/academicContext';
-import { BookOpen, Users, Search, X, Loader2, Megaphone, AlertCircle, CheckCircle2, Printer, Maximize2, Wand2 } from 'lucide-react';
+import { BookOpen, Users, Search, X, Loader2, Megaphone, AlertCircle, CheckCircle2, Printer, Maximize2, Wand2, Gavel } from 'lucide-react';
 
 const LEC = 'محاضرة', TD = 'أعمال موجهة';
 const HRS: Record<string, number> = { [LEC]: 2.25, [TD]: 1.5 };
@@ -24,7 +24,11 @@ type Cand = { p: any; w: any; match: boolean; exp: number; load: number; max: nu
 
 export default function AssignmentBoard({ department, isDeptHead, isSuper, isVdp }: { department: string | null; isDeptHead: boolean; isSuper: boolean; isVdp: boolean }) {
   const [sem, setSem] = useState<1 | 2>(ctx.prep);
-  const [view, setView] = useState<'module' | 'prof'>('module');
+  const [view, setView] = useState<'module' | 'prof' | 'appeals'>('module');
+  const [ap, setAp] = useState<any>(null);          // الطعون والطلبات
+  const [apState, setApState] = useState<any>(null);
+  const [reply, setReply] = useState<Record<string, string>>({});
+  const [dl, setDl] = useState('');
   const [f, setF] = useState({ dept: '', level: '', type: '', state: '', q: '' });
   const [d, setD] = useState<any>(null);
   const [open, setOpen] = useState<string | null>(null);      // unitKey|profId
@@ -54,6 +58,8 @@ export default function AssignmentBoard({ department, isDeptHead, isSuper, isVdp
       ]);
       const exempt = new Set(ex);
       setD({ mods, ls, asg, profs: profs.filter((p: any) => !exempt.has(p.id)), wishes });
+      const [{ data: apl }, { data: st }] = await Promise.all([supabase.rpc('asg_appeals_list', { p_semester: sem }), supabase.rpc('asg_appeals_state', { p_semester: sem })]);
+      setAp(apl || { appeals: [], requests: [] }); setApState(st || null);
     } finally { loadingRef.current = false; }
   }
   useEffect(() => {
@@ -69,6 +75,7 @@ export default function AssignmentBoard({ department, isDeptHead, isSuper, isVdp
 
   const canEdit = (lv: any) => isSuper || isVdp || (isDeptHead && !!department && lv?.department === department);
   const canAnnounce = isSuper || isVdp;
+  const canDecide = isSuper || isVdp || isDeptHead;
 
   const M = useMemo(() => {
     if (!d) return null;
@@ -202,6 +209,7 @@ export default function AssignmentBoard({ department, isDeptHead, isSuper, isVdp
     return true;
   });
   const counts: Record<string, number> = {};
+  const pendingAp = ap ? [...ap.appeals, ...ap.requests].filter((x: any) => x.status === 'معلّق').length : 0;
   M.units.forEach(u => { const k = M.state(u)[0]; counts[k] = (counts[k] || 0) + 1; });
   const ST: Record<string, string> = { ok: 'bg-green-100 text-green-800', set: 'bg-sky-100 text-sky-800', cmp: 'bg-amber-100 text-amber-800', none: 'bg-red-100 text-red-800', vac: 'bg-gray-100 text-gray-600' };
 
@@ -246,6 +254,7 @@ export default function AssignmentBoard({ department, isDeptHead, isSuper, isVdp
           <div className="flex rounded-lg border border-gray-200 overflow-hidden text-xs font-bold">
             <button onClick={() => setView('module')} className={`px-3 py-1.5 flex items-center gap-1 ${view === 'module' ? 'bg-[#1a3a6b] text-white' : 'bg-white text-gray-600'}`}><BookOpen className="w-3.5 h-3.5" />المقاييس</button>
             <button onClick={() => setView('prof')} className={`px-3 py-1.5 flex items-center gap-1 ${view === 'prof' ? 'bg-[#1a3a6b] text-white' : 'bg-white text-gray-600'}`}><Users className="w-3.5 h-3.5" />الأساتذة</button>
+            <button onClick={() => setView('appeals')} className={`px-3 py-1.5 flex items-center gap-1 ${view === 'appeals' ? 'bg-[#1a3a6b] text-white' : 'bg-white text-gray-600'}`}><Gavel className="w-3.5 h-3.5" />الطعون والطلبات{pendingAp ? <span className="rounded-full bg-[#c9a227] text-[#3b2a00] px-1.5 text-[10px]">{pendingAp}</span> : null}</button>
           </div>
           {!isDeptHead && (
             <select value={f.dept} onChange={e => setF({ ...f, dept: e.target.value, level: '' })} className="text-sm border border-gray-200 rounded-lg px-2 py-1.5">
@@ -359,6 +368,99 @@ export default function AssignmentBoard({ department, isDeptHead, isSuper, isVdp
         );
       })}
       {view === 'module' && !shown.length && <p className="text-center text-gray-400 py-8 text-sm">لا مقاييس بهذه الفلاتر</p>}
+
+
+      {/* الطعون والطلبات */}
+      {view === 'appeals' && ap && (() => {
+        const wishName = (pid: string, o: number) => {
+          const w = (M.wishesBy.get(pid) || []).find((x: any) => x.wish_order === o);
+          return w ? `${M.modById.get(w.module_id)?.name_ar || '—'} (${w.teaching_type === LEC ? 'محاضرة' : 'أ.م'})` : `الرغبة ${o}`;
+        };
+        const asgName = (id: string) => { const a = d.asg.find((x: any) => x.id === id); return a ? `${M.modById.get(a.module_id)?.name_ar || '—'} — ${a.teaching_type === LEC ? `المجموعة ${a.section_number}` : `الفوج ${a.group_number}`}` : '—'; };
+        const openProf = (name: string) => { setView('module'); setF({ ...f, q: name, state: '', type: '', level: '' }); };
+        async function saveState(open: boolean) {
+          setBusy(true);
+          const { data, error } = await supabase.rpc('asg_appeals_set', { p_semester: sem, p_open: open, p_deadline: dl ? new Date(dl).toISOString() : (apState?.deadline || null) });
+          setBusy(false);
+          if (error) setMsg({ ok: false, t: error.message }); else { setApState(data); setMsg({ ok: true, t: open ? 'فُتحت الطعون.' : 'أُغلقت الطعون.' }); }
+        }
+        async function answer(id: string, status: string) {
+          setBusy(true);
+          const { error } = await supabase.rpc('asg_appeal_reply', { p_id: id, p_status: status, p_reply: reply[id] || '' });
+          setBusy(false); if (error) setMsg({ ok: false, t: error.message }); load();
+        }
+        async function decide(id: string, accept: boolean, s?: Slot) {
+          setBusy(true);
+          const { error } = await supabase.rpc('asg_request_decide', { p_id: id, p_accept: accept, p_section: s?.section ?? null, p_group: s?.group ?? null });
+          setBusy(false); if (error) setMsg({ ok: false, t: error.message }); load();
+        }
+        const stCls = (st: string) => st === 'مقبول' ? 'bg-green-100 text-green-800' : st === 'مرفوض' ? 'bg-red-100 text-red-800' : 'bg-amber-100 text-amber-800';
+        return (
+          <div className="space-y-3">
+            <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-4 flex flex-wrap items-center gap-2">
+              <p className="basis-full sm:basis-auto sm:flex-1 text-sm"><b className="text-[#1a3a6b]">الطعون:</b> {apState?.open ? 'مفتوحة' : 'مغلقة'}
+                {apState?.deadline ? (() => { const x = new Date(apState.deadline); const p = (n: number) => String(n).padStart(2, '0'); return ` — الأجل ${p(x.getDate())}/${p(x.getMonth() + 1)} على ${p(x.getHours())}:${p(x.getMinutes())}`; })() : ''}</p>
+              {canAnnounce && (
+                <>
+                  <input type="datetime-local" value={dl} onChange={e => setDl(e.target.value)} className="text-sm border border-gray-200 rounded-lg px-2 py-1.5" aria-label="أجل الطعون" />
+                  <button disabled={busy} onClick={() => saveState(true)} className="text-xs font-bold rounded-lg px-3 py-1.5 bg-[#1a3a6b] text-white">{apState?.open ? 'تحديث الأجل' : 'فتح الطعون'}</button>
+                  {apState?.open && <button disabled={busy} onClick={() => saveState(false)} className="text-xs font-bold rounded-lg px-3 py-1.5 border border-red-200 text-red-600">غلق</button>}
+                </>
+              )}
+            </div>
+
+            <p className="text-xs font-bold text-gray-600 px-1">الطعون ({ap.appeals.length})</p>
+            {ap.appeals.map((a: any) => (
+              <div key={a.id} className="bg-white rounded-2xl border border-gray-200 shadow-sm p-4 space-y-2">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <p className="flex-1 font-bold text-sm text-gray-800">{a.prof}</p>
+                  <span className="text-[11px] rounded-full px-2 py-0.5 bg-gray-100 text-gray-700">{a.type === 'رغبة_غير_ملبّاة' ? 'رغبة غير ملبّاة' : 'خطأ في الإسناد'}</span>
+                  <span className={`text-[11px] font-bold rounded-full px-2 py-0.5 ${stCls(a.status)}`}>{a.status || 'معلّق'}</span>
+                  <button onClick={() => openProf(a.prof)} className="text-[11px] font-bold text-[#1a3a6b]">مقاييسه في اللوحة ←</button>
+                </div>
+                {a.type === 'رغبة_غير_ملبّاة' && a.wish_orders && <p className="text-xs text-gray-600">الرغبات: {a.wish_orders.map((o: number) => wishName(a.professor_id, o)).join('، ')}</p>}
+                {a.type !== 'رغبة_غير_ملبّاة' && a.assignment_ids && <p className="text-xs text-gray-600">المقاييس: {a.assignment_ids.map(asgName).join('، ')}</p>}
+                <p className="text-sm text-gray-800 bg-gray-50 rounded-lg p-2 whitespace-pre-wrap">{a.reason}</p>
+                <p className="text-[11px] text-gray-500">حجمه الحالي: {M.load.get(a.professor_id) || 0} من {M.maxOf(M.prof.get(a.professor_id))} سا</p>
+                {a.status === 'معلّق' || !a.status ? (canDecide && (
+                  <div className="space-y-2">
+                    <textarea value={reply[a.id] || ''} onChange={e => setReply({ ...reply, [a.id]: e.target.value })} rows={2} placeholder="الرد (يراه الأستاذ)" className="w-full text-sm border border-gray-200 rounded-lg px-3 py-2" />
+                    <div className="flex gap-2 flex-wrap">
+                      <button disabled={busy} onClick={() => answer(a.id, 'مقبول')} className="text-xs font-bold rounded-lg px-3 py-1.5 bg-green-700 text-white">قبول (عدّل الإسناد من اللوحة)</button>
+                      <button disabled={busy} onClick={() => answer(a.id, 'مرفوض')} className="text-xs font-bold rounded-lg px-3 py-1.5 border border-red-200 text-red-600">رفض</button>
+                    </div>
+                  </div>
+                )) : a.reply && <p className="text-xs text-gray-600">الرد: {a.reply}</p>}
+              </div>
+            ))}
+            {!ap.appeals.length && <p className="text-sm text-gray-400 px-1">لا طعون</p>}
+
+            <p className="text-xs font-bold text-gray-600 px-1 pt-2">طلبات خانات شاغرة ({ap.requests.length})</p>
+            {ap.requests.map((r: any) => {
+              const u = M.units.find(x => x.key === `${r.module_id}|${r.type}`);
+              const empty = u ? u.slots.filter(s => !s.asg?.professor_id) : [];
+              return (
+                <div key={r.id} className="bg-white rounded-2xl border border-gray-200 shadow-sm p-4 space-y-2">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <p className="flex-1 text-sm"><b>{r.prof}</b> يطلب: {M.modById.get(r.module_id)?.name_ar || '—'} ({r.type === LEC ? 'محاضرة' : 'أعمال موجهة'})</p>
+                    <span className={`text-[11px] font-bold rounded-full px-2 py-0.5 ${stCls(r.status)}`}>{r.status || 'معلّق'}</span>
+                  </div>
+                  <p className="text-[11px] text-gray-500">حجمه الحالي: {M.load.get(r.professor_id) || 0} من {M.maxOf(M.prof.get(r.professor_id))} سا</p>
+                  {(r.status === 'معلّق' || !r.status) && canDecide && u && canEdit(u.module.level) && (
+                    <div className="flex flex-wrap gap-1.5 items-center">
+                      {empty.length ? <><span className="text-[11px] text-gray-600">قبول وإسناد:</span>{empty.map(s => (
+                        <button key={s.key} disabled={busy} onClick={() => decide(r.id, true, s)} className="text-xs font-bold rounded-lg px-3 py-1.5 bg-white border border-[#c9a227] text-[#1a3a6b]">{s.lab}</button>
+                      ))}</> : <span className="text-[11px] text-gray-500">لا خانات شاغرة الآن</span>}
+                      <button disabled={busy} onClick={() => decide(r.id, false)} className="text-xs font-bold rounded-lg px-3 py-1.5 border border-red-200 text-red-600">رفض</button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+            {!ap.requests.length && <p className="text-sm text-gray-400 px-1">لا طلبات</p>}
+          </div>
+        );
+      })()}
 
       {/* الأساتذة */}
       {view === 'prof' && (
