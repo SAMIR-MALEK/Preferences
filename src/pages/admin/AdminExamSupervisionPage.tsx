@@ -942,21 +942,37 @@ export default function AdminExamSupervisionPage() {
                     && (!isVac(p) || chose(p))
                     && (!replace.q.trim() || norm(`${p.last_name} ${p.first_name}`).includes(norm(replace.q))))
                   .sort((a, b) => Number(!isVac(a)) - Number(!isVac(b)) || (cnt.get(a.id) || 0) - (cnt.get(b.id) || 0));
-                const vac = list.filter(p => isVac(p)), perm = list.filter(p => !isVac(p)).slice(0, 40);
-                const row = (p: any) => (
-                  <button key={p.id} disabled={busy} onClick={() => replace.sup.professor_id ? doReplace(replace.sup, p.id) : doAdd(replace.sup, p.id)} className="w-full flex justify-between px-2 py-1.5 text-sm hover:bg-gray-50">
-                    <span>{p.last_name} {p.first_name}</span><span className="text-xs text-gray-400">{cnt.get(p.id) || 0} يوم</span>
+                const vac = list.filter(p => isVac(p));
+                // الدائمون: من يكمل يومه أولا، ثم من حصصه أقل من المطلوب؛ المكتملون لا يظهرون إلا بالبحث (مع تنبيه)
+                const fr = new Map(fairness.map(f => [f.id, f]));
+                const total = (id: string) => { const f = fr.get(id); return f ? f.sup + f.lead : 0; };
+                const target = (id: string) => heads.has(id) ? 9 : 15;
+                const onDay = (id: string) => sups.some(s => s.professor_id === id && s.exam_date === replace.sup.exam_date);
+                const perms = list.filter(p => !isVac(p));
+                const completeDay = perms.filter(p => onDay(p.id));
+                const under = perms.filter(p => !onDay(p.id) && total(p.id) < target(p.id)).sort((a, b) => total(a.id) - total(b.id));
+                const full = replace.q.trim() ? perms.filter(p => !onDay(p.id) && total(p.id) >= target(p.id)) : [];
+                const row = (p: any, warn = false) => (
+                  <button key={p.id} disabled={busy} onClick={() => { if (warn && !window.confirm(`${p.last_name} ${p.first_name} مكتمل (${total(p.id)} حصة) — إضافته تتجاوز المطلوب. متابعة؟`)) return; replace.sup.professor_id ? doReplace(replace.sup, p.id) : doAdd(replace.sup, p.id); }} className="w-full flex justify-between px-2 py-1.5 text-sm hover:bg-gray-50">
+                    <span>{p.last_name} {p.first_name}</span>
+                    <span className={`text-xs ${warn ? 'text-red-600 font-bold' : 'text-gray-400'}`} dir="ltr">{isVac(p) ? `${cnt.get(p.id) || 0} يوم` : `${total(p.id)}/${target(p.id)}`}</span>
                   </button>
                 );
                 return (<>
                   <p className="text-[11px] font-bold text-amber-700 bg-amber-50 px-2 py-1">مؤقتون اختاروا هذه الفترة ولم يُكلَّفوا فيها ({vac.length})</p>
-                  {vac.length ? vac.map(row) : <p className="text-xs text-gray-400 px-2 py-2">لا مؤقت متاح في هذه الفترة.</p>}
-                  <p className="text-[11px] font-bold text-[#1a3a6b] bg-blue-50 px-2 py-1">أساتذة دائمون (من الأقل حراسة)</p>
-                  {perm.map(row)}
+                  {vac.length ? vac.map(p => row(p)) : <p className="text-xs text-gray-400 px-2 py-2">لا مؤقت متاح في هذه الفترة.</p>}
+                  <p className="text-[11px] font-bold text-green-800 bg-green-50 px-2 py-1">دائمون حاضرون هذا اليوم في فترة أخرى — يكتمل يومهم ({completeDay.length})</p>
+                  {completeDay.length ? completeDay.map(p => row(p)) : <p className="text-xs text-gray-400 px-2 py-2">لا أحد.</p>}
+                  <p className="text-[11px] font-bold text-[#1a3a6b] bg-blue-50 px-2 py-1">دائمون حصصهم أقل من المطلوب ({under.length})</p>
+                  {under.length ? under.map(p => row(p)) : <p className="text-xs text-gray-400 px-2 py-2">لا أحد — كل الدائمين مكتملون.</p>}
+                  {full.length > 0 && <>
+                    <p className="text-[11px] font-bold text-red-700 bg-red-50 px-2 py-1">دائمون مكتملون — إضافتهم تتجاوز المطلوب</p>
+                    {full.map(p => row(p, true))}
+                  </>}
                 </>);
               })()}
             </div>
-            <p className="text-[11px] text-gray-400">لا يظهر المكلفون في نفس الفترة ولا المعفون، ولا المؤقت الذي لم يختر هذه الفترة.</p>
+            <p className="text-[11px] text-gray-400">لا يظهر المكلفون في نفس الفترة ولا المعفون، ولا المؤقت الذي لم يختر هذه الفترة. الدائم المكتمل لا يظهر إلا بالبحث باسمه.{replace.sup.professor_id && !isVac(profById.get(replace.sup.professor_id)) ? ' تنبيه: نزع هذا الدائم يُنقص يومه فترة.' : ''}</p>
           </div>
         </div>
       )}
