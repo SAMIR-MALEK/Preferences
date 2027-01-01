@@ -381,7 +381,7 @@ export default function AdminDashboard() {
         {!isStaff && tab === 'specialties' && <AdminSpecialtiesPage />}
         {!isStaff && tab === 'wishes'     && <AdminWishesViewerPage allowedLevelCodes={allowedLevelCodes} />}
         {!isDeptHead && tab === 'assignment' && <AdminAssignmentPage />}
-        {!isStaff && tab === 'board'      && <AssignmentBoard department={isDeptHead ? (department || null) : null} isDeptHead={isDeptHead} isSuper={isSuperAdmin} />}
+        {!isStaff && tab === 'board'      && <AssignmentBoard department={isDeptHead ? (department || null) : null} isDeptHead={isDeptHead} isSuper={isSuperAdmin} isVdp={/^vdp/i.test(String(user?.admin?.username || ''))} />}
         {!isStaff && !isDeptHead && tab === 'boardold' && <AdminAssignmentBoardPage />}
         {tab === 'rooms'      && <AdminRoomsPage />}
         {tab === 'schedule'   && <AdminSchedulePage />}
