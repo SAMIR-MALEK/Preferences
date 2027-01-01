@@ -4,9 +4,10 @@ import { useRef } from 'react';
 import { toArabicNum } from '../../lib/utils';
 import type { Professor } from '../../types';
 import { CheckCircle, AlertCircle, Clock, Plus, Send, X } from 'lucide-react';
-import { ctx } from '../../lib/academicContext';
+import { ctx, semName } from '../../lib/academicContext';
 
-const SEMESTER = 1;
+// السداسي الذي يُحضَّر (تُعلن نتائج إسناده)
+const SEM = () => ctx.prep;
 
 interface AssignedModule {
   module_id: string;
@@ -89,7 +90,7 @@ export default function AssignmentResults({ prof }: Props) {
       .select('module_id, teaching_type, weekly_hours, wish_order_satisfied, section_number, group_number, module:modules(name_ar, level:levels(name_ar))')
       .eq('professor_id', prof.id)
       .eq('academic_year', ctx.year)
-      .eq('semester', SEMESTER)
+      .eq('semester', SEM())
       .eq('status', 'نهائي');
 
     if (assignments) {
@@ -111,7 +112,7 @@ export default function AssignmentResults({ prof }: Props) {
       .select('wish_order, module_id, teaching_type, module:modules(name_ar, level:levels(name_ar))')
       .eq('professor_id', prof.id)
       .eq('academic_year', ctx.year)
-      .eq('semester', SEMESTER)
+      .eq('semester', SEM())
       .order('wish_order');
 
     if (wishes && assignments) {
@@ -130,13 +131,13 @@ export default function AssignmentResults({ prof }: Props) {
 
     // الـ slots الفارغة المتاحة
     const [{ data: allSlots }, { data: levelSemesters }] = await Promise.all([
-      supabase.from('modules').select('id, name_ar, level_id, has_lectures, has_td, weekly_sessions, level:levels(name_ar)').eq('semester', SEMESTER).eq('is_active', true),
-      supabase.from('level_semesters').select('level_id, num_sections, num_groups').eq('semester', SEMESTER),
+      supabase.from('modules').select('id, name_ar, level_id, has_lectures, has_td, weekly_sessions, level:levels(name_ar)').eq('semester', SEM()).eq('is_active', true),
+      supabase.from('level_semesters').select('level_id, num_sections, num_groups').eq('semester', SEM()),
     ]);
     const lsMap = new Map((levelSemesters || []).map((ls: any) => [ls.level_id, ls]));
 
     const { data: filledAssignments } = await supabase
-      .rpc('filled_assignment_keys', { p_year: ctx.year, p_semester: SEMESTER });
+      .rpc('filled_assignment_keys', { p_year: ctx.year, p_semester: SEM() });
 
     if (allSlots && filledAssignments) {
       // المحاضرات الشاغرة (مجموعة واحدة على الأقل بدون أستاذ)
@@ -189,7 +190,7 @@ export default function AssignmentResults({ prof }: Props) {
       .select('module_id')
       .eq('professor_id', prof.id)
       .eq('academic_year', ctx.year)
-      .eq('semester', SEMESTER);
+      .eq('semester', SEM());
     if (reqs) setExistingRequests(reqs.map((r: any) => r.module_id));
 
     // تحميل الطعون المرسلة
@@ -204,7 +205,7 @@ export default function AssignmentResults({ prof }: Props) {
       .select('id, appeal_type, wish_order, module_id, reason, status, admin_reply, assignment_id')
       .eq('professor_id', prof.id)
       .eq('academic_year', ctx.year)
-      .eq('semester', SEMESTER)
+      .eq('semester', SEM())
       .order('created_at', { ascending: false });
     if (appealsData) setAppeals(appealsData as Appeal[]);
 
@@ -244,7 +245,7 @@ export default function AssignmentResults({ prof }: Props) {
     const toInsert: any = {
       professor_id: prof.id,
       academic_year: ctx.year,
-      semester: SEMESTER,
+      semester: SEM(),
       appeal_type: appealType,
       reason: appealReason,
       // نخزن الاختيارات كـ JSON في حقل الشرح مع الأسباب
@@ -298,7 +299,7 @@ export default function AssignmentResults({ prof }: Props) {
       module_id: s.module_id,
       level_id: s.level_id,
       academic_year: ctx.year,
-      semester: SEMESTER,
+      semester: SEM(),
       teaching_type: s.teaching_type,
       weekly_hours: s.weekly_hours,
       status: 'معلّق',
@@ -325,15 +326,15 @@ export default function AssignmentResults({ prof }: Props) {
     <div className="bg-amber-50 border border-amber-200 rounded-2xl p-6 text-center">
       <Clock className="w-10 h-10 text-amber-500 mx-auto mb-3" />
       <p className="font-bold text-amber-800">نتائج الإسناد النهائية لم تُنشر بعد</p>
-      <p className="text-amber-600 text-sm mt-1">ستُعلَم فور نشر الإدارة لنتائج إسناد مقاييس السداسي الأول</p>
+      <p className="text-amber-600 text-sm mt-1">ستُعلَم فور نشر الإدارة لنتائج إسناد مقاييس السداسي {semName(SEM())}</p>
     </div>
   );
 
   return (
     <div className="space-y-5" dir="rtl">
       <div>
-        <h3 className="font-display font-bold text-gray-900 text-lg">النتائج بعد دراسة الطعون — إسناد مقاييس السداسي الأول</h3>
-        <p className="text-gray-500 text-sm mt-0.5">الإسناد النهائي لمقاييس السداسي الأول</p>
+        <h3 className="font-display font-bold text-gray-900 text-lg">النتائج بعد دراسة الطعون — إسناد مقاييس السداسي {semName(SEM())}</h3>
+        <p className="text-gray-500 text-sm mt-0.5">الإسناد النهائي لمقاييس السداسي {semName(SEM())}</p>
       </div>
 
       {/* الحجم الساعي */}
