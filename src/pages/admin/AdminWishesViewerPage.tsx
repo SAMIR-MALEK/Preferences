@@ -28,7 +28,7 @@ interface WishFull extends Wish {
   level?: Level;
 }
 
-type ViewMode = 'by_prof' | 'by_module' | 'table' | 'conflicts' | 'stats';
+type ViewMode = 'late' | 'by_prof' | 'by_module' | 'table' | 'conflicts' | 'stats';
 
 const RANK_SCORE: Record<string, number> = {
   'أستاذ التعليم العالي': 5,
@@ -47,8 +47,13 @@ export default function AdminWishesViewerPage({ allowedLevelCodes }: WishesViewe
   const [professors, setProfessors] = useState<Professor[]>([]);
   const [levelSemesters, setLevelSemesters] = useState<{level_id: string; semester: number; num_sections: number; num_groups: number}[]>([]);
   const [loading, setLoading] = useState(true);
-  const [viewMode, setViewMode] = useState<ViewMode>('by_prof');
-  const [semFilter, setSemFilter] = useState<0|1|2>(0);
+  const [viewMode, setViewMode] = useState<ViewMode>('late');
+  const [semFilter] = useState<0|1|2>(2);   // السداسي الثاني فقط
+  const [exemptIds, setExemptIds] = useState<Set<string>>(new Set());
+  const [s2Modules, setS2Modules] = useState<any[]>([]);
+  const [lateQ, setLateQ] = useState('');
+  const [lateRank, setLateRank] = useState('');
+  const [copied, setCopied] = useState(false);
   const [typeFilter, setTypeFilter] = useState('');
   const [rankFilter, setRankFilter] = useState('');
   const [lockFilter, setLockFilter] = useState('all');
@@ -60,14 +65,19 @@ export default function AdminWishesViewerPage({ allowedLevelCodes }: WishesViewe
 
   async function loadData() {
     setLoading(true);
-    const [{ data: ws }, { data: profs }, { data: ls }] = await Promise.all([
+    // السداسي الثاني وحده
+    const [{ data: ws }, { data: profs }, { data: ls }, { data: ex }, { data: mods }] = await Promise.all([
       supabase.from('wishes')
         .select(`*, professor:professors(*), module:modules(*), level:levels(*)`)
-        .eq('academic_year', '2026-2027')
+        .eq('academic_year', '2026-2027').eq('semester', 2)
         .order('wish_order'),
       supabase.from('professors').select('*').eq('is_active', true),
-      supabase.from('level_semesters').select('level_id, semester, num_sections, num_groups'),
+      supabase.from('level_semesters').select('level_id, semester, num_sections, num_groups').eq('semester', 2),
+      supabase.rpc('thesis_exempt_ids'),
+      supabase.from('modules').select('*, level:levels(*)').eq('semester', 2).eq('is_active', true),
     ]);
+    setExemptIds(new Set((ex as string[] | null) || []));
+    setS2Modules(((mods || []) as any[]).filter(m => !allowedLevelCodes || (m.level?.code && allowedLevelCodes.includes(m.level.code))));
     if (ws) {
       const filteredWs = allowedLevelCodes
         ? ws.filter((w: WishFull) => w.level?.code && allowedLevelCodes.includes(w.level.code))
@@ -190,8 +200,45 @@ export default function AdminWishesViewerPage({ allowedLevelCodes }: WishesViewe
     </div>
   );
 
-  const lockedProfs = professors.filter(p => p.wishes_locked_s2).length;
-  const pendingProfs = professors.filter(p => !p.wishes_locked_s2 && wishes.some(w => w.professor_id === p.id)).length;
+  // المطالبون برغبات السداسي الثاني: الدائمون النشطون، دون المحالين على الاستيداع
+  const required = professors.filter(p => !(p.username || '').toUpperCase().startsWith('V') && !exemptIds.has(p.id));
+  const wishCount = (id: string) => wishes.filter(w => w.professor_id === id).length;
+  const lastWish = (id: string) => wishes.filter(w => w.professor_id === id).map(w => w.created_at).sort().pop();
+  const lockedProfs = required.filter(p => p.wishes_locked_s2).length;
+  const pendingList = required.filter(p => !p.wishes_locked_s2 && wishCount(p.id) > 0);
+  const notStarted = required.filter(p => !p.wishes_locked_s2 && wishCount(p.id) === 0);
+  const pendingProfs = pendingList.length;
+  const donePct = required.length ? Math.round(lockedProfs * 100 / required.length) : 0;
+  const lateFilter = (p: Professor) => (!lateRank || p.rank === lateRank) && (!lateQ.trim() || `${p.last_name} ${p.first_name}`.includes(lateQ.trim()));
+  const byName = (a: Professor, b: Professor) => `${a.last_name} ${a.first_name}`.localeCompare(`${b.last_name} ${b.first_name}`, 'ar');
+  const lateRows = [...notStarted.map(p => ({ p, st: 'لم يبدأ' })), ...pendingList.map(p => ({ p, st: 'بدأ ولم يُقفل' }))]
+    .filter(x => lateFilter(x.p)).sort((a, b) => byName(a.p, b.p));
+  function exportLate() {
+    exportCSV([['الأستاذ', 'الرتبة', 'التخصص', 'الحالة', 'عدد الرغبات', 'آخر رغبة', 'الهاتف', 'البريد'],
+      ...lateRows.map(({ p, st }) => [`${p.last_name} ${p.first_name}`, p.rank, p.degree_speciality || '', st, wishCount(p.id),
+        lastWish(p.id)?.slice(0, 10) || '', p.phone || '', p.email || ''])], 'المتأخرون_رغبات_السداسي_الثاني.csv');
+  }
+  function printLate() {
+    const w = window.open('', '_blank'); if (!w) return;
+    const esc = (x: unknown) => String(x ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
+    const table = (title: string, list: Professor[]) => list.length ? `<h2>${title} (${list.length})</h2><table><thead><tr><th style="width:5%">الرقم</th><th>الأستاذ</th><th style="width:22%">الرتبة</th><th style="width:10%">الرغبات</th><th style="width:18%">الهاتف</th></tr></thead><tbody>${list.map((p, i) => `<tr><td style="text-align:center">${i + 1}</td><td>${esc(p.last_name)} ${esc(p.first_name)}</td><td>${esc(p.rank)}</td><td style="text-align:center">${wishCount(p.id)}</td><td dir="ltr">${esc(p.phone)}</td></tr>`).join('')}</tbody></table>` : '';
+    w.document.write(`<!DOCTYPE html><html dir="rtl" lang="ar"><head><meta charset="UTF-8"><title>رغبات السداسي الثاني</title><style>@page{size:A4;margin:14mm}body{font-family:Arial,sans-serif;direction:rtl;font-size:12px}.h{text-align:center;font-weight:bold;line-height:1.6;border-bottom:2px solid #000;padding-bottom:6px}h1{text-align:center;font-size:17px}h2{font-size:14px;background:#eee;padding:4px 6px;margin:14px 0 4px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #000;padding:5px}th{background:#e5e5e5}</style></head><body>
+      <div class="h">جامعة محمد البشير الإبراهيمي — برج بوعريريج<br>كلية الحقوق والعلوم السياسية</div>
+      <h1>الأساتذة الذين لم يُكملوا رغبات السداسي الثاني — 2026/2027</h1>
+      <p style="text-align:center">المطالبون: ${required.length} — أقفلوا: ${lockedProfs} (${donePct}%) — بدأوا ولم يُقفلوا: ${pendingList.length} — لم يبدأوا: ${notStarted.length}</p>
+      ${table('لم يسجلوا أي رغبة', notStarted.filter(lateFilter).sort(byName))}${table('بدأوا ولم يُقفلوا', pendingList.filter(lateFilter).sort(byName))}
+      <script>window.onload=function(){window.print();}<\/script></body></html>`);
+    w.document.close();
+  }
+  async function copyEmails() {
+    const em = lateRows.map(x => x.p.email).filter(Boolean).join(', ');
+    try { await navigator.clipboard.writeText(em); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* */ }
+  }
+  // تغطية المقاييس: مقاييس السداسي الثاني بلا أي رغبة
+  const uncovered = s2Modules.flatMap((m: any) => [
+    ...(m.has_lectures ? [{ m, type: 'محاضرة' }] : []), ...(m.has_td ? [{ m, type: 'أعمال موجهة' }] : []),
+  ]).filter(x => !wishes.some(w => w.module_id === x.m.id && w.teaching_type === x.type))
+    .sort((a, b) => (a.m.level?.name_ar || '').localeCompare(b.m.level?.name_ar || '', 'ar') || a.m.name_ar.localeCompare(b.m.name_ar, 'ar'));
 
   function exportFull() {
     const header = ['الأستاذ','الرتبة','التخصص','السداسي','رقم الرغبة','المستوى','المقياس','نوع التدريس','الساعات','درّسه سابقاً','السنوات','حالة الأستاذ'];
@@ -278,7 +325,7 @@ export default function AdminWishesViewerPage({ allowedLevelCodes }: WishesViewe
         <div>
           <h2 className="font-display font-bold text-gray-900 text-xl">استعراض الرغبات الخام</h2>
           <p className="text-gray-500 text-sm mt-1">
-            {toArabicNum(wishes.length)} رغبة · {toArabicNum(filtered.length)} مطابق للفلاتر ·
+            السداسي الثاني فقط · {toArabicNum(wishes.length)} رغبة · {toArabicNum(filtered.length)} مطابق للفلاتر ·
             <span className="text-amber-600 font-semibold"> قبل أي إسناد أو خوارزمية</span>
           </p>
         </div>
@@ -303,11 +350,11 @@ export default function AdminWishesViewerPage({ allowedLevelCodes }: WishesViewe
       {/* Stats bar */}
       <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
         {[
-          { l: 'إجمالي الرغبات', v: wishes.length, c: '#1a3a6b', bg: 'rgba(26,58,107,.08)', i: Star },
-          { l: 'أساتذة سجّلوا', v: new Set(wishes.map(w=>w.professor_id)).size, c: '#059669', bg: 'rgba(5,150,105,.08)', i: Users },
-          { l: 'أكملوا ومقفلون', v: lockedProfs, c: '#d97706', bg: 'rgba(217,119,6,.08)', i: CheckCircle },
-          { l: 'قيد الإدخال', v: pendingProfs, c: '#7c3aed', bg: 'rgba(124,58,237,.08)', i: Clock },
-          { l: 'تصادمات محتملة', v: conflicts.length, c: '#dc2626', bg: 'rgba(220,38,38,.07)', i: AlertTriangle, action: () => setViewMode('conflicts') },
+          { l: 'المطالبون (الدائمون)', v: required.length, c: '#1a3a6b', bg: 'rgba(26,58,107,.08)', i: Users },
+          { l: 'أرسلوا وأقفلوا', v: lockedProfs, c: '#059669', bg: 'rgba(5,150,105,.08)', i: CheckCircle },
+          { l: 'بدأوا ولم يُقفلوا', v: pendingProfs, c: '#d97706', bg: 'rgba(217,119,6,.08)', i: Clock, action: () => setViewMode('late') },
+          { l: 'لم يسجلوا شيئا', v: notStarted.length, c: '#dc2626', bg: 'rgba(220,38,38,.07)', i: AlertTriangle, action: () => setViewMode('late') },
+          { l: 'إجمالي الرغبات', v: wishes.length, c: '#7c3aed', bg: 'rgba(124,58,237,.08)', i: Star },
         ].map(s => {
           const Icon = s.i;
           return (
@@ -329,12 +376,22 @@ export default function AdminWishesViewerPage({ allowedLevelCodes }: WishesViewe
         })}
       </div>
 
+      <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-3">
+        <div className="flex justify-between text-xs mb-1.5"><span className="font-bold text-gray-700">نسبة الإنجاز: {donePct}% ({lockedProfs} من {required.length})</span>
+          <span className="text-gray-400">المحالون على الاستيداع والمؤقتون غير معنيين</span></div>
+        <div className="h-2.5 bg-gray-100 rounded-full overflow-hidden flex">
+          <div className="h-full bg-green-600" style={{ width: `${donePct}%` }} />
+          <div className="h-full bg-amber-400" style={{ width: `${required.length ? pendingProfs * 100 / required.length : 0}%` }} />
+        </div>
+      </div>
+
       {/* Tabs + Filters */}
       <div className="space-y-3">
         <div className="flex gap-2 bg-white rounded-xl p-1 border border-gray-100 shadow-sm w-fit flex-wrap">
           {[
+            { id: 'late', l: 'المتأخرون', i: Clock, badge: notStarted.length + pendingProfs },
             { id: 'by_prof', l: 'حسب الأستاذ', i: Users },
-            { id: 'by_module', l: 'حسب المقياس', i: BookOpen },
+            { id: 'by_module', l: 'حسب المقياس', i: BookOpen, badge: uncovered.length },
             { id: 'table', l: 'جدول كامل', i: Filter },
             { id: 'conflicts', l: 'التصادمات', i: AlertTriangle, badge: conflicts.length },
             { id: 'stats', l: 'إحصاءات', i: BarChart2 },
@@ -365,7 +422,6 @@ export default function AdminWishesViewerPage({ allowedLevelCodes }: WishesViewe
               className="w-full border border-gray-200 rounded-xl pr-10 pl-4 py-2.5 text-sm focus:outline-none bg-white" />
           </div>
           {[
-            { val: semFilter, set: (v: any) => setSemFilter((v === '0' ? 0 : parseInt(v)) as 0|1|2), opts: [['كل السداسيات','0'],['السداسي الأول','1'],['السداسي الثاني','2']] },
             { val: typeFilter, set: setTypeFilter, opts: [['كل الأنواع',''],['محاضرة','محاضرة'],['أعمال موجهة','أعمال موجهة']] },
             { val: rankFilter, set: setRankFilter, opts: [['كل الرتب',''],['أستاذ التعليم العالي','أستاذ التعليم العالي'],['أستاذ محاضر - أ','أستاذ محاضر - أ'],['أستاذ محاضر - ب','أستاذ محاضر - ب'],['أستاذ مساعد - أ','أستاذ مساعد - أ'],['أستاذ مساعد - ب','أستاذ مساعد - ب']] },
             { val: lockFilter, set: setLockFilter, opts: [['كل الحالات','all'],['مقفل ✓','locked'],['قيد الإدخال','pending']] },
@@ -378,12 +434,54 @@ export default function AdminWishesViewerPage({ allowedLevelCodes }: WishesViewe
         </div>
       </div>
 
+      {/* VIEW: المتأخرون */}
+      {viewMode === 'late' && (
+        <div className="space-y-3">
+          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-3 flex items-center gap-2 flex-wrap">
+            <input value={lateQ} onChange={e => setLateQ(e.target.value)} placeholder="بحث بالاسم" className="border border-gray-200 rounded-lg px-3 py-1.5 text-sm w-44" />
+            <select value={lateRank} onChange={e => setLateRank(e.target.value)} className="border border-gray-200 rounded-lg px-2 py-1.5 text-sm bg-white">
+              <option value="">كل الرتب</option>{Object.keys(RANK_SCORE).map(r => <option key={r} value={r}>{r}</option>)}
+            </select>
+            <div className="flex gap-2 mr-auto">
+              <button onClick={exportLate} className="flex items-center gap-1 bg-green-700 text-white px-3 py-1.5 rounded-lg text-xs font-bold"><Download className="w-3.5 h-3.5" />Excel</button>
+              <button onClick={printLate} className="flex items-center gap-1 bg-[#1a3a6b] text-white px-3 py-1.5 rounded-lg text-xs font-bold">طباعة للتعليق</button>
+              <button onClick={copyEmails} className="flex items-center gap-1 border border-gray-200 bg-white px-3 py-1.5 rounded-lg text-xs font-bold text-gray-700">{copied ? '✓ نُسخت' : 'نسخ البريد'}</button>
+            </div>
+          </div>
+          {[{ t: 'لم يسجلوا أي رغبة', list: notStarted, col: '#dc2626' }, { t: 'بدأوا ولم يُقفلوا', list: pendingList, col: '#d97706' }].map(({ t, list, col }) => {
+            const rows = list.filter(lateFilter).sort(byName);
+            return (
+              <div key={t} className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+                <p className="px-4 py-2.5 border-b border-gray-100 font-bold text-sm" style={{ color: col }}>{t} ({rows.length})</p>
+                {!rows.length ? <p className="px-4 py-4 text-xs text-gray-400">لا أحد</p> : (
+                  <div className="overflow-x-auto"><table className="w-full text-sm">
+                    <thead className="bg-gray-50 text-xs text-gray-500"><tr>
+                      <th className="px-3 py-2 text-right w-10">#</th><th className="px-3 py-2 text-right">الأستاذ</th><th className="px-3 py-2 text-right">الرتبة</th>
+                      <th className="px-3 py-2 text-center">الرغبات</th><th className="px-3 py-2 text-right">آخر رغبة</th><th className="px-3 py-2 text-right">الهاتف</th><th className="px-3 py-2 text-right">البريد</th>
+                    </tr></thead>
+                    <tbody className="divide-y divide-gray-50">{rows.map((p, i) => (
+                      <tr key={p.id}>
+                        <td className="px-3 py-2 text-xs text-gray-400">{i + 1}</td>
+                        <td className="px-3 py-2 font-bold text-gray-800">{p.last_name} {p.first_name}<span className="block text-[11px] font-normal text-gray-400">{p.degree_speciality}</span></td>
+                        <td className="px-3 py-2 text-xs">{p.rank}</td>
+                        <td className="px-3 py-2 text-center text-xs font-bold">{wishCount(p.id)}</td>
+                        <td className="px-3 py-2 text-xs text-gray-500">{lastWish(p.id)?.slice(0, 10) || '—'}</td>
+                        <td className="px-3 py-2 text-xs" dir="ltr">{p.phone ? <a href={`tel:${p.phone}`} className="text-[#1a3a6b] underline">{p.phone}</a> : '—'}</td>
+                        <td className="px-3 py-2 text-xs" dir="ltr">{p.email || '—'}</td>
+                      </tr>))}</tbody>
+                  </table></div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
       {/* VIEW: حسب الأستاذ */}
       {viewMode === 'by_prof' && (
         <div className="space-y-3">
           {profGroups.map(prof => {
             const profWishes = filtered.filter(w => w.professor_id === prof.id);
-            const s1 = profWishes.filter(w => w.semester === 1).sort((a,b) => a.wish_order - b.wish_order);
             const s2 = profWishes.filter(w => w.semester === 2).sort((a,b) => a.wish_order - b.wish_order);
             const isExp = expandedProf === prof.id;
             const totalH = profWishes.reduce((a, w) => a + (w.teaching_type === 'محاضرة' ? 2.25 : 1.5), 0);
@@ -404,9 +502,7 @@ export default function AdminWishesViewerPage({ allowedLevelCodes }: WishesViewe
                       </span>
                     </div>
                     <div className="flex gap-4 text-xs text-gray-500 flex-wrap">
-                      <span>{toArabicNum(profWishes.length)} رغبة إجمالاً</span>
-                      <span>سداسي1: <strong className="text-[#1a3a6b]">{toArabicNum(s1.length)}</strong></span>
-                      <span>سداسي2: <strong className="text-[#c9a227]">{toArabicNum(s2.length)}</strong></span>
+                      <span>{toArabicNum(profWishes.length)} رغبة</span>
                       <span>ساعات محتملة: <strong>{toArabicFixed(totalH)}س</strong></span>
                     </div>
                   </div>
@@ -414,9 +510,9 @@ export default function AdminWishesViewerPage({ allowedLevelCodes }: WishesViewe
                 </button>
                 {isExp && (
                   <div className="border-t border-gray-100 p-4">
-                    {[{ sem: 1, list: s1, col: '#1a3a6b' }, { sem: 2, list: s2, col: '#c9a227' }].map(({ sem, list, col }) =>
+                    {[{ sem: 2, list: s2, col: '#c9a227' }].map(({ sem, list, col }) =>
                       list.length > 0 && (
-                        <div key={sem} className={sem === 1 && s2.length > 0 ? 'mb-5' : ''}>
+                        <div key={sem}>
                           <div className="flex items-center gap-2 mb-3 pb-2 border-b border-gray-100">
                             <span className="w-6 h-6 rounded-lg flex items-center justify-center text-white text-xs font-bold font-display" style={{ background: col }}>{sem}</span>
                             <span className="font-display font-semibold text-gray-800 text-sm">السداسي {sem === 1 ? 'الأول' : 'الثاني'}</span>
@@ -456,6 +552,14 @@ export default function AdminWishesViewerPage({ allowedLevelCodes }: WishesViewe
       {/* VIEW: حسب المقياس */}
       {viewMode === 'by_module' && (
         <div className="space-y-3">
+          {uncovered.length > 0 && (
+            <div className="bg-red-50 border border-red-200 rounded-2xl p-4">
+              <p className="font-bold text-sm text-red-800 mb-2">مقاييس بلا أي رغبة ({uncovered.length}) — ستُسند دون اختيار</p>
+              <div className="flex flex-wrap gap-1.5">
+                {uncovered.map((x, i) => <span key={i} className="text-xs bg-white border border-red-200 rounded-lg px-2 py-1 text-red-800">{x.m.name_ar} · {x.type} <span className="text-red-400">({x.m.level?.name_ar})</span></span>)}
+              </div>
+            </div>
+          )}
           {moduleGroups.map(g => {
             const isExp = expandedMod === g.key;
             const hasConflict = g.ws.some((w1, i) => g.ws.slice(i+1).some(w2 => w1.wish_order === w2.wish_order));
@@ -700,9 +804,9 @@ export default function AdminWishesViewerPage({ allowedLevelCodes }: WishesViewe
 
           <div className="bg-white rounded-2xl p-5 border border-gray-100 shadow-sm">
             <h3 className="font-display font-bold text-gray-800 text-sm mb-4 flex items-center gap-2">
-              <BarChart2 className="w-4 h-4 text-[#6366f1]" /> توزيع حسب السداسي والنوع
+              <BarChart2 className="w-4 h-4 text-[#6366f1]" /> توزيع حسب النوع
             </h3>
-            {[{sem:1,col:'#1a3a6b'},{sem:2,col:'#c9a227'}].map(({sem,col})=>{
+            {[{sem:2,col:'#c9a227'}].map(({sem,col})=>{
               const lect = wishes.filter(w=>w.semester===sem&&w.teaching_type==='محاضرة').length;
               const td = wishes.filter(w=>w.semester===sem&&w.teaching_type==='أعمال موجهة').length;
               return (
@@ -728,15 +832,12 @@ export default function AdminWishesViewerPage({ allowedLevelCodes }: WishesViewe
               <Clock className="w-4 h-4 text-[#059669]" /> حالة التسجيل لكل أستاذ
             </h3>
             <div className="space-y-2">
-              {professors.map(prof => {
+              {required.map(prof => {
                 const count = wishes.filter(w=>w.professor_id===prof.id).length;
-                const s1 = wishes.filter(w=>w.professor_id===prof.id&&w.semester===1).length;
-                const s2 = wishes.filter(w=>w.professor_id===prof.id&&w.semester===2).length;
                 return (
                   <div key={prof.id} className="flex items-center gap-3 py-2 border-b border-gray-50">
                     <div className="w-2 h-2 rounded-full flex-shrink-0" style={{background:prof.wishes_locked_s2?'#22c55e':'#f59e0b'}} />
                     <span className="flex-1 text-sm text-gray-800 font-medium truncate">{prof.last_name} {prof.first_name}</span>
-                    <span className="text-xs text-gray-400">سداسي1:{s1} · سداسي2:{s2}</span>
                     <span className="font-display font-bold text-xs text-[#1a3a6b] w-10 text-center">{count}</span>
                     <span className={`text-xs px-2 py-0.5 rounded-full flex-shrink-0 ${prof.wishes_locked_s2?'bg-green-50 text-green-700':'bg-amber-50 text-amber-700'}`}>
                       {prof.wishes_locked_s2?'✓':'⏳'}
