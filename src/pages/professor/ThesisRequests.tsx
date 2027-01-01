@@ -27,7 +27,7 @@ export default function ThesisRequests() {
     setBusy(id); setErr(''); setOk('');
     const { error } = await supabase.rpc('tm_decide', { p_req: id, p_accept: accept });
     if (error) setErr(error.message.includes('STALE') ? 'خطأ، يجب تحديث الصفحة. تم تحديثها.' : error.message);
-    else setOk(accept ? `قُبلت المذكرة ${team}.` : `رُفض طلب المذكرة ${team}.`);
+    else setOk(accept ? `قُبل الفريق ${team}، وصار عنوانك مذكرته.` : `رُفض طلب الفريق ${team}.`);
     setConfirm(null);
     await load();
     setBusy('');
@@ -72,7 +72,7 @@ export default function ThesisRequests() {
             <div key={r.id} className="bg-gray-50 rounded-xl p-3 space-y-2">
               <div className="flex items-start gap-2">
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-bold">المذكرة {r.team_no}</p>
+                  <p className="text-sm font-bold">الفريق {r.team_no}</p>
                   <p className="text-xs text-gray-600">{(r.members || []).join('، ')}</p>
                   <p className="text-[11px] text-gray-400">{days(r.days)}</p>
                 </div>
@@ -87,7 +87,7 @@ export default function ThesisRequests() {
               </div>
               {confirm && confirm.id === r.id && (
                 <div className={`flex items-center gap-2 flex-wrap rounded-lg px-3 py-2 ${confirm.accept ? 'bg-green-50' : 'bg-red-50'}`}>
-                  <span className="flex-1 text-xs">{confirm.accept ? `تأكيد قبول المذكرة ${r.team_no} لهذا العنوان؟` : `تأكيد رفض طلب المذكرة ${r.team_no}؟`}</span>
+                  <span className="flex-1 text-xs">{confirm.accept ? `تأكيد قبول الفريق ${r.team_no} لهذا العنوان؟` : `تأكيد رفض طلب الفريق ${r.team_no}؟`}</span>
                   <button onClick={() => decide(r.id, confirm.accept, r.team_no)} disabled={busy === r.id}
                     className={`flex items-center gap-1 text-white rounded-lg px-3 py-1.5 text-xs font-bold ${confirm.accept ? 'bg-green-700' : 'bg-red-600'}`}>
                     {busy === r.id && <Loader2 className="w-3 h-3 animate-spin" />}تأكيد</button>
