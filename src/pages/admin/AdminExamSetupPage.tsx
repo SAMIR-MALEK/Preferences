@@ -361,7 +361,7 @@ export default function AdminExamSetupPage() {
                 const over = load[p] > totalExamCap;
                 return (
                   <div key={p} className={`rounded-xl border p-3 text-center ${over ? 'border-red-200 bg-red-50' : 'border-gray-100 bg-gray-50'}`}>
-                    <p className="text-xs text-gray-500">الفترة {p} <span dir="ltr">{periodTime(p)}</span></p>
+                    <p className="text-xs text-gray-500">الفترة {p} <span>{periodTime(p)}</span></p>
                     <p className={`text-lg font-bold ${over ? 'text-red-600' : 'text-gray-800'}`}>{load[p]} طالب</p>
                     {pload && <p className="text-xs text-[#1a3a6b] font-bold">بعد الاقتراح: {pload[p]}</p>}
                   </div>
@@ -540,7 +540,7 @@ export default function AdminExamSetupPage() {
                 {[1, 2, 3].map(p => (
                   <button key={p} onClick={() => savePeriod(level.id, p)} disabled={savingKey === 'period:' + level.id} title={periodTime(p)}
                     className={`px-2 h-8 rounded-lg text-xs font-bold leading-tight ${period === p ? 'bg-[#1a3a6b] text-white' : 'border border-gray-200 text-gray-500'}`}>
-                    {p}<span className="block text-[9px] font-normal" dir="ltr">{periodTime(p)}</span>
+                    {p}<span className="block text-[9px] font-normal">{periodTime(p)}</span>
                   </button>
                 ))}
                 {!period && <span className="text-[11px] text-amber-600">لم تُحدَّد</span>}
