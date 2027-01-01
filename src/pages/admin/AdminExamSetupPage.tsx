@@ -449,7 +449,7 @@ export default function AdminExamSetupPage() {
               <option value="">كل القاعات</option>
               {rooms.filter(r => (r.exam_capacity || 0) > 0).slice().sort((a, b) => a.name.localeCompare(b.name, 'ar', { numeric: true })).map(r => {
                 const uses = Object.entries(roomAssign).filter(([, ids]) => ids.includes(r.id)).length;
-                return <option key={r.id} value={r.id}>{r.name}{r.floor != null ? ` · ط${r.floor}` : ''}{uses ? ` (${uses})` : ' — شاغرة'}</option>;
+                return <option key={r.id} value={r.id}>{r.name}{r.floor != null ? ` · ${r.floor === 0 ? 'أرضي' : `ط${r.floor}`}` : ''}{uses ? ` (${uses})` : ' — شاغرة'}</option>;
               })}
             </select>
             <label className="flex items-center gap-1.5 text-xs text-gray-600 mr-2">
@@ -601,7 +601,7 @@ export default function AdminExamSetupPage() {
                             on ? 'bg-[#c9a227] text-white border-[#c9a227]'
                                : takenElsewhere ? 'bg-gray-50 text-gray-300 border-gray-100 cursor-not-allowed'
                                : 'border-gray-200 text-gray-600'}`}>
-                          {r.name} ({r.exam_capacity ?? '—'} طالبا{r.floor != null ? ` - ط${r.floor}` : ''})
+                          {r.name} ({r.exam_capacity ?? '—'} طالبا{r.floor != null ? ` - ${r.floor === 0 ? 'الطابق الأرضي' : `ط${r.floor}`}` : ''})
                         </button>
                       );
                     })}

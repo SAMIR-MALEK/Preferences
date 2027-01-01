@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../../lib/supabase';
+import { floorName } from '../professor/ProfSupervisionTab';
 import { useAuth } from '../../hooks/useAuth';
 import { escHtml, fmtDay, fetchAll } from '../../lib/attendance';
 import { periodFull, periodTime } from '../../lib/examPeriods';
@@ -335,7 +336,7 @@ export default function AdminExamSupervisionPage() {
           const miss = Math.max(0, needOf(roomById.get(rid)) - reg.length);
           const el = examLine(d, p, rid);
           const fl = roomById.get(rid)?.floor;
-          return `<tr><td><b>${escHtml(roomById.get(rid)?.name)}</b>${fl != null ? ` <span style="font-size:10px">(الطابق ${fl})</span>` : ''}${el ? `<br><span style="font-size:10px">${escHtml(el)}</span>` : ''}</td><td>${[...reg.map(s => escHtml(pname(s.professor_id))), ...Array(miss).fill('<b>؟</b>')].join('، ')}</td><td>${list.filter(s => s.is_leading).map(s => escHtml(pname(s.professor_id))).join('، ')}</td></tr>`;
+          return `<tr><td><b>${escHtml(roomById.get(rid)?.name)}</b>${fl != null ? ` <span style="font-size:10px">(${floorName(fl)})</span>` : ''}${el ? `<br><span style="font-size:10px">${escHtml(el)}</span>` : ''}</td><td>${[...reg.map(s => escHtml(pname(s.professor_id))), ...Array(miss).fill('<b>؟</b>')].join('، ')}</td><td>${list.filter(s => s.is_leading).map(s => escHtml(pname(s.professor_id))).join('، ')}</td></tr>`;
         }).join('')}</tbody></table><p style="margin:4px 0 0"><b>الاحتياط:</b> ${reservesIn(d, p).map(id => escHtml(pname(id))).join('، ') || '—'}</p>`;
       }).join('')}</div>`;
     }).join('');
@@ -566,7 +567,7 @@ export default function AdminExamSupervisionPage() {
                       const regular = list.filter(s => !s.is_leading).sort(permFirst);
                       return (
                         <div key={rid} className="px-4 py-2 flex items-start gap-3 flex-wrap">
-                          <span className="w-56 shrink-0 text-sm font-bold text-gray-800">{roomById.get(rid)?.name}<span className="block text-[10px] font-normal text-gray-400">{roomById.get(rid)?.type}{roomById.get(rid)?.floor != null ? ` · الطابق ${roomById.get(rid)?.floor}` : ''}{roomStu[`${rid}|${p}`] ? ` · ${roomStu[`${rid}|${p}`]} طالب` : ''}</span>
+                          <span className="w-56 shrink-0 text-sm font-bold text-gray-800">{roomById.get(rid)?.name}<span className="block text-[10px] font-normal text-gray-400">{roomById.get(rid)?.type}{roomById.get(rid)?.floor != null ? ` · ${floorName(roomById.get(rid)?.floor)}` : ''}{roomStu[`${rid}|${p}`] ? ` · ${roomStu[`${rid}|${p}`]} طالب` : ''}</span>
                             {examLine(day, p, rid) && <span className="block text-[11px] font-normal text-gray-600 leading-snug">{examLine(day, p, rid)}</span>}</span>
                           <div className="flex-1 flex flex-wrap gap-1.5">
                             {regular.map(s => (
