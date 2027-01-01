@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { supabase } from '../lib/supabase';
 import { studentRpc, setStudentToken, getStudentToken, onStudentSessionExpired } from '../lib/studentRpc';
 import StudentAbsences from './StudentAbsences';
@@ -11,7 +11,7 @@ import StudentDisciplinary, { useDisc } from './StudentDisciplinary';
 import {
   BookOpen, Clock, MapPin, User, LogOut, AlertCircle,
   CheckCircle, XCircle, Upload, Send, ChevronDown, ChevronUp,
-  Calendar, Users, FileText, Bell, UserX, KeyRound, Megaphone, ScrollText, Eye, EyeOff, Shield
+  Calendar, Users, FileText, Bell, UserX, KeyRound, Megaphone, ScrollText, Eye, EyeOff, Shield, GraduationCap, Menu
 } from 'lucide-react';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -559,6 +559,12 @@ export default function StudentPage() {
   const [schedule, setSchedule] = useState<ScheduleEntry[]>([]);
   const [loadingSchedule, setLoadingSchedule] = useState(false);
   const [levelId, setLevelId] = useState('');
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const h = (e: MouseEvent) => { if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false); };
+    document.addEventListener('mousedown', h); return () => document.removeEventListener('mousedown', h);
+  }, []);
   const [activeTab, setActiveTab] = useState<'schedule' | 'info' | 'requests' | 'absences' | 'moodle' | 'rep' | 'thesis' | 'disc' | 'exams'>('schedule');
   const [examsPublished, setExamsPublished] = useState(false);
   const rep = useRep(student);
@@ -689,170 +695,91 @@ export default function StudentPage() {
 
   const isActive = student.sit_ins === 'Validée';
 
-  const tabs = [
+  // التبويبات الرئيسية في الرأس، والباقي في القائمة
+  const mainTabs = [
     { key: 'schedule', label: 'التوقيت', icon: Clock },
-    { key: 'info', label: 'معلوماتي', icon: User },
-    { key: 'requests', label: 'طلباتي', icon: FileText },
-    { key: 'absences', label: 'غياباتي', icon: UserX },
-    { key: 'moodle', label: 'حساباتي', icon: KeyRound },
-  ] as const;
+    ...(examsPublished ? [{ key: 'exams', label: 'امتحاناتي', icon: Calendar }] : []),
+    ...(thesis.visible ? [{ key: 'thesis', label: 'المذكرة', icon: ScrollText }] : []),
+  ] as { key: typeof activeTab; label: string; icon: any }[];
+  const discDone = disc.visible && (disc.data.nominations || []).length > 0;
+  const menuItems = [
+    { key: 'info', label: 'معلوماتي', desc: 'بياناتك الشخصية والجامعية', icon: User, badge: '' },
+    { key: 'requests', label: 'طلباتي', desc: 'طلب تغيير الفوج', icon: FileText, badge: '' },
+    { key: 'absences', label: 'غياباتي', desc: 'غياباتك وتبريراتها', icon: UserX, badge: '' },
+    { key: 'moodle', label: 'حساباتي', desc: 'حسابك في Moodle', icon: KeyRound, badge: '' },
+    ...(rep.data ? [{ key: 'rep', label: rep.data.role === 'ممثل' ? 'ممثل الفوج' : 'نائب ممثل الفوج',
+      desc: !rep.data.phone ? 'سجّل رقم هاتفك (إلزامي)' : rep.pending > 0 ? `${rep.pending} حصة تنتظر تأكيدك` : 'تأكيد الحصص',
+      icon: Megaphone, badge: !rep.data.phone ? '!' : rep.pending > 0 ? String(rep.pending) : '' }] : []),
+    ...(disc.visible ? [{ key: 'disc', label: 'المجالس التأديبية', desc: discDone ? 'ترشحك مسجّل' : disc.data.open ? 'الترشح مفتوح' : 'انتهى أجل الترشح',
+      icon: Shield, badge: !discDone && disc.data.open ? 'جديد' : '' }] : []),
+  ] as { key: typeof activeTab; label: string; desc: string; icon: any; badge: string }[];
+  const inMenu = menuItems.find(m => m.key === activeTab);
+  const menuBadge = menuItems.filter(m => m.badge).length;
 
   return (
-    <div className="min-h-screen bg-gray-50" dir="rtl">
-      {/* Header */}
-      <div className="text-white px-4 pt-6 pb-16" style={{ background: 'linear-gradient(135deg, #0a1628 0%, #0f2040 50%, #0a1628 100%)' }}>
-        <div className="max-w-2xl mx-auto">
-          {/* Platform title */}
-          <div className="flex items-center justify-center gap-2 mb-5 pb-4 border-b border-white/10">
-            <span className="text-xs text-white/40">فضاء الطالب</span>
-            <span className="text-white/20">|</span>
-            <span className="text-sm font-bold" style={{ color: '#c9a227' }}>المنصة البيداغوجية</span>
+    <div className="min-h-screen bg-gray-50 overflow-x-hidden" dir="rtl">
+      {/* الرأس */}
+      <header className="bg-gradient-to-l from-[#0a1628] to-[#1a3a6b] text-white">
+        <div className="max-w-2xl mx-auto px-4 pt-4 flex items-center gap-3">
+          <div className="w-11 h-11 rounded-full bg-[#c9a227] text-[#16213a] flex items-center justify-center shrink-0"><GraduationCap className="w-6 h-6" /></div>
+          <div className="flex-1 min-w-0">
+            <p className="font-display font-bold truncate">{student.last_name} {student.first_name}</p>
+            <p className="text-xs text-blue-100/80 truncate">{student.specialite} — فضاء الطالب</p>
           </div>
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-white/60 text-xs mb-0.5">مرحباً،</p>
-              <h1 className="text-xl font-bold">{student.last_name} {student.first_name}</h1>
-              <p className="text-white/70 text-sm mt-0.5">{student.specialite}</p>
-            </div>
-            <button
-              onClick={handleLogout}
-              className="flex items-center gap-1.5 bg-white/10 hover:bg-white/20 px-3 py-2 rounded-xl text-xs transition-colors"
-            >
-              <LogOut className="w-4 h-4" />
-              خروج
-            </button>
-          </div>
-
-          {/* Info chips */}
-          <div className="flex flex-wrap gap-2 mt-4">
-            {student.section && (
-              <span className="bg-white/15 px-3 py-1 rounded-full text-xs font-medium">
-                المجموعة {student.section}
-              </span>
-            )}
-            {student.groupe && (
-              <span className="bg-white/15 px-3 py-1 rounded-full text-xs font-medium">
-                الفوج {student.groupe}
-              </span>
-            )}
-            {student.sit_ins && (
-              <span className={`px-3 py-1 rounded-full text-xs font-medium ${
-                student.sit_ins === 'Validée' ? 'bg-green-400/20 text-green-200' :
-                student.sit_ins === 'Générée' ? 'bg-amber-400/20 text-amber-200' :
-                'bg-red-400/20 text-red-200'
-              }`}>
-                {student.sit_ins === 'Validée' ? 'مسجّل' : student.sit_ins === 'Générée' ? 'معلّق' : 'غير مسجّل'}
-              </span>
-            )}
-          </div>
+          <button onClick={handleLogout} title="خروج" aria-label="خروج" className="p-2 rounded-lg text-white/70 hover:text-white hover:bg-white/10">
+            <LogOut className="w-5 h-5" />
+          </button>
         </div>
-      </div>
-
-      {/* Content card */}
-      <div className="max-w-2xl mx-auto px-4 -mt-10">
-        <div className="bg-white rounded-2xl shadow-lg overflow-hidden">
-          {/* Status banner */}
-          {student.sit_ins !== 'Validée' && (
-            <div className="p-4 border-b border-gray-100">
-              <StatusBanner sit_ins={student.sit_ins} />
-            </div>
+        <div className="max-w-2xl mx-auto px-4 mt-2 flex flex-wrap gap-1.5">
+          {student.section && <span className="bg-white/10 px-2.5 py-0.5 rounded-full text-[11px]">المجموعة {student.section}</span>}
+          {student.groupe && <span className="bg-white/10 px-2.5 py-0.5 rounded-full text-[11px]">الفوج {student.groupe}</span>}
+          {student.sit_ins && (
+            <span className={`px-2.5 py-0.5 rounded-full text-[11px] ${student.sit_ins === 'Validée' ? 'bg-green-400/20 text-green-200' : student.sit_ins === 'Générée' ? 'bg-amber-400/20 text-amber-200' : 'bg-red-400/20 text-red-200'}`}>
+              {student.sit_ins === 'Validée' ? 'مسجّل' : student.sit_ins === 'Générée' ? 'معلّق' : 'غير مسجّل'}
+            </span>
           )}
-
-          {student.sit_ins === 'Validée' && <StudentExclusions student={student} />}
-
-          {student.sit_ins === 'Validée' && <RemoteLiveBanner student={student} />}
-
-          {/* ممثل الفوج */}
-          {rep.data && (
-            <button onClick={() => setActiveTab(activeTab === 'rep' ? 'schedule' : 'rep')}
-              className="w-full flex items-center gap-3 px-4 py-3 border-b border-gray-100 text-right"
-              style={{ background: activeTab === 'rep' ? '#fdf8e8' : '#fffdf5' }}>
-              <Megaphone className="w-5 h-5 shrink-0" style={{ color: '#c9a227' }} />
-              <span className="flex-1 text-sm font-bold text-gray-800">
-                {rep.data.role === 'ممثل' ? 'ممثل الفوج' : 'نائب ممثل الفوج'}
-                <span className="block text-xs font-normal text-gray-500 mt-0.5">
-                  {!rep.data.phone ? 'سجّل رقم هاتفك (إلزامي)' : rep.pending > 0 ? `${rep.pending} حصة تنتظر تأكيدك` : 'لا توجد حصص تنتظر تأكيدك'}
-                </span>
-              </span>
-              {rep.pending > 0 && <span className="min-w-[24px] h-6 px-1.5 rounded-full bg-red-500 text-white text-xs font-bold flex items-center justify-center">{rep.pending}</span>}
-              <span className="text-xs font-semibold text-[#1a3a6b]">{activeTab === 'rep' ? 'إغلاق' : 'افتح'}</span>
+        </div>
+        <nav className="max-w-2xl mx-auto px-3 sm:px-4 mt-3 flex items-end gap-0.5 sm:gap-1 text-xs sm:text-sm">
+          {mainTabs.map(({ key, label, icon: Icon }) => (
+            <button key={key} onClick={() => { setActiveTab(key); setMenuOpen(false); }}
+              className={`flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-2 rounded-t-lg whitespace-nowrap transition-colors ${activeTab === key ? 'bg-gray-50 text-[#1a3a6b] font-bold' : 'text-blue-100/80 hover:text-white hover:bg-white/10'}`}>
+              <Icon className="w-4 h-4" />{label}
             </button>
-          )}
-
-          {/* الترشح للمجالس التأديبية (يظهر حين تفتحه الإدارة) — بطاقة بارزة في الأعلى */}
-          {disc.visible && (() => {
-            const done = (disc.data.nominations || []).length > 0;
-            const dl = disc.data.deadline ? new Date(disc.data.deadline + 'T12:00:00').toLocaleDateString('ar-DZ', { weekday: 'long', day: 'numeric', month: 'long' }) : '';
-            return (
-              <div className="p-3 border-b border-gray-100">
-                <button onClick={() => setActiveTab(activeTab === 'disc' ? 'schedule' : 'disc')}
-                  className="w-full text-right rounded-2xl p-4 flex items-center gap-3 shadow-md"
-                  style={{ background: done ? 'linear-gradient(135deg,#166534,#15803d)' : 'linear-gradient(135deg,#0F2942,#1a3a6b)' }}>
-                  <span className="w-12 h-12 rounded-xl flex items-center justify-center shrink-0" style={{ background: '#c9a227' }}>
-                    <Shield className="w-6 h-6 text-white" />
-                  </span>
-                  <span className="flex-1 min-w-0">
-                    <span className="block text-white font-bold text-base">الترشح لعضوية المجالس التأديبية</span>
-                    <span className="block text-white/80 text-xs mt-1">
-                      {done ? 'ترشحك مسجّل — اضغط لعرضه' : disc.data.open ? `مفتوح حتى ${dl}` : 'انتهى أجل الترشح'}
+          ))}
+          <div ref={menuRef} className="relative mr-auto">
+            <button onClick={() => setMenuOpen(o => !o)}
+              className={`flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-2 rounded-t-lg whitespace-nowrap transition-colors ${inMenu ? 'bg-gray-50 text-[#1a3a6b] font-bold' : 'text-blue-100/80 hover:text-white hover:bg-white/10'}`}>
+              <Menu className="w-4 h-4" />{inMenu ? inMenu.label : 'القائمة'}
+              {menuBadge > 0 && !inMenu && <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#c9a227] text-[#16213a] text-[10px] font-bold flex items-center justify-center">{menuBadge}</span>}
+              <ChevronDown className={`w-3.5 h-3.5 transition-transform ${menuOpen ? 'rotate-180' : ''}`} />
+            </button>
+            {menuOpen && (
+              <div className="absolute top-full left-0 mt-1 w-64 bg-white rounded-xl shadow-2xl border border-gray-100 py-1.5 z-50">
+                {menuItems.map(({ key, label, desc, icon: Icon, badge }) => (
+                  <button key={key} onClick={() => { setActiveTab(key); setMenuOpen(false); }}
+                    className={`w-full flex items-start gap-3 px-3 py-2.5 text-right transition-colors hover:bg-gray-50 ${activeTab === key ? 'bg-blue-50' : ''}`}>
+                    <Icon className={`w-4 h-4 mt-0.5 shrink-0 ${activeTab === key ? 'text-[#1a3a6b]' : 'text-gray-400'}`} />
+                    <span className="flex-1 min-w-0">
+                      <span className={`block text-xs font-semibold ${activeTab === key ? 'text-[#1a3a6b]' : 'text-gray-800'}`}>{label}</span>
+                      <span className="block text-[10px] text-gray-400 mt-0.5">{desc}</span>
                     </span>
-                  </span>
-                  <span className="shrink-0 rounded-xl px-3 py-2 text-xs font-bold" style={{ background: '#c9a227', color: '#fff' }}>
-                    {activeTab === 'disc' ? 'إغلاق' : done ? 'عرض' : 'ترشّح الآن'}
-                  </span>
-                </button>
+                    {badge && <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-[#c9a227] text-white">{badge}</span>}
+                  </button>
+                ))}
               </div>
-            );
-          })()}
-
-          {/* امتحانات السداسي (تظهر بعد نشر البرنامج من الإدارة) */}
-          {examsPublished && (
-            <button onClick={() => setActiveTab(activeTab === 'exams' ? 'schedule' : 'exams')}
-              className="w-full flex items-center gap-3 px-4 py-3 border-b border-gray-100 text-right"
-              style={{ background: activeTab === 'exams' ? '#fdf3f3' : '#fffafa' }}>
-              <Calendar className="w-5 h-5 shrink-0 text-red-700" />
-              <span className="flex-1 text-sm font-bold text-gray-800">
-                امتحاناتي — السداسي الأول
-                <span className="block text-xs font-normal text-gray-500 mt-0.5">القاعة وبرنامج الامتحانات</span>
-              </span>
-              <span className="text-xs font-semibold text-[#1a3a6b]">{activeTab === 'exams' ? 'إغلاق' : 'افتح'}</span>
-            </button>
-          )}
-
-          {/* مذكرة التخرج (تظهر حين يشغّلها المشرف العام) */}
-          {thesis.visible && (
-            <button onClick={() => setActiveTab(activeTab === 'thesis' ? 'schedule' : 'thesis')}
-              className="w-full flex items-center gap-3 px-4 py-3 border-b border-gray-100 text-right"
-              style={{ background: activeTab === 'thesis' ? '#eef3fb' : '#f8fafd' }}>
-              <ScrollText className="w-5 h-5 shrink-0 text-[#1a3a6b]" />
-              <span className="flex-1 text-sm font-bold text-gray-800">
-                مذكرة التخرج
-                <span className="block text-xs font-normal text-gray-500 mt-0.5">
-                  {thesis.data.project ? `مشروع ${thesis.data.project.code}` : thesis.data.team?.won ? 'تم تسجيل مذكرتك' : thesis.data.team?.sent ? 'تابع طلباتك' : 'كوّن فريقك واختر العناوين'}
-                </span>
-              </span>
-              <span className="text-xs font-semibold text-[#1a3a6b]">{activeTab === 'thesis' ? 'إغلاق' : 'افتح'}</span>
-            </button>
-          )}
-
-          {/* Tabs */}
-          <div className="flex border-b border-gray-100">
-            {tabs.map(({ key, label, icon: Icon }) => (
-              <button
-                key={key}
-                onClick={() => setActiveTab(key)}
-                className={`flex-1 flex items-center justify-center gap-1 sm:gap-1.5 py-3.5 text-xs sm:text-sm font-medium transition-colors border-b-2 ${
-                  activeTab === key
-                    ? 'border-[#1a3a6b] text-[#1a3a6b]'
-                    : 'border-transparent text-gray-400 hover:text-gray-600'
-                }`}
-              >
-                <Icon className="w-4 h-4" />
-                {label}
-              </button>
-            ))}
+            )}
           </div>
+        </nav>
+      </header>
 
+      <div className="max-w-2xl mx-auto px-4 py-4 space-y-3">
+        {student.sit_ins !== 'Validée' && (
+          <div className="bg-white rounded-2xl shadow-sm p-4"><StatusBanner sit_ins={student.sit_ins} /></div>
+        )}
+        {student.sit_ins === 'Validée' && <div className="bg-white rounded-2xl shadow-sm overflow-hidden empty:hidden"><StudentExclusions student={student} /></div>}
+        {student.sit_ins === 'Validée' && <div className="bg-white rounded-2xl shadow-sm overflow-hidden empty:hidden"><RemoteLiveBanner student={student} /></div>}
+
+        <div className="bg-white rounded-2xl shadow-sm overflow-hidden">
           {/* Tab content */}
           <div className="p-4">
             {activeTab === 'schedule' && (
