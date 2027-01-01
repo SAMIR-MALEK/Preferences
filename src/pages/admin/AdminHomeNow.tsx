@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CalendarDays, Bell, Send, Clock, Gavel, CalendarCheck, ScrollText } from 'lucide-react';
+import { CalendarDays, Bell, Send, Clock, Gavel, CalendarCheck, ScrollText, ListChecks, Users, BookOpen, Globe } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { fetchAll } from '../../lib/attendance';
 
@@ -137,21 +137,75 @@ export default function AdminHomeNow({ setTab, department, allowedLevelCodes, tu
   ];
   const shown = lines.filter(l => l.show);
 
-  const Stat = ({ v, l, c }: { v: any; l: string; c?: string }) => (
-    <div className="min-w-0"><p className="font-display font-bold text-xl" style={{ color: c || '#111827' }}>{v ?? '—'}</p><p className="text-[11px] text-gray-500 leading-tight">{l}</p></div>
-  );
-  const Pub = ({ ok, l }: { ok: boolean; l: string }) => (
-    <span className={`text-[11px] font-bold rounded-full px-2 py-0.5 ${ok ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-500'}`}>{ok ? '✓' : '○'} {l}</span>
-  );
-  const Card = ({ title, sub, tab, children }: { title: string; sub?: string; tab: string; children: any }) => (
-    <button onClick={() => setTab(tab)} className="w-full text-right bg-white rounded-2xl border border-gray-100 border-r-4 border-r-[#c9a227] shadow-sm p-4 hover:shadow-md transition-shadow">
-      <div className="flex items-baseline justify-between gap-2 mb-3 flex-wrap">
-        <h3 className="font-display font-bold text-[#1a3a6b] text-base">{title}</h3>
-        {sub && <span className="text-xs text-gray-500">{sub}</span>}
+  // ── عناصر البطاقات ──
+  const Card = ({ icon: Icon, title, sub, chip, tab, children }: { icon: any; title: string; sub?: string; chip?: string; tab: string; children: any }) => (
+    <button onClick={() => setTab(tab)} className="w-full text-right bg-white rounded-2xl border border-gray-200 overflow-hidden shadow-sm hover:shadow-md transition-shadow block">
+      <div className="bg-[#1a3a6b] px-4 py-3 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <Icon className="w-5 h-5 text-[#c9a227] flex-shrink-0" />
+          <div className="min-w-0">
+            <p className="font-display font-bold text-white text-[15px] leading-tight">{title}</p>
+            {sub && <p className="text-[11px] text-blue-100/80 leading-tight mt-0.5">{sub}</p>}
+          </div>
+        </div>
+        {chip && <span className="bg-[#c9a227] text-[#3b2a00] text-[11px] font-bold rounded-full px-2.5 py-1 whitespace-nowrap">{chip}</span>}
       </div>
       {children}
     </button>
   );
+  const Sec = ({ icon: Icon, title, right, last, children }: { icon?: any; title?: string; right?: any; last?: boolean; children: any }) => (
+    <div className={`px-4 py-3 ${last ? '' : 'border-b border-gray-100'}`}>
+      {(title || right) && (
+        <div className="flex items-baseline justify-between gap-2 mb-2">
+          {title && <p className="text-xs font-bold text-gray-700 flex items-center gap-1">{Icon && <Icon className="w-3.5 h-3.5 text-[#c9a227]" />}{title}</p>}
+          {right && <span className="text-xs text-gray-500">{right}</span>}
+        </div>
+      )}
+      {children}
+    </div>
+  );
+  // خانات أرقام بحدود (tone: لون الخانة إن كانت تستدعي الانتباه)
+  const Cells = ({ items, cols }: { items: { v: any; l: string; tone?: 'green' | 'amber' | 'red' | 'blue' | 'cyan' }[]; cols: string }) => {
+    const T: Record<string, [string, string, string]> = {
+      green: ['#f0fdf4', '#15803d', '#166534'], amber: ['#fffbeb', '#b45309', '#92400e'], red: ['#fef2f2', '#b91c1c', '#991b1b'],
+      blue: ['#eff6ff', '#1d4ed8', '#1e3a8a'], cyan: ['#ecfeff', '#0e7490', '#155e75'],
+    };
+    return (
+      <div className={`grid ${cols} gap-px bg-gray-100 border-b border-gray-100`}>
+        {items.map(x => {
+          const t = x.tone ? T[x.tone] : null;
+          return (
+            <div key={x.l} className="py-2.5 px-1 text-center min-w-0" style={{ background: t?.[0] || '#fff' }}>
+              <p className="font-display font-bold text-xl leading-tight" style={{ color: t?.[1] || '#1a3a6b' }}>{x.v ?? '—'}</p>
+              <p className="text-[11px] leading-tight mt-0.5" style={{ color: t?.[2] || '#6b7280' }}>{x.l}</p>
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
+  const Bar = ({ parts }: { parts: { v: number; c: string }[] }) => {
+    const tot = parts.reduce((a, p) => a + (p.v || 0), 0);
+    return (
+      <div className="flex h-2.5 rounded-full overflow-hidden bg-gray-100">
+        {tot > 0 && parts.map((p, i) => p.v > 0 && <div key={i} style={{ width: `${(p.v * 100) / tot}%`, background: p.c }} />)}
+      </div>
+    );
+  };
+  const Legend = ({ items }: { items: { l: string; v: any; c: string }[] }) => (
+    <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-3 gap-y-1 mt-2">
+      {items.map(x => (
+        <span key={x.l} className="text-xs flex items-center gap-1.5 text-gray-700">
+          <span className="w-2.5 h-2.5 rounded-sm flex-shrink-0" style={{ background: x.c }} />{x.l} <b className="text-gray-900">{x.v}</b>
+        </span>
+      ))}
+    </div>
+  );
+  const Pub = ({ ok, l }: { ok: boolean; l: string }) => (
+    <div className={`rounded-lg border px-2 py-1.5 text-center text-xs font-bold ${ok ? 'bg-green-50 border-green-200 text-green-800' : 'bg-gray-50 border-gray-200 text-gray-500'}`}>{ok ? '✓' : '○'} {l}</div>
+  );
+  const thChip = !th ? '' : th.specs && th.decided === th.specs ? 'مكتمل' : th.confirmed > th.approved ? 'تنتظر اللجنة العلمية'
+    : th.approved > th.decided ? 'تنتظر قرار رئيس القسم' : th.draft + th.submitted > 0 ? 'قيد الإعداد' : '';
 
   return (
     <div className="space-y-5 animate-fade-in">
@@ -246,82 +300,87 @@ export default function AdminHomeNow({ setTab, department, allowedLevelCodes, tu
       </div>
 
       {/* 1) رغبات السداسي الثاني */}
-      <Card title="رغبات السداسي الثاني" tab="wishes"
-        sub={dl ? `${wOpen ? 'مفتوح' : 'مغلق'} — الأجل ${String(w.deadline).slice(8, 10)}/${String(w.deadline).slice(5, 7)} على ${String(w.deadline).slice(11, 16)}${wOpen ? ` · يبقى ${wLeft} ${wLeft === 1 ? 'يوم' : 'أيام'}` : ''}` : undefined}>
+      <Card icon={ListChecks} title="رغبات السداسي الثاني" tab="wishes"
+        sub={dl ? `الأجل ${String(w.deadline).slice(8, 10)}/${String(w.deadline).slice(5, 7)} على ${String(w.deadline).slice(11, 16)}` : undefined}
+        chip={dl ? (wOpen ? `مفتوح · يبقى ${wLeft} ${wLeft === 1 ? 'يوم' : 'أيام'}` : 'مغلق') : undefined}>
         {!department && (
           <>
-            <div className="h-2 rounded-full bg-gray-100 overflow-hidden mb-3"><div className="h-full bg-green-600" style={{ width: `${wPct}%` }} /></div>
-            <div className="grid grid-cols-4 gap-3 mb-3">
-              <Stat v={w.required} l="المعنيون (الدائمون)" />
-              <Stat v={`${w.sent} (${wPct}%)`} l="أرسلوا" c="#15803d" />
-              <Stat v={w.started} l="بدأوا ولم يُرسلوا" c="#d97706" />
-              <Stat v={w.notStarted} l="لم يبدأوا" c="#dc2626" />
-            </div>
+            <Sec icon={Users} title="الأساتذة الدائمون" right={<>المعنيون <b className="text-gray-900">{w.required}</b></>}>
+              <Bar parts={[{ v: w.sent, c: '#15803d' }, { v: w.started, c: '#d97706' }, { v: w.notStarted, c: '#dc2626' }]} />
+            </Sec>
+            <Cells cols="grid-cols-3" items={[
+              { v: `${w.sent} (${wPct}%)`, l: 'أرسلوا', tone: 'green' },
+              { v: w.started, l: 'بدأوا ولم يرسلوا', tone: 'amber' },
+              { v: w.notStarted, l: 'لم يبدأوا', tone: 'red' },
+            ]} />
           </>
         )}
-        <div className="flex flex-wrap gap-1.5 text-[11px] font-bold">
-          <span className="text-gray-500 font-normal ml-1">تغطية المقاييس:</span>
-          <span className="rounded-full px-2 py-0.5 bg-red-50 text-red-700">بلا رغبات {w.cov.none}</span>
-          <span className="rounded-full px-2 py-0.5 bg-amber-50 text-amber-700">أقل من الحاجة {w.cov.short}</span>
-          <span className="rounded-full px-2 py-0.5 bg-blue-50 text-blue-700">تنافس {w.cov.compete}</span>
-          <span className="rounded-full px-2 py-0.5 bg-green-50 text-green-700">متوازن {w.cov.ok}</span>
-        </div>
+        <Sec icon={BookOpen} title="تغطية المقاييس" last>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            {[
+              { l: 'بلا رغبات', v: w.cov.none, k: 'bg-red-50 border-red-200 text-red-800' },
+              { l: 'أقل من الحاجة', v: w.cov.short, k: 'bg-amber-50 border-amber-200 text-amber-800' },
+              { l: 'تنافس', v: w.cov.compete, k: 'bg-blue-50 border-blue-200 text-blue-800' },
+              { l: 'متوازن', v: w.cov.ok, k: 'bg-green-50 border-green-200 text-green-800' },
+            ].map(x => (
+              <div key={x.l} className={`rounded-lg border px-3 py-2 flex items-center justify-between text-xs ${x.k}`}><span>{x.l}</span><b className="text-sm">{x.v}</b></div>
+            ))}
+          </div>
+        </Sec>
       </Card>
 
       {/* 2) امتحانات السداسي الأول */}
       {ex && (
-        <Card title="امتحانات السداسي الأول" tab="examsupervision"
-          sub={ex.first_day ? `${fmt(ex.first_day)} ← ${fmt(ex.last_day)}${exState ? ` · ${exState}` : ''}` : undefined}>
-          <div className="grid grid-cols-3 sm:grid-cols-6 gap-3 mb-3">
-            <Stat v={ex.days} l="أيام" />
-            <Stat v={ex.periods} l="فترة" />
-            <Stat v={ex.exams} l="امتحانا" />
-            <Stat v={ex.students} l="طالبا" />
-            <Stat v={ex.rooms} l="قاعة" />
-            <Stat v={ex.no_perm} l="محل دون دائم" c={ex.no_perm ? '#d97706' : '#15803d'} />
-          </div>
-          <div className="grid grid-cols-3 gap-3 mb-3">
-            <Stat v={ex.perm} l="مراقبا دائما" c="#1a3a6b" />
-            <Stat v={ex.vac} l="مراقبا مؤقتا" c="#b45309" />
-            {ex.reserve != null && <Stat v={ex.reserve} l="احتياط (حصة)" />}
-          </div>
-          <div className="flex flex-wrap gap-1.5 mb-3">
-            <span className="text-[11px] text-gray-500 ml-1">النشر:</span>
-            <Pub ok={!!ex.pub_program} l="البرنامج" /><Pub ok={!!ex.pub_rooms} l="القاعات" /><Pub ok={!!ex.pub_supervision} l="المراقبة" />
-          </div>
-          {xl && (
-            <div className="border-t border-gray-100 pt-3">
-              <p className="text-xs font-bold text-gray-700 mb-2">الإقصاء والطعون</p>
-              <div className="grid grid-cols-3 sm:grid-cols-6 gap-3">
-                <Stat v={xl.students} l="طالبا مقصى" />
-                <Stat v={xl.appeals} l="طعنا" />
-                <Stat v={xl.pending} l="ينتظر القرار" c={xl.pending ? '#d97706' : undefined} />
-                <Stat v={xl.waiting_prof} l="محال إلى الأستاذ" c="#0891b2" />
-                <Stat v={xl.accepted} l="مقبول" c="#15803d" />
-                <Stat v={xl.rejected} l="مرفوض" c="#dc2626" />
-              </div>
+        <Card icon={CalendarCheck} title="امتحانات السداسي الأول" tab="examsupervision"
+          sub={ex.first_day ? `من ${fmt(ex.first_day)} إلى ${fmt(ex.last_day)}` : undefined}
+          chip={exTo == null ? undefined : exTo > 0 ? `بعد ${exTo} ${exTo === 1 ? 'يوم' : 'أيام'}` : exState}>
+          <Cells cols="grid-cols-3 sm:grid-cols-6" items={[
+            { v: ex.days, l: 'أيام' }, { v: ex.periods, l: 'فترة' }, { v: ex.exams, l: 'امتحانا' },
+            { v: ex.students, l: 'طالبا' }, { v: ex.rooms, l: 'قاعة' },
+            { v: ex.no_perm, l: 'محل دون دائم', tone: ex.no_perm ? 'amber' : 'green' },
+          ]} />
+          <Sec icon={Users} title="المراقبة" right={ex.reserve != null ? <>احتياط <b className="text-gray-900">{ex.reserve}</b> حصة</> : undefined}>
+            <Bar parts={[{ v: ex.perm, c: '#1a3a6b' }, { v: ex.vac, c: '#c9a227' }]} />
+            <Legend items={[{ l: 'دائما', v: ex.perm, c: '#1a3a6b' }, { l: 'مؤقتا', v: ex.vac, c: '#c9a227' }]} />
+          </Sec>
+          <Sec icon={Globe} title="النشر" last={!xl}>
+            <div className="grid grid-cols-3 gap-2">
+              <Pub ok={!!ex.pub_program} l="البرنامج" /><Pub ok={!!ex.pub_rooms} l="القاعات" /><Pub ok={!!ex.pub_supervision} l="المراقبة" />
             </div>
+          </Sec>
+          {xl && (
+            <Sec icon={Gavel} title="الإقصاء والطعون" last
+              right={<><b className="text-gray-900">{xl.students}</b> طالبا مقصى · <b className="text-gray-900">{xl.appeals}</b> طعنا</>}>
+              <Bar parts={[{ v: xl.pending, c: '#d97706' }, { v: xl.waiting_prof, c: '#0891b2' }, { v: xl.accepted, c: '#15803d' }, { v: xl.rejected, c: '#dc2626' }]} />
+              <Legend items={[
+                { l: 'ينتظر القرار', v: xl.pending, c: '#d97706' }, { l: 'محال إلى الأستاذ', v: xl.waiting_prof, c: '#0891b2' },
+                { l: 'مقبول', v: xl.accepted, c: '#15803d' }, { l: 'مرفوض', v: xl.rejected, c: '#dc2626' },
+              ]} />
+            </Sec>
           )}
         </Card>
       )}
 
       {/* 3) المذكرات */}
       {th && (
-        <Card title="المذكرات — محاضر دراسة العناوين" tab="thesis" sub={`${th.titles} عنوانا في ${th.specs} تخصصا`}>
-          <div className="grid grid-cols-5 gap-2">
-            {[
-              { v: th.draft, l: 'لم يُرسل', c: '#dc2626' },
-              { v: th.submitted, l: 'أرسله مسؤول التخصص', c: '#d97706' },
-              { v: th.confirmed, l: 'أكّدته الشعبة/الميدان', c: '#0891b2' },
-              { v: th.approved, l: 'صادقت عليه اللجنة', c: '#1a3a6b' },
-              { v: th.decided, l: 'قرار رئيس القسم', c: '#15803d' },
-            ].map(x => (
-              <div key={x.l} className="rounded-xl p-2 text-center" style={{ background: `${x.c}10` }}>
-                <p className="font-display font-bold text-xl" style={{ color: x.c }}>{x.v}</p>
-                <p className="text-[10px] text-gray-600 leading-tight">{x.l}</p>
-              </div>
-            ))}
-          </div>
+        <Card icon={ScrollText} title="المذكرات — محاضر دراسة العناوين" tab="thesis"
+          sub={`${th.titles} عنوانا في ${th.specs} تخصصا`} chip={thChip || undefined}>
+          <Sec last>
+            <div className="grid grid-cols-5 gap-1.5">
+              {[
+                { v: th.draft, l: 'لم يُرسل', t: ['#fef2f2', '#b91c1c', '#991b1b'] },
+                { v: th.submitted, l: 'أرسله مسؤول التخصص', t: ['#fffbeb', '#b45309', '#92400e'] },
+                { v: th.confirmed, l: 'أكّدته الشعبة/الميدان', t: ['#ecfeff', '#0e7490', '#155e75'] },
+                { v: th.approved, l: 'صادقت عليه اللجنة', t: ['#eff6ff', '#1d4ed8', '#1e3a8a'] },
+                { v: th.decided, l: 'قرار رئيس القسم', t: ['#f0fdf4', '#15803d', '#166534'] },
+              ].map(x => (
+                <div key={x.l} className="rounded-lg py-2 px-1 text-center" style={{ background: x.t[0] }}>
+                  <p className="font-display font-bold text-xl leading-tight" style={{ color: x.t[1] }}>{x.v}</p>
+                  <p className="text-[10px] leading-tight mt-0.5" style={{ color: x.t[2] }}>{x.l}</p>
+                </div>
+              ))}
+            </div>
+          </Sec>
         </Card>
       )}
 
