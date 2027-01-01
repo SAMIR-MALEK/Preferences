@@ -8,6 +8,23 @@ const dayName = (iso: string) => { const [y, m, d] = iso.split('-').map(Number);
 const roomFloor = (it: SupItem) => `${it.room || ''}${it.floor != null ? ` (الطابق ${it.floor})` : ''}`;
 const leadRooms = (l: SupItem[]) => l.map(i => `${roomFloor(i)}: ${i.students ?? 0} طالبا`);
 const leadTotal = (l: SupItem[]) => l.reduce((t, i) => t + (i.students || 0), 0);
+// المسؤول عن أكثر من مجموعة في الفترة نفسها: كل مجموعة بمقياسها وقاعاتها ومجموعها، ثم عدد الأوراق لكل مقياس
+type LeadGroup = { label: string; module: string; rooms: SupItem[]; total: number };
+const leadGroups = (l: SupItem[]): LeadGroup[] => {
+  const m = new Map<string, LeadGroup>();
+  for (const i of l) {
+    const e = i.exams[0];
+    const key = e ? `${e.level}|${e.section}|${e.module || ''}` : '?';
+    if (!m.has(key)) m.set(key, { label: e ? `${e.level} م${e.section}${e.module ? ` — ${e.module}` : ''}` : '', module: e?.module || '', rooms: [], total: 0 });
+    const g = m.get(key)!; g.rooms.push(i); g.total += i.students || 0;
+  }
+  return [...m.values()];
+};
+const paperTotals = (gs: LeadGroup[]) => {
+  const t = new Map<string, number>();
+  gs.forEach(g => t.set(g.module, (t.get(g.module) || 0) + g.total));
+  return [...t.entries()];
+};
 const examLine = (it: SupItem) => it.exams.map(e => `${e.level} م${e.section}${e.module ? ` — ${e.module}` : ''}`).join(' / ');
 
 function group(items: SupItem[]) {
@@ -29,7 +46,7 @@ export default function ProfSupervisionTab({ items, name }: { items: SupItem[]; 
       const sup = its.filter(i => !i.leading).sort((a, b) => a.period - b.period);
       const leadPeriods = [...new Set(lead.map(i => i.period))];
       return [
-        ...leadPeriods.map(p => { const l = lead.filter(i => i.period === p); return `<tr><td>${escHtml(dayName(d))} ${escHtml(fmtDay(d))}</td><td class="c">${p}<br><small dir="ltr">${periodTime(p)}</small></td><td><b>مسؤول المقياس</b>: ${escHtml(l[0] ? examLine(l[0]) : '')}<br>${leadRooms(l).map(x => escHtml(x)).join('<br>')}<br><b>المجموع: ${leadTotal(l)} طالبا</b></td></tr>`; }),
+        ...leadPeriods.map(p => { const gs = leadGroups(lead.filter(i => i.period === p)); return `<tr><td>${escHtml(dayName(d))} ${escHtml(fmtDay(d))}</td><td class="c">${p}<br><small dir="ltr">${periodTime(p)}</small></td><td><b>مسؤول المقياس${gs.length > 1 ? ` — ${gs.length} مجموعات` : ''}</b>${gs.map(g => `<br><b>${escHtml(g.label)}</b><br>${leadRooms(g.rooms).map(x => escHtml(x)).join('<br>')}<br><b>المجموع: ${g.total} طالبا</b>`).join('<br>')}${gs.length > 1 ? `<br><b>عدد الأوراق: ${paperTotals(gs).map(([mo, n]) => `${escHtml(mo)}: ${n}`).join('؛ ')}</b>` : ''}</td></tr>`; }),
         ...sup.map(i => `<tr><td>${escHtml(dayName(d))} ${escHtml(fmtDay(d))}</td><td class="c">${i.period}<br><small dir="ltr">${periodTime(i.period)}</small></td><td>${i.presence ? '<b>حضور</b> — يُحدَّد مكانك عند الوصول' : `حراسة — <b>${escHtml(roomFloor(i))}</b><br><small>${escHtml(examLine(i))}</small>`}</td></tr>`),
       ].join('');
     }).join('');
@@ -65,9 +82,17 @@ export default function ProfSupervisionTab({ items, name }: { items: SupItem[]; 
                 return (
                   <div key={'l' + p} className="px-4 py-2.5 flex gap-3">
                     <span className="w-24 shrink-0 text-xs font-bold text-gray-500">الفترة {p}<span className="block font-normal" dir="ltr">{periodTime(p)}</span></span>
-                    <div><p className="text-sm font-bold text-gray-900">مسؤول المقياس: {l[0] ? examLine(l[0]) : ''}</p>
-                      {leadRooms(l).map((x, k) => <p key={k} className="text-xs text-gray-600">{x}</p>)}
-                      <p className="text-xs font-bold text-[#1a3a6b] mt-0.5">المجموع: {leadTotal(l)} طالبا</p></div>
+                    <div>{(() => { const gs = leadGroups(l); return (<>
+                      <p className="text-sm font-bold text-gray-900">مسؤول المقياس{gs.length > 1 ? ` — ${gs.length} مجموعات في الوقت نفسه` : ''}</p>
+                      {gs.map((g, gi) => (
+                        <div key={gi} className={gs.length > 1 ? 'mt-1.5 border-r-2 border-[#c9a227] pr-2' : ''}>
+                          <p className="text-xs font-bold text-gray-800">{g.label}</p>
+                          {leadRooms(g.rooms).map((x, k) => <p key={k} className="text-xs text-gray-600">{x}</p>)}
+                          <p className="text-xs font-bold text-[#1a3a6b] mt-0.5">المجموع: {g.total} طالبا</p>
+                        </div>
+                      ))}
+                      {gs.length > 1 && <p className="text-xs font-bold text-white bg-[#1a3a6b] rounded-lg px-2 py-1 mt-1.5 w-fit">عدد الأوراق: {paperTotals(gs).map(([mo, n]) => `${mo}: ${n}`).join('؛ ')}</p>}
+                    </>); })()}</div>
                   </div>
                 );
               })}
