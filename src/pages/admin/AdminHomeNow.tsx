@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CalendarDays } from 'lucide-react';
+import { CalendarDays, Bell, Send, Clock, Gavel, CalendarCheck, ScrollText } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { fetchAll } from '../../lib/attendance';
 
@@ -144,7 +144,7 @@ export default function AdminHomeNow({ setTab, department, allowedLevelCodes, tu
     <span className={`text-[11px] font-bold rounded-full px-2 py-0.5 ${ok ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-500'}`}>{ok ? '✓' : '○'} {l}</span>
   );
   const Card = ({ title, sub, tab, children }: { title: string; sub?: string; tab: string; children: any }) => (
-    <button onClick={() => setTab(tab)} className="w-full text-right bg-white rounded-2xl border border-gray-100 shadow-sm p-4 hover:shadow-md transition-shadow">
+    <button onClick={() => setTab(tab)} className="w-full text-right bg-white rounded-2xl border border-gray-100 border-r-4 border-r-[#c9a227] shadow-sm p-4 hover:shadow-md transition-shadow">
       <div className="flex items-baseline justify-between gap-2 mb-3 flex-wrap">
         <h3 className="font-display font-bold text-[#1a3a6b] text-base">{title}</h3>
         {sub && <span className="text-xs text-gray-500">{sub}</span>}
@@ -174,6 +174,76 @@ export default function AdminHomeNow({ setTab, department, allowedLevelCodes, tu
           </>
         ) : <span className="text-gray-500">لا حصص مبرمجة اليوم</span>}
       </button>
+
+      {/* اللافتة: المرحلة الجارية */}
+      {(() => {
+        const totCov = w.cov.none + w.cov.short + w.cov.compete + w.cov.ok;
+        const covPct = totCov ? Math.round((w.cov.ok + w.cov.compete) * 100 / totCov) : 0;
+        const pct = department ? covPct : wPct;
+        return (
+          <button onClick={() => setTab('wishes')} className="w-full text-right bg-gradient-to-l from-[#0a1628] to-[#1a3a6b] rounded-2xl p-5 text-white relative overflow-hidden">
+            <div className="absolute inset-0 opacity-[0.04]"
+              style={{ backgroundImage: 'radial-gradient(#c9a227 1px,transparent 1px)', backgroundSize: '20px 20px' }} />
+            <div className="relative flex items-center justify-between flex-wrap gap-4">
+              <div>
+                <div className="flex items-center gap-2 mb-2">
+                  <Bell className="w-4 h-4 text-[#c9a227]" />
+                  <span className="text-[#c9a227] text-xs font-semibold">مرحلة رغبات السداسي الثاني{dl ? (wOpen ? ` — يبقى ${wLeft} ${wLeft === 1 ? 'يوم' : 'أيام'}` : ' — انقضى الأجل') : ''}</span>
+                </div>
+                {department ? (
+                  <>
+                    <h3 className="font-display font-bold text-xl">تغطية المقاييس: {covPct}%</h3>
+                    <p className="text-gray-300 text-sm mt-1">{w.cov.ok + w.cov.compete} مقياسا/نوعا مغطى من {totCov} — بلا رغبات {w.cov.none}</p>
+                  </>
+                ) : (
+                  <>
+                    <h3 className="font-display font-bold text-xl">نسبة الإرسال: {wPct}%</h3>
+                    <p className="text-gray-300 text-sm mt-1">{w.sent} أستاذا أرسلوا من {w.required} — بقي {Math.max(0, w.required - w.sent)}{dl ? ` · الأجل ${String(w.deadline).slice(8, 10)}/${String(w.deadline).slice(5, 7)} على ${String(w.deadline).slice(11, 16)}` : ''}</p>
+                  </>
+                )}
+              </div>
+              <div className="w-16 h-16 relative flex-shrink-0">
+                <svg width="64" height="64" viewBox="0 0 36 36" style={{ transform: 'rotate(-90deg)' }}>
+                  <circle cx="18" cy="18" r="14" fill="none" stroke="rgba(255,255,255,.1)" strokeWidth="3" />
+                  <circle cx="18" cy="18" r="14" fill="none" stroke="#c9a227" strokeWidth="3"
+                    strokeDasharray={`${(pct / 100) * 87.96} ${87.96}`} strokeLinecap="round" />
+                </svg>
+                <div className="absolute inset-0 flex items-center justify-center font-display font-bold text-white text-sm">{pct}%</div>
+              </div>
+            </div>
+          </button>
+        );
+      })()}
+
+      {/* المربعات */}
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+        {[
+          ...(!department ? [
+            { l: 'أرسلوا رغباتهم', v: w.sent, i: Send, c: '#059669', bg: 'rgba(5,150,105,.08)', t: 'wishes' },
+            { l: 'لم يُرسلوا', v: Math.max(0, w.required - w.sent), i: Clock, c: '#d97706', bg: 'rgba(217,119,6,.08)', t: 'wishes' },
+          ] : [
+            { l: 'مقاييس بلا رغبات', v: w.cov.none, i: Clock, c: '#dc2626', bg: 'rgba(220,38,38,.07)', t: 'wishes' },
+            { l: 'مقاييس فيها تنافس', v: w.cov.compete, i: Send, c: '#1d4ed8', bg: 'rgba(29,78,216,.08)', t: 'wishes' },
+          ]),
+          { l: exTo != null && exTo > 0 ? 'يوما على الامتحانات' : 'الامتحانات', v: exTo != null && exTo > 0 ? exTo : (exState || '—'), i: CalendarCheck, c: '#1a3a6b', bg: 'rgba(26,58,107,.08)', t: 'examsupervision' },
+          { l: 'طعون تنتظر القرار', v: xl ? xl.pending + xl.waiting_prof : '—', i: Gavel, c: '#c9a227', bg: 'rgba(201,162,39,.10)', t: 'examstudents' },
+          { l: 'محاضر تنتظر اللجنة', v: th ? Math.max(0, th.confirmed - th.approved) : '—', i: ScrollText, c: '#0891b2', bg: 'rgba(8,145,178,.08)', t: 'thesis' },
+        ].map(s => {
+          const Icon = s.i;
+          return (
+            <button key={s.l} onClick={() => setTab(s.t)}
+              className="bg-white rounded-xl p-3 border border-gray-100 shadow-sm text-right hover:shadow-md transition-all cursor-pointer"
+              onMouseEnter={e => (e.currentTarget.style.transform = 'translateY(-2px)')}
+              onMouseLeave={e => (e.currentTarget.style.transform = 'none')}>
+              <div className="w-9 h-9 rounded-xl flex items-center justify-center mb-2" style={{ background: s.bg }}>
+                <Icon style={{ color: s.c }} size={18} />
+              </div>
+              <p className="font-display font-bold text-2xl text-gray-900">{s.v}</p>
+              <p className="text-gray-400 text-xs mt-1">{s.l}</p>
+            </button>
+          );
+        })}
+      </div>
 
       {/* 1) رغبات السداسي الثاني */}
       <Card title="رغبات السداسي الثاني" tab="wishes"
