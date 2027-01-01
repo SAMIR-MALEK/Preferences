@@ -625,20 +625,28 @@ export default function AdminExamSupervisionPage() {
               {sel && (
                 <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 flex items-center justify-between flex-wrap gap-2">
                   <div><p className="font-bold text-[#1a3a6b]">{pname(sel)}</p>
-                    <p className="text-xs text-gray-500">{byDay.size} أيام · {its.filter(x => !x.is_leading).length} حراسة · مسؤول مقياس في {new Set(its.filter(x => x.is_leading).map(x => x.exam_date + x.period_number)).size} فترة</p></div>
+                    <p className="text-xs text-gray-500">{new Set([...byDay.keys(), ...resv.filter(r => r.professor_id === sel).map(r => r.exam_date)]).size} أيام · {its.filter(x => !x.is_leading).length} حراسة{resv.some(r => r.professor_id === sel) ? ` · ${resv.filter(r => r.professor_id === sel).length} احتياط` : ''} · مسؤول مقياس في {new Set(its.filter(x => x.is_leading).map(x => x.exam_date + x.period_number)).size} فترة</p></div>
                   <div className="flex gap-2">
                     <button onClick={() => printProfDetails([sel])} className="flex items-center gap-1 bg-[#1a3a6b] text-white px-3 py-1.5 rounded-lg text-xs font-bold"><Printer className="w-3.5 h-3.5" />طباعة برنامجه</button>
                     <button onClick={() => printProfDetails(ids)} className="flex items-center gap-1 border border-gray-200 bg-white px-3 py-1.5 rounded-lg text-xs font-bold"><Printer className="w-3.5 h-3.5" />طباعة الكل ({ids.length})</button>
                   </div>
                 </div>
               )}
-              {[...byDay.entries()].map(([d, list]) => {
+              {[...new Set([...byDay.keys(), ...resv.filter(r => r.professor_id === sel).map(r => r.exam_date)])].sort().map(d => {
+                const list = byDay.get(d) || [];
+                const resP = resv.filter(r => r.professor_id === sel && r.exam_date === d).map(r => r.period_number);
                 const leadPeriods = [...new Set(list.filter(x => x.is_leading).map(x => x.period_number))];
                 return (
                   <div key={d} className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
                     <p className="px-4 py-2 bg-gray-50 border-b border-gray-100 font-bold text-sm text-[#1a3a6b]">{dayName(d)} {fmtDay(d)}</p>
                     <div className="divide-y divide-gray-50">
-                      {[...new Set(list.map(x => x.period_number))].sort().map(p => {
+                      {[...new Set([...list.map(x => x.period_number), ...resP])].sort().map(p => {
+                        if (resP.includes(p) && !list.some(x => x.period_number === p)) return (
+                          <div key={p} className="px-4 py-2.5 flex gap-3">
+                            <span className="w-28 shrink-0 text-xs font-bold text-gray-500">الفترة {p}<span className="block font-normal">{periodTime(p)}</span></span>
+                            <p className="text-sm font-bold text-amber-700">احتياط</p>
+                          </div>
+                        );
                         const lead = leadPeriods.includes(p);
                         const xs = list.filter(x => x.period_number === p && x.is_leading === lead);
                         return (
