@@ -237,6 +237,18 @@ begin
         update rv_vac set sup = sup + 1 where vac = rvv.vac;
       end loop;
     end loop;
+    -- سد الفراغ: من حضر الفترتين 1 و3 من يوم واختار الفترة 2 يُضاف إليها احتياطا (لا ينتظر ساعتين دون عمل)
+    insert into exam_vac_reserve (exam_date, period_number, professor_id)
+      select distinct a.exam_date, 2, a.professor_id
+        from (select professor_id, exam_date, period_number from exam_room_supervisors
+              union select professor_id, exam_date, period_number from exam_vac_reserve) a
+        join professors p on p.id = a.professor_id
+       where upper(coalesce(p.username, '')) like 'V%' and a.period_number = 1
+         and exists (select 1 from exam_room_supervisors b where b.professor_id = a.professor_id and b.exam_date = a.exam_date and b.period_number = 3
+                     union all select 1 from exam_vac_reserve b where b.professor_id = a.professor_id and b.exam_date = a.exam_date and b.period_number = 3)
+         and not exists (select 1 from exam_room_supervisors c where c.professor_id = a.professor_id and c.exam_date = a.exam_date and c.period_number = 2)
+         and exists (select 1 from exam_vacataire_availability v where v.professor_id = a.professor_id and v.exam_date = a.exam_date and v.period_number = 2)
+      on conflict do nothing;
     delete from exam_supervision_days d using professors p
      where p.id = d.professor_id and upper(coalesce(p.username, '')) like 'V%';
     insert into exam_supervision_days (professor_id, exam_date, periods, is_permanent)
