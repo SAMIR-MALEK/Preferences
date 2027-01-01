@@ -5,7 +5,7 @@ import { toArabicNum } from '../../lib/utils';
 import { Upload, Send, CheckCircle, AlertCircle, Mail, Users, X, RefreshCw, FileText, Printer } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import * as XLSX from 'xlsx';
-import { ctx } from '../../lib/academicContext';
+import { ctx, semName } from '../../lib/academicContext';
 
 interface AssignmentRow {
   assignment_id: string;
@@ -68,7 +68,7 @@ export default function AdminEmailPage() {
       .from('assignments')
       .select('id, teaching_type, section_number, group_number, module_id, level_id, professor_id')
       .eq('academic_year', ctx.year)
-      .eq('semester', 1)
+      .eq('semester', ctx.sem)
       .in('status', ['نهائي', 'مؤقت']);
 
     if (!asgn || asgn.length === 0) { setLoadingProfs(false); return; }
@@ -225,7 +225,7 @@ tbody tr:nth-child(even){background:#f8fafc}
   <p style="font-size:11px;color:#6b7280;margin:0 0 2px">الجمهورية الجزائرية الديمقراطية الشعبية</p>
   <p style="font-weight:bold;margin:0 0 2px">جامعة محمد البشير الإبراهيمي — برج بوعريريج</p>
   <p style="color:#1a3a6b;font-weight:bold;margin:0 0 6px">كلية الحقوق والعلوم السياسية</p>
-  <h2>التكليف البيداغوجي — السداسي الأول ${ctx.label}</h2>
+  <h2>التكليف البيداغوجي — السداسي ${semName(ctx.sem)} ${ctx.label}</h2>
   <p style="margin:4px 0 0;font-size:14px">أ. <strong>${p.last_name} ${p.first_name}</strong> — ${p.rank || '—'}</p>
 </div>
 <table>

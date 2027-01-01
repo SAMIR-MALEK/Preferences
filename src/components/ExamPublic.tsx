@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { periodTime as periodFull } from '../lib/examPeriods';
-import { ctx } from '../lib/academicContext';
+import { ctx, semName } from '../lib/academicContext';
 
 // برنامج الامتحانات في صفحة التوقيت العامة + البحث برقم التسجيل. لا أسماء طلبة.
 const DAYS = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
@@ -119,10 +119,10 @@ export default function ExamPublic({ levelId, levelName, section }: { levelId: s
         <div className="bg-white rounded-2xl shadow-xl overflow-hidden">
           <div className="flex items-center justify-between flex-wrap gap-2 px-5 py-4 border-b border-gray-100">
             <div>
-              <p className="font-bold text-[#1a3a6b]">برنامج امتحانات السداسي الأول</p>
+              <p className="font-bold text-[#1a3a6b]">برنامج امتحانات السداسي {semName(ctx.exam)}</p>
               <p className="text-xs text-gray-500">{levelName}{prog.period ? ` — ${periodFull(prog.period)}` : ''}</p>
             </div>
-            <button onClick={() => printExamProgram({ title: 'برنامج امتحانات السداسي الأول', lines: [['المستوى', levelName], ...(section && rooms?.[String(section)] ? [['المجموعة', String(section)] as [string, string], ['القاعات', rooms[String(section)].join('، ')] as [string, string]] : [])], period: prog.period, exams, notes: [remoteNote(prog.remote), LISTS_NOTE] })}
+            <button onClick={() => printExamProgram({ title: `برنامج امتحانات السداسي ${semName(ctx.exam)}`, lines: [['المستوى', levelName], ...(section && rooms?.[String(section)] ? [['المجموعة', String(section)] as [string, string], ['القاعات', rooms[String(section)].join('، ')] as [string, string]] : [])], period: prog.period, exams, notes: [remoteNote(prog.remote), LISTS_NOTE] })}
               className="bg-[#c9a227] hover:bg-[#b8911f] text-white px-4 py-2 rounded-xl text-xs font-bold">طباعة البرنامج</button>
           </div>
           <div className="overflow-x-auto">

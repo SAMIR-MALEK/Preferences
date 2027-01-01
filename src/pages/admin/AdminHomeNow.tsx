@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { CalendarDays, Bell, Send, Clock, Gavel, CalendarCheck, ScrollText, ListChecks, Users, BookOpen, Globe } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { fetchAll } from '../../lib/attendance';
-import { ctx } from '../../lib/academicContext';
+import { ctx, semName } from '../../lib/academicContext';
 
 // لوحة الإدارة — الموسم الجاري (نفس نسق اللوحة السابقة)
 // رئيس القسم: نفس الصفحة محصورة في مستويات قسمه، عدا ما لا يُقسَّم (إشغال القاعات)
@@ -329,9 +329,9 @@ export default function AdminHomeNow({ setTab, department, allowedLevelCodes, tu
         </Sec>
       </Card>
 
-      {/* 2) امتحانات السداسي الأول */}
+      {/* 2) امتحانات الدورة الجارية */}
       {ex && (
-        <Card icon={CalendarCheck} title="امتحانات السداسي الأول" tab="examsupervision"
+        <Card icon={CalendarCheck} title={`امتحانات السداسي ${semName(ctx.exam)}`} tab="examsupervision"
           sub={ex.first_day ? `من ${fmt(ex.first_day)} إلى ${fmt(ex.last_day)}` : undefined}
           chip={exTo == null ? undefined : exTo > 0 ? `بعد ${exTo} ${exTo === 1 ? 'يوم' : 'أيام'}` : exState}>
           <Cells cols="grid-cols-3 sm:grid-cols-6" items={[

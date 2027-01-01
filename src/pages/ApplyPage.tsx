@@ -73,7 +73,7 @@ export default function ApplyPage() {
   async function loadModules() {
     const { data: asgn } = await supabase.from('assignments')
       .select('id, module_id, teaching_type, section_number, group_number, level_id, module:modules(name_ar, level:levels(name_ar))')
-      .eq('academic_year', ctx.year).eq('semester', 1).is('professor_id', null);
+      .eq('academic_year', ctx.year).eq('semester', ctx.prep).is('professor_id', null);
     if (asgn) setModules(asgn);
   }
 

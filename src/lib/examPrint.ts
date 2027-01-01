@@ -5,6 +5,7 @@
 import XLSX from 'xlsx-js-style';
 import { escHtml, fmtDay } from './attendance';
 import { periodFull, periodTime, EXAM_PERIODS } from './examPeriods';
+import { ctx as ac, semName } from './academicContext';
 
 export type PStudent = { id: string; last_name: string; first_name: string; mat: string; section: number; room_id: string | null; exclusions: { module_id: string }[] };
 export type PProg = { id: string; section: number; exam_date: string; module_id: string | null; module_name: string | null };
@@ -65,7 +66,7 @@ export function printAttendance(ctx: PCtx, prog: PProg[], sections: number[]): s
         exams.map(e => isExcluded(s, e.module_id) ? EX_CELL : '<td></td>').join('')}</tr>`; }).join('');
       sheets.push(`<div class="sheet">
         <div class="top"><span>جامعة محمد البشير الإبراهيمي — برج بوعريريج · كلية الحقوق والعلوم السياسية${deptLine(ctx.department) ? ` · ${deptLine(ctx.department)}` : ''}</span><span>السنة الجامعية: ${ltr(ctx.year)}</span></div>
-        <div class="ttl"><b>محضر امتحان السداسي الأول — ${escHtml(ctx.levelLabel)}</b><span>المجموعة ${sec} — ${escHtml(ctx.roomName(rid))} — عدد الطلبة: ${list.length}${pages > 1 ? ` — الورقة ${pg + 1}/${pages}` : ''}</span></div>
+        <div class="ttl"><b>محضر امتحان السداسي ${semName(ac.exam)} — ${escHtml(ctx.levelLabel)}</b><span>المجموعة ${sec} — ${escHtml(ctx.roomName(rid))} — عدد الطلبة: ${list.length}${pages > 1 ? ` — الورقة ${pg + 1}/${pages}` : ''}</span></div>
         <table><thead><tr><th class="c" style="width:30px">الرقم</th><th style="width:15%">اللقب</th><th style="width:13%">الاسم</th>${head}</tr></thead>
         <tbody>${rows}</tbody></table></div>`);
       }
@@ -109,7 +110,7 @@ export function excelAttendance(ctx: PCtx, prog: PProg[], sections: number[], fi
       if (!list.length) continue;
       const ncol = 3 + exams.length;
       const aoa: any[][] = [
-        [{ v: `محضر امتحان السداسي الأول — ${ctx.levelLabel}`, s: title }],
+        [{ v: `محضر امتحان السداسي ${semName(ac.exam)} — ${ctx.levelLabel}`, s: title }],
         [{ v: `السنة الجامعية ${ctx.year} — المجموعة ${sec} — ${ctx.roomName(rid)} — عدد الطلبة: ${list.length}`, s: { ...title, font: { name: 'Arial', sz: 12, bold: true } } }],
         [{ v: '', s: head }, { v: '', s: head }, { v: '', s: head }, ...exams.map(e => ({ v: `${dayName(e.exam_date)} ${fmtDay(e.exam_date)}`, s: head }))],
         [{ v: '', s: head }, { v: '', s: head }, { v: '', s: head }, ...exams.map(e => ({ v: e.module_name || '—', s: head }))],
@@ -149,7 +150,7 @@ export function printConduct(ctx: PCtx, exams: PProg[], supervisorsOf: (date: st
       sheets.push(`<div class="sheet">
         <div class="rep">الجمهورية الجزائرية الديمقراطية الشعبية<br>وزارة التعليم العالي والبحث العلمي</div>
         <div class="uni">جامعة محمد البشير الإبراهيمي — برج بوعريريج<br>كلية الحقوق والعلوم السياسية${deptLine(ctx.department) ? `<br>${deptLine(ctx.department)}` : ''}</div>
-        <div class="band">محضر سير الامتحان<div>— السداسي الأول —</div></div>
+        <div class="band">محضر سير الامتحان<div>— السداسي ${semName(ac.exam)} —</div></div>
         <div class="f"><b>اليوم:</b> ${escHtml(dayName(e.exam_date))} ${escHtml(fmtDay(e.exam_date))}</div>
         <div class="f"><b>المستوى:</b> ${escHtml(ctx.levelLabel)} — المجموعة ${e.section}</div>
         <div class="f"><b>القاعة:</b> ${escHtml(ctx.roomName(rid))}</div>
@@ -192,7 +193,7 @@ export function printHandover(ctx: PCtx, exams: PProg[], leadsOf: (programId: st
       <p>أشهد أني استلمت: ............. ورقة، وأتعهد بتسليم النقاط خلال 24 ساعة من تاريخ إجراء الامتحان.</p>
       <div class="sg"><span>برج بوعريريج في: ............................</span><span>الإمضاء: ............................</span></div></div>`).join('');
     sheets.push(`<div class="sheet">
-      <div class="uni">جامعة محمد البشير الإبراهيمي — برج بوعريريج<br>كلية الحقوق والعلوم السياسية${deptLine(ctx.department) ? `<br>${deptLine(ctx.department)}` : ''}<br>السنة الجامعية: ${ltr(ctx.year)}<br>امتحانات السداسي الأول — ${escHtml(ctx.levelLabel)}</div>
+      <div class="uni">جامعة محمد البشير الإبراهيمي — برج بوعريريج<br>كلية الحقوق والعلوم السياسية${deptLine(ctx.department) ? `<br>${deptLine(ctx.department)}` : ''}<br>السنة الجامعية: ${ltr(ctx.year)}<br>امتحانات السداسي ${semName(ac.exam)} — ${escHtml(ctx.levelLabel)}</div>
       <h1>محضر تسليم أوراق الامتحان</h1>
       <div class="sub">المقياس: ${escHtml(e.module_name || '—')} — المجموعة ${e.section} — ${escHtml(dayName(e.exam_date))} ${escHtml(fmtDay(e.exam_date))}${ctx.period ? ` — ${periodLabel(ctx.period)}` : ''}</div>
       <table><thead><tr><th class="c">القاعة</th><th class="c" style="width:26%">الأستاذ</th><th class="c">المجموعة</th><th class="c">المقياس</th><th class="c" style="width:12%">عدد الأوراق المسلّمة</th><th class="c" style="width:14%">الإمضاء</th></tr></thead>

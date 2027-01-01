@@ -3,6 +3,7 @@ import { supabase } from '../../lib/supabase';
 import { fmtDay } from '../../lib/attendance';
 import { periodFull } from '../../lib/examPeriods';
 import { Loader2, Plus, Trash2, Users, AlertTriangle, CheckCircle, CalendarDays } from 'lucide-react';
+import { ctx } from '../../lib/academicContext';
 
 // البرنامج اليومي: الامتحان يُضاف للمستوى كله (كل مجموعاته، نفس اليوم، نفس المقياس، فترة المستوى).
 // مسؤول المقياس قد يختلف من مجموعة لأخرى، فيُقترح لكل مجموعة ويمكن تعديله.
@@ -53,7 +54,7 @@ export default function AdminExamDailyProgramPage() {
       const [mine, lv, md, lp] = await Promise.all([
         supabase.rpc('exam_my_levels'),
         supabase.from('levels').select('id,name_ar,speciality,display_order').eq('is_active', true).order('display_order'),
-        supabase.from('modules').select('id,name_ar,level_id').eq('is_active', true).eq('semester', 1).order('name_ar'),
+        supabase.from('modules').select('id,name_ar,level_id').eq('is_active', true).eq('semester', ctx.exam).order('name_ar'),
         supabase.from('exam_level_period').select('level_id,period_number'),
       ]);
       const ids = new Set<string>((mine.data || []).map((x: any) => (typeof x === 'string' ? x : x.exam_my_levels)));

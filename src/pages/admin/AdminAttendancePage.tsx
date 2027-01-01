@@ -9,7 +9,7 @@ import {
   ChevronDown, ChevronUp, UserX, Layers, GraduationCap,
 } from 'lucide-react';
 import AttendanceBrowser from './AttendanceBrowser';
-import { ctx } from '../../lib/academicContext';
+import { ctx, semName } from '../../lib/academicContext';
 
 type Tab = 'follow' | 'justs' | 'views';
 
@@ -97,7 +97,7 @@ export default function AdminAttendancePage() {
 
       const td = await fetchAll<any>(() => supabase.from('assignments')
         .select('id, professor_id, module_id, level_id, section_number, group_number, teaching_type')
-        .eq('academic_year', ctx.year).eq('semester', 1).eq('teaching_type', 'أعمال موجهة').order('id'));
+        .eq('academic_year', ctx.year).eq('semester', ctx.sem).eq('teaching_type', 'أعمال موجهة').order('id'));
       setTdAssignments(td);
 
       const pr = await fetchAll<any>(() => supabase.from('professors')
@@ -261,7 +261,7 @@ export default function AdminAttendancePage() {
     </style></head><body>
       <div class="header"><div>جامعة محمد البشير الإبراهيمي — برج بوعريريج</div><div>كلية الحقوق والعلوم السياسية</div>${deptLine ? `<div>${deptLine}</div>` : ''}</div>
       <h1>${title}</h1>
-      <div class="sub">السنة الجامعية ${ctx.year.replace('-', '/')} — السداسي الأول — الأعمال الموجهة</div>
+      <div class="sub">السنة الجامعية ${ctx.label} — السداسي ${semName(ctx.sem)} — الأعمال الموجهة</div>
       ${body}
       <div class="sign"><div>حُرّر بتاريخ: ${fmtDay(todayISO())}</div><div class="box">رئيس القسم</div></div>
       <script>window.onload=function(){window.print();}<\/script>

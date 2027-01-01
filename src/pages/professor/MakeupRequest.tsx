@@ -77,7 +77,7 @@ export default function MakeupRequest() {
         level:levels ( id, name_ar, code )
       `)
       .eq('professor_id', prof.id)
-      .eq('academic_year', ctx.year)
+      .eq('academic_year', ctx.year).eq('semester', ctx.sem)
       .in('status', ['مؤقت', 'نهائي']);
     setAssignments(ass || []);
 

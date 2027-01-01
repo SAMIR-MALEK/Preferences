@@ -120,7 +120,7 @@ export default function TutoratReview({ mode }: { mode: TutMode }) {
             </div>
             <button disabled={busy === 'camp'} className={`${btn} bg-[#1a3a6b] text-white`}
               onClick={() => run('camp', 'tut_admin_set_campaign',
-                { p_year: ctx.year, p_open: cf.open, p_deadline: cf.deadline || null, p_semester: 1 }, 'تم حفظ فترة الترشح')}>
+                { p_year: ctx.year, p_open: cf.open, p_deadline: cf.deadline || null, p_semester: ctx.sem }, 'تم حفظ فترة الترشح')}>
               حفظ
             </button>
           </div>

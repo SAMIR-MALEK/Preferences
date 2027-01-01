@@ -35,7 +35,7 @@ import html2canvas from 'html2canvas';
 import jsPDF from 'jspdf';
 import XLSX from 'xlsx-js-style';
 import { unzipSync, strToU8, zipSync } from 'fflate';
-import { ctx } from '../../lib/academicContext';
+import { ctx, semName } from '../../lib/academicContext';
 
 type ProfTab = 'home' | 'profile' | 's1' | 's2' | 'card' | 'results' | 'schedule' | 'thesis' | 'disciplinary' | 'makeup' | 'tutorat' | 'tutorat_review' | 'absences' | 'pchecks' | 'committee' | 'thesis_req' | 'amirak' | 'field_opinion' | 'field_opinions_view' | 'supervision' | 'vacchoice' | 'refappeals';
 
@@ -400,7 +400,7 @@ export default function ProfessorDashboard() {
   useEffect(() => {
     if (!prof?.id) return;
     supabase.from('assignments').select('id', { count: 'exact', head: true })
-      .eq('professor_id', prof.id).eq('academic_year', ctx.year).eq('teaching_type', 'أعمال موجهة')
+      .eq('professor_id', prof.id).eq('academic_year', ctx.year).eq('semester', ctx.sem).eq('teaching_type', 'أعمال موجهة')
       .then(({ count }) => setHasTD((count || 0) > 0));
   }, [prof?.id]);
 
@@ -486,7 +486,7 @@ export default function ProfessorDashboard() {
       .select('id', { count: 'exact', head: true })
       .eq('professor_id', prof.id)
       .eq('academic_year', ctx.year)
-      .eq('semester', 1)
+      .eq('semester', ctx.prep)
       .eq('status', 'نهائي')
       .then(({ count }) => setHasResults((count || 0) > 0));
 
@@ -565,7 +565,7 @@ export default function ProfessorDashboard() {
           <div className={`mb-4 rounded-2xl border-2 bg-white px-4 py-3.5 flex items-center gap-3 flex-wrap ${vacChoice.submitted_at ? 'border-green-200' : 'border-[#c9a227]/60'}`}>
             <span className="text-2xl shrink-0">✍️</span>
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-bold text-[#1a3a6b]">اختيار أيام المراقبة — امتحانات السداسي الأول</p>
+              <p className="text-sm font-bold text-[#1a3a6b]">اختيار أيام المراقبة — امتحانات السداسي {semName(ctx.exam)}</p>
               <p className="text-xs text-gray-500 mt-0.5">{vacChoice.submitted_at ? `أرسلت اختيارك (${new Set((vacChoice.chosen || []).map((c: any) => c.date)).size} أيام)` : '4 أيام على الأقل، تختارها كما تشاء'}</p>
             </div>
             <button onClick={() => setTab('vacchoice')} className="shrink-0 bg-[#c9a227] text-white rounded-xl px-4 py-2 text-xs font-bold">{vacChoice.submitted_at ? 'عرض / تعديل' : 'اختيار الأيام'}</button>
@@ -600,7 +600,7 @@ export default function ProfessorDashboard() {
           <div className="mb-4 rounded-2xl border-2 border-[#c9a227]/40 bg-white px-4 py-3.5 flex items-center gap-3 flex-wrap">
             <span className="text-2xl shrink-0">🗓️</span>
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-bold text-[#1a3a6b]">التكليف بمراقبة امتحانات السداسي الأول منشور</p>
+              <p className="text-sm font-bold text-[#1a3a6b]">التكليف بمراقبة امتحانات السداسي {semName(ctx.exam)} منشور</p>
               <p className="text-xs text-gray-500 mt-0.5">{sup.length ? `لديك ${new Set(sup.map(i => i.date)).size} يوم مسند` : 'لا مراقبة مسندة إليك'}</p>
             </div>
             <button onClick={() => setTab('supervision')} className="shrink-0 bg-[#c9a227] text-white rounded-xl px-4 py-2 text-xs font-bold">التكليف بالمراقبة</button>
@@ -720,7 +720,7 @@ function ProfHome({ prof, s1Locked, s2Locked, s2Unlocked, profileComplete, setTa
   useEffect(() => {
     if (!prof?.id) return;
     supabase.from('assignments').select('weekly_hours').eq('professor_id', prof.id)
-      .eq('academic_year', ctx.year).eq('semester', 1)
+      .eq('academic_year', ctx.year).eq('semester', ctx.sem)
       .then(({ data }) => setTotalHours((data || []).reduce((s: number, a: any) => s + (a.weekly_hours || 0), 0)));
   }, [prof?.id]);
   const allSteps = [
@@ -972,7 +972,7 @@ function WishCard({ prof }: any) {
           </div>
           <div className="text-center mt-4 pt-4 border-t border-white/15">
             <h2 className="font-display font-bold text-base">بطاقة تسجيل الرغبات البيداغوجية</h2>
-            <p className="text-[#c9a227] text-xs font-semibold mt-1">الموسم الجامعي 2026 / 2027</p>
+            <p className="text-[#c9a227] text-xs font-semibold mt-1">الموسم الجامعي {ctx.label}</p>
           </div>
         </div>
 
@@ -1026,7 +1026,7 @@ function AssignmentCard({ prof }: any) {
       .select('teaching_type, weekly_hours, section_number, group_number, module:modules(name_ar), level:levels(name_ar)')
       .eq('professor_id', prof?.id)
       .eq('academic_year', ctx.year)
-      .eq('semester', 1)
+      .eq('semester', ctx.sem)
       .in('status', ['نهائي', 'مؤقت'])
       .then(({ data }) => { if (data) setAssigned(data); setLoading(false); });
   }, []);
@@ -1068,7 +1068,7 @@ function AssignmentCard({ prof }: any) {
         <div>
           <h2 className="font-display font-bold text-gray-900 text-lg">بطاقة الإسناد النهائي</h2>
           <span className="inline-flex items-center gap-1.5 text-xs bg-green-50 text-green-700 px-3 py-1 rounded-full border border-green-200 mt-1">
-            <CheckCircle className="w-3 h-3" /> الإسناد النهائي للسداسي الأول {ctx.label}
+            <CheckCircle className="w-3 h-3" /> الإسناد النهائي للسداسي {semName(ctx.sem)} {ctx.label}
           </span>
         </div>
         <div className="flex gap-2">
@@ -1101,7 +1101,7 @@ function AssignmentCard({ prof }: any) {
           </div>
           <div className="text-center mt-4 pt-4 border-t border-white/15">
             <h2 className="font-display font-bold text-base">بطاقة الإسناد البيداغوجي النهائي</h2>
-            <p className="text-[#c9a227] text-xs font-semibold mt-1">الموسم الجامعي 2026 / 2027 — السداسي الأول</p>
+            <p className="text-[#c9a227] text-xs font-semibold mt-1">الموسم الجامعي {ctx.label} — السداسي {semName(ctx.sem)}</p>
           </div>
         </div>
 
@@ -2579,7 +2579,7 @@ function AbsencesHub({ prof }: any) {
     (async () => {
       const { data: asg } = await supabase.from('assignments')
         .select('id, module_id, section_number, group_number, level_id')
-        .eq('professor_id', prof?.id).eq('academic_year', ctx.year).eq('teaching_type', 'أعمال موجهة');
+        .eq('professor_id', prof?.id).eq('academic_year', ctx.year).eq('semester', ctx.sem).eq('teaching_type', 'أعمال موجهة');
       if (!asg || asg.length === 0) { setItems([]); return; }
       const [{ data: mods }, { data: lvls }, { data: sch }] = await Promise.all([
         supabase.from('modules').select('id, name_ar').in('id', [...new Set(asg.map((a: any) => a.module_id))]),
@@ -2677,7 +2677,7 @@ function ProfScheduleTab({ prof }: any) {
         .select('id, module_id, teaching_type, section_number, group_number, weekly_hours, level_id')
         .eq('professor_id', prof?.id)
         .eq('academic_year', ctx.year)
-        .eq('semester', 1);
+        .eq('semester', ctx.sem);
 
       if (!assignments || assignments.length === 0) { setLoading(false); return; }
 
@@ -2698,7 +2698,7 @@ function ProfScheduleTab({ prof }: any) {
         .select('id, assignment_id, room_id, time_slot_id, time_slot:time_slots(day, start_time, end_time, slot_number)')
         .in('assignment_id', allIds)
         .eq('academic_year', ctx.year)
-        .eq('semester', 1);
+        .eq('semester', ctx.sem);
 
       const roomIds = [...new Set((sch || []).map((s: any) => s.room_id).filter(Boolean))];
       const { data: rooms } = roomIds.length > 0
