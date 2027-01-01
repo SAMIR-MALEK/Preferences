@@ -37,13 +37,20 @@ export default function ExamAppealsTab({ levelId, levelLabel, department, onChan
   const [referFor, setReferFor] = useState<string | null>(null);
   const [note, setNote] = useState('');
 
+  async function resendReferral(r: Row) {
+    setBusy(r.id); setErr(null); setInfo(null);
+    try { const res: any = await callEdgeFunction('notify-appeal-decision', { id: r.id, kind: 'referral' });
+      if (res?.sent) setInfo('أُرسل البريد إلى الأستاذ.'); else setErr('لم يُرسل البريد: تأكد أن دالة notify-appeal-decision محدَّثة، وأن للأستاذ بريدا في ملفه.'); }
+    catch (e: any) { setErr('تعذّر إرسال البريد: ' + (e?.message || '')); }
+    await load(); setBusy(null);
+  }
   async function refer(r: Row) {
     setBusy(r.id); setErr(null); setInfo(null);
     const { data, error } = await supabase.rpc('exam_appeal_refer', { p_appeal: r.id, p_note: note.trim() || null });
     if (error) { setErr(error.message); setBusy(null); return; }
     setReferFor(null); setNote('');
     try { const res: any = await callEdgeFunction('notify-appeal-decision', { id: r.id, kind: 'referral' });
-      setInfo(`أُحيل الطعن إلى ${data?.professor || 'الأستاذ'}${res?.sent ? ' وأُبلغ بالبريد' : ' (لا بريد مسجل له)'}.`); }
+      setInfo(`أُحيل الطعن إلى ${data?.professor || 'الأستاذ'}${res?.sent ? ' وأُبلغ بالبريد' : ' — لم يُرسل البريد (تحقق من تحديث دالة البريد، ثم اضغط «إرسال البريد إلى الأستاذ»)'}.`); }
     catch (e: any) { setInfo(`أُحيل الطعن إلى ${data?.professor || 'الأستاذ'}، لكن تعذّر إرسال البريد: ${e?.message || ''}`); }
     await load(); setBusy(null);
   }
@@ -184,12 +191,14 @@ export default function ExamAppealsTab({ levelId, levelLabel, department, onChan
               {r.file_url
                 ? <a href={r.file_url} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-[#1a3a6b] font-bold underline"><FileText className="w-3.5 h-3.5" />فتح الوثيقة</a>
                 : <span className="text-gray-400">بلا وثيقة</span>}
-              <span className="flex items-center gap-1 text-gray-400"><Mail className="w-3.5 h-3.5" />{r.email ? (r.notified_at ? 'أُبلغ بالبريد' : 'بريده مسجل') : 'لا بريد'}</span>
+              <span className="flex items-center gap-1 text-gray-400"><Mail className="w-3.5 h-3.5" />بريد الطالب: {r.email ? (r.notified_at ? 'أُبلغ بالقرار' : 'مسجل') : 'غير مسجل'}</span>
             </div>
 
             {r.referred && (
               <div className={`mt-3 rounded-xl px-3 py-2 text-xs border ${r.prof_answer ? (r.prof_answer === 'waive' ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200') : 'bg-blue-50 border-blue-200'}`}>
-                <p className="font-bold text-gray-800 flex items-center gap-1"><UserCheck className="w-3.5 h-3.5" />أُحيل إلى أستاذ الأعمال الموجهة: {r.td_prof} — {fmtDT(r.referred_at)}{r.referral_notified_at ? ' (أُبلغ بالبريد)' : ''}</p>
+                <p className="font-bold text-gray-800 flex items-center gap-1 flex-wrap"><UserCheck className="w-3.5 h-3.5" />أُحيل إلى أستاذ الأعمال الموجهة: {r.td_prof} — {fmtDT(r.referred_at)}
+                  {r.referral_notified_at ? <span className="font-normal text-green-700">(أُبلغ بالبريد)</span>
+                    : canDecide && r.status === 'pending' && <button onClick={() => resendReferral(r)} disabled={busy === r.id} className="font-bold text-[#1a3a6b] underline mr-1">إرسال البريد إلى الأستاذ</button>}</p>
                 {r.referral_note && <p className="text-gray-600 mt-0.5">ملاحظتك: {r.referral_note}</p>}
                 {r.prof_answer ? (
                   <>
