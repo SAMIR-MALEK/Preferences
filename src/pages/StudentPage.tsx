@@ -13,6 +13,7 @@ import {
   CheckCircle, XCircle, Upload, Send, ChevronDown, ChevronUp,
   Calendar, Users, FileText, Bell, UserX, KeyRound, Megaphone, ScrollText, Eye, EyeOff, Shield, GraduationCap, Menu
 } from 'lucide-react';
+import { ctx } from '../lib/academicContext';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -129,7 +130,7 @@ function LoginScreen({ onLogin }: { onLogin: (s: Student) => void }) {
           </div>
           <h1 className="text-3xl font-bold text-white mb-1">المنصة البيداغوجية</h1>
           <p style={{ color: '#c9a227' }} className="text-sm font-medium">كلية الحقوق والعلوم السياسية</p>
-          <p className="text-white/50 text-xs mt-1">جامعة برج بوعريريج — الموسم الجامعي 2026/2027</p>
+          <p className="text-white/50 text-xs mt-1">جامعة برج بوعريريج — الموسم الجامعي {ctx.label}</p>
         </div>
 
         {/* Card */}
@@ -648,7 +649,7 @@ export default function StudentPage() {
         rooms (name)
       `)
       .in('assignment_id', assignmentIds)
-      .eq('academic_year', '2026-2027')
+      .eq('academic_year', ctx.year)
       .eq('semester', 1);
 
     console.log('schedules found:', schedData?.length, schedData);

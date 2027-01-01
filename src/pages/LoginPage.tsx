@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import { Eye, EyeOff, BookOpen, Lock, User, GraduationCap } from 'lucide-react';
+import { ctx } from '../lib/academicContext';
 
 export default function LoginPage() {
   const { signIn } = useAuth();
@@ -50,7 +51,7 @@ export default function LoginPage() {
             كلية الحقوق والعلوم السياسية
           </p>
           <p className="text-gray-400 text-sm mt-1">
-            جامعة برج بوعريريج — الموسم الجامعي 2026/2027
+            جامعة برج بوعريريج — الموسم الجامعي {ctx.label}
           </p>
         </div>
 

@@ -4,8 +4,8 @@ import { useRef } from 'react';
 import { toArabicNum } from '../../lib/utils';
 import type { Professor } from '../../types';
 import { CheckCircle, AlertCircle, Clock, Plus, Send, X } from 'lucide-react';
+import { ctx } from '../../lib/academicContext';
 
-const ACADEMIC_YEAR = '2026-2027';
 const SEMESTER = 1;
 
 interface AssignedModule {
@@ -88,7 +88,7 @@ export default function AssignmentResults({ prof }: Props) {
       .from('assignments')
       .select('module_id, teaching_type, weekly_hours, wish_order_satisfied, section_number, group_number, module:modules(name_ar, level:levels(name_ar))')
       .eq('professor_id', prof.id)
-      .eq('academic_year', ACADEMIC_YEAR)
+      .eq('academic_year', ctx.year)
       .eq('semester', SEMESTER)
       .eq('status', 'نهائي');
 
@@ -110,7 +110,7 @@ export default function AssignmentResults({ prof }: Props) {
       .from('wishes')
       .select('wish_order, module_id, teaching_type, module:modules(name_ar, level:levels(name_ar))')
       .eq('professor_id', prof.id)
-      .eq('academic_year', ACADEMIC_YEAR)
+      .eq('academic_year', ctx.year)
       .eq('semester', SEMESTER)
       .order('wish_order');
 
@@ -136,7 +136,7 @@ export default function AssignmentResults({ prof }: Props) {
     const lsMap = new Map((levelSemesters || []).map((ls: any) => [ls.level_id, ls]));
 
     const { data: filledAssignments } = await supabase
-      .rpc('filled_assignment_keys', { p_year: ACADEMIC_YEAR, p_semester: SEMESTER });
+      .rpc('filled_assignment_keys', { p_year: ctx.year, p_semester: SEMESTER });
 
     if (allSlots && filledAssignments) {
       // المحاضرات الشاغرة (مجموعة واحدة على الأقل بدون أستاذ)
@@ -188,7 +188,7 @@ export default function AssignmentResults({ prof }: Props) {
       .from('assignment_requests')
       .select('module_id')
       .eq('professor_id', prof.id)
-      .eq('academic_year', ACADEMIC_YEAR)
+      .eq('academic_year', ctx.year)
       .eq('semester', SEMESTER);
     if (reqs) setExistingRequests(reqs.map((r: any) => r.module_id));
 
@@ -203,7 +203,7 @@ export default function AssignmentResults({ prof }: Props) {
       .from('assignment_appeals')
       .select('id, appeal_type, wish_order, module_id, reason, status, admin_reply, assignment_id')
       .eq('professor_id', prof.id)
-      .eq('academic_year', ACADEMIC_YEAR)
+      .eq('academic_year', ctx.year)
       .eq('semester', SEMESTER)
       .order('created_at', { ascending: false });
     if (appealsData) setAppeals(appealsData as Appeal[]);
@@ -243,7 +243,7 @@ export default function AssignmentResults({ prof }: Props) {
     setSendingAppeal(true);
     const toInsert: any = {
       professor_id: prof.id,
-      academic_year: ACADEMIC_YEAR,
+      academic_year: ctx.year,
       semester: SEMESTER,
       appeal_type: appealType,
       reason: appealReason,
@@ -297,7 +297,7 @@ export default function AssignmentResults({ prof }: Props) {
       professor_id: prof.id,
       module_id: s.module_id,
       level_id: s.level_id,
-      academic_year: ACADEMIC_YEAR,
+      academic_year: ctx.year,
       semester: SEMESTER,
       teaching_type: s.teaching_type,
       weekly_hours: s.weekly_hours,

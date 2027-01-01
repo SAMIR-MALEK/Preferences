@@ -6,6 +6,7 @@ import { FO_ROLE, FO_DEADLINE_LABEL, NotSent } from '../../components/FieldOpini
 import PvPanel from './PvPanel';
 import PvFieldCard from '../../components/PvFieldCard';
 import { PV_STATUS } from '../../lib/pvPdf';
+import { ctx } from '../../lib/academicContext';
 
 // طباعة قائمة عناوين تخصص (تحضيرا لمحضر دراسة العناوين)
 // pvTitles: العناوين مع قرار الفريق المحفوظ (مقبول ما لم يُغيَّر)
@@ -29,7 +30,7 @@ h2{font-size:14px;text-align:center;margin:0 0 14px;font-weight:normal}table{wid
 th,td{border:1px solid #000;padding:5px 7px;vertical-align:top}th{background:#eee}.n{width:28px;text-align:center}.p{width:18%}.d{width:30%}
 @media print{button{display:none}}</style></head><body>
 <h1>قائمة عناوين مذكرات الماستر المقترحة — ${esc(s.spec_name)}</h1>
-<h2>الموسم الجامعي 2026-2027 — ${titles.length} عنوانا</h2>
+<h2>الموسم الجامعي ${ctx.year} — ${titles.length} عنوانا</h2>
 <table><thead><tr><th>#</th><th>العنوان</th><th>الأستاذ</th><th>رأي فريق التكوين</th></tr></thead><tbody>${rows}</tbody></table>
 <script>window.onload=()=>window.print()</script></body></html>`);
   w.document.close();

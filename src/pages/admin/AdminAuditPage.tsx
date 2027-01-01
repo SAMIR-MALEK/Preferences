@@ -3,6 +3,7 @@ import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../hooks/useAuth';
 import { Shield, Download, RefreshCw, Clock, Database, AlertCircle, CheckCircle } from 'lucide-react';
 import { toArabicNum } from '../../lib/utils';
+import { ctx } from '../../lib/academicContext';
 
 interface AuditLog {
   id: string;
@@ -70,10 +71,10 @@ export default function AdminAuditPage() {
   async function createBackup() {
     setCreating(true);
     const [{ data: assignments }, { data: appeals }, { data: settings }, { data: schedules }] = await Promise.all([
-      supabase.from('assignments').select('*').eq('academic_year', '2026-2027').eq('semester', 1),
-      supabase.from('assignment_appeals').select('*').eq('academic_year', '2026-2027'),
-      supabase.from('academic_settings').select('*').eq('academic_year', '2026-2027'),
-      supabase.from('schedules').select('*').eq('academic_year', '2026-2027'),
+      supabase.from('assignments').select('*').eq('academic_year', ctx.year).eq('semester', 1),
+      supabase.from('assignment_appeals').select('*').eq('academic_year', ctx.year),
+      supabase.from('academic_settings').select('*').eq('academic_year', ctx.year),
+      supabase.from('schedules').select('*').eq('academic_year', ctx.year),
     ]);
 
     const backupData = { assignments, appeals, settings, schedules, timestamp: new Date().toISOString() };
@@ -99,7 +100,7 @@ export default function AdminAuditPage() {
     const { assignments, appeals } = fullBackup?.data || {};
 
     // حذف الحالية وإعادة الاستعادة
-    await supabase.from('assignments').delete().eq('academic_year', '2026-2027').eq('semester', 1);
+    await supabase.from('assignments').delete().eq('academic_year', ctx.year).eq('semester', 1);
     if (assignments?.length) await supabase.from('assignments').insert(assignments);
 
     // تسجيل في الـ audit

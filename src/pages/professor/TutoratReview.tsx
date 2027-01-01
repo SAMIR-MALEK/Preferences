@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { HeartHandshake, Loader2, AlertCircle, CheckCircle2, Send, Printer, Download, Lock, RotateCcw } from 'lucide-react';
-import { TUT_YEAR, TUT_TITLE, tutRpc, fmtDate, printList, tutStatus, type TutRow, type TutCampaign } from '../../lib/tutorat';
+import {
+  TUT_TITLE, tutRpc, fmtDate, printList, tutStatus, type TutRow, type TutCampaign,
+} from '../../lib/tutorat';
+import { ctx } from '../../lib/academicContext';
 
 export type TutMode = 'field' | 'dept' | 'dean' | 'admin';
 
@@ -27,8 +30,8 @@ export default function TutoratReview({ mode }: { mode: TutMode }) {
     setErr('');
     try {
       const [c, l] = await Promise.all([
-        tutRpc<TutCampaign>('tut_campaign', { p_year: TUT_YEAR }),
-        tutRpc<TutRow[]>('tut_list', { p_year: TUT_YEAR }),
+        tutRpc<TutCampaign>('tut_campaign', { p_year: ctx.year }),
+        tutRpc<TutRow[]>('tut_list', { p_year: ctx.year }),
       ]);
       setCamp(c); setRows(l || []);
       setCf({ open: !!c?.is_open, deadline: c?.deadline || '' });
@@ -78,10 +81,10 @@ export default function TutoratReview({ mode }: { mode: TutMode }) {
     const lines = rows.map(r => [r.name, r.rank, r.phone, r.email, r.field_decision, r.dept_opinion, r.dept_note,
       r.dean_decision, fmtDate(r.created_at)].map(q).join(','));
     const blob = new Blob(['﻿' + [head.map(q).join(','), ...lines].join('\n')], { type: 'text/csv;charset=utf-8' });
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `المرافقة_البيداغوجية_${TUT_YEAR}.csv`; a.click();
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `المرافقة_البيداغوجية_${ctx.year}.csv`; a.click();
   }
 
-  const printApproved = () => printList(`قائمة الأساتذة المرافقين المصادق عليها — ${TUT_TITLE} ${TUT_YEAR}`, approved,
+  const printApproved = () => printList(`قائمة الأساتذة المرافقين المصادق عليها — ${TUT_TITLE} ${ctx.year}`, approved,
     [{ key: 'name', label: 'الاسم واللقب' }, { key: 'rank', label: 'الرتبة' }]);
 
   const btn = 'flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold disabled:opacity-50';
@@ -117,7 +120,7 @@ export default function TutoratReview({ mode }: { mode: TutMode }) {
             </div>
             <button disabled={busy === 'camp'} className={`${btn} bg-[#1a3a6b] text-white`}
               onClick={() => run('camp', 'tut_admin_set_campaign',
-                { p_year: TUT_YEAR, p_open: cf.open, p_deadline: cf.deadline || null, p_semester: 1 }, 'تم حفظ فترة الترشح')}>
+                { p_year: ctx.year, p_open: cf.open, p_deadline: cf.deadline || null, p_semester: 1 }, 'تم حفظ فترة الترشح')}>
               حفظ
             </button>
           </div>
@@ -125,7 +128,7 @@ export default function TutoratReview({ mode }: { mode: TutMode }) {
             <span>إرسال رئيس الميدان: <b>{fieldSent ? fmtDate(camp!.field_sent_at) : '—'}</b></span>
             <span>— إرسال رئيس القسم: <b>{deptSent ? fmtDate(camp!.dept_sent_at) : '—'}</b></span>
             {fieldSent && (confirm === 'unsend' ? (
-              <button className={`${btn} bg-red-600 text-white`} onClick={() => run('unsend', 'tut_admin_unsend', { p_year: TUT_YEAR, p_stage: deptSent ? 'dept' : 'field' }, 'أُعيدت المرحلة')}>
+              <button className={`${btn} bg-red-600 text-white`} onClick={() => run('unsend', 'tut_admin_unsend', { p_year: ctx.year, p_stage: deptSent ? 'dept' : 'field' }, 'أُعيدت المرحلة')}>
                 تأكيد الإرجاع
               </button>
             ) : (
@@ -145,7 +148,7 @@ export default function TutoratReview({ mode }: { mode: TutMode }) {
       <div className="flex flex-wrap gap-2">
         {fieldCan && (confirm === 'fsend' ? (
           <button disabled={!!busy} className={`${btn} bg-green-600 text-white`}
-            onClick={() => run('fsend', 'tut_field_send', { p_year: TUT_YEAR }, 'أُرسلت القائمة إلى رئيس القسم')}>تأكيد الإرسال</button>
+            onClick={() => run('fsend', 'tut_field_send', { p_year: ctx.year }, 'أُرسلت القائمة إلى رئيس القسم')}>تأكيد الإرسال</button>
         ) : (
           <button disabled={fieldUndecided > 0} className={`${btn} bg-[#1a3a6b] text-white`} onClick={() => setConfirm('fsend')}>
             <Send className="w-3.5 h-3.5" /> إرسال القائمة لرئيس القسم {fieldUndecided > 0 && `(بقي ${fieldUndecided} بلا قرار)`}
@@ -153,7 +156,7 @@ export default function TutoratReview({ mode }: { mode: TutMode }) {
         ))}
         {deptCan && (confirm === 'dsend' ? (
           <button disabled={!!busy} className={`${btn} bg-green-600 text-white`}
-            onClick={() => run('dsend', 'tut_dept_send', { p_year: TUT_YEAR }, 'أُرسلت القائمة إلى العميد')}>تأكيد الإرسال</button>
+            onClick={() => run('dsend', 'tut_dept_send', { p_year: ctx.year }, 'أُرسلت القائمة إلى العميد')}>تأكيد الإرسال</button>
         ) : (
           <button disabled={deptMissing > 0} className={`${btn} bg-[#1a3a6b] text-white`} onClick={() => setConfirm('dsend')}>
             <Send className="w-3.5 h-3.5" /> إرسال للعميد {deptMissing > 0 && `(بقي ${deptMissing} بلا رأي)`}
@@ -161,7 +164,7 @@ export default function TutoratReview({ mode }: { mode: TutMode }) {
         ))}
         {deanCan && visible.length > 0 && (confirm === 'all' ? (
           <button disabled={!!busy} className={`${btn} bg-green-600 text-white`}
-            onClick={() => run('all', 'tut_dean_decide', { p_year: TUT_YEAR, p_id: null, p_decision: 'مصادق' }, 'تمت المصادقة على الكل')}>
+            onClick={() => run('all', 'tut_dean_decide', { p_year: ctx.year, p_id: null, p_decision: 'مصادق' }, 'تمت المصادقة على الكل')}>
             تأكيد المصادقة على الكل ({visible.length})
           </button>
         ) : (
@@ -240,7 +243,7 @@ export default function TutoratReview({ mode }: { mode: TutMode }) {
                   <div className="flex gap-2">
                     {(['مصادق', 'مرفوض'] as const).map(d => (
                       <button key={d} disabled={!!busy}
-                        onClick={() => run(r.id, 'tut_dean_decide', { p_year: TUT_YEAR, p_id: r.id, p_decision: d })}
+                        onClick={() => run(r.id, 'tut_dean_decide', { p_year: ctx.year, p_id: r.id, p_decision: d })}
                         className={`flex-1 rounded-xl py-2 text-xs font-bold border ${r.dean_decision === d
                           ? (d === 'مصادق' ? 'bg-green-600 text-white border-green-600' : 'bg-red-600 text-white border-red-600')
                           : 'border-gray-200 text-gray-600 hover:bg-gray-50'}`}>{d === 'مصادق' ? 'مصادقة' : 'رفض'}</button>

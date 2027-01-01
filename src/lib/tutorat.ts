@@ -1,7 +1,6 @@
 // المرافقة البيداغوجية — الترشح والاختيار
 import { supabase } from './supabase';
 
-export const TUT_YEAR = '2026-2027';
 export const TUT_TITLE = 'المرافقة البيداغوجية';
 
 export interface TutCampaign {

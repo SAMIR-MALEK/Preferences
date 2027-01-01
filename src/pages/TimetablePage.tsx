@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { supabase } from '../lib/supabase';
 import ExamPublic from '../components/ExamPublic';
+import { ctx } from '../lib/academicContext';
 
 const DAYS = ['السبت', 'الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس'];
 const WEEKDAY_AR = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
@@ -113,7 +114,7 @@ export default function TimetablePage() {
       .select('id, module_id, teaching_type, section_number, group_number, professor_id')
       .eq('level_id', selectedLevel)
       .eq('section_number', selectedSection)
-      .eq('academic_year', '2026-2027')
+      .eq('academic_year', ctx.year)
       .eq('semester', 1);
 
     if (!allAssignments || allAssignments.length === 0) { setRows([]); setLoading(false); return; }
@@ -131,7 +132,7 @@ export default function TimetablePage() {
     const { data: sch } = await supabase.from('schedules')
       .select('id, assignment_id, time_slot_id, room_id')
       .in('assignment_id', allIds)
-      .eq('academic_year', '2026-2027')
+      .eq('academic_year', ctx.year)
       .eq('semester', 1);
 
     const roomIds = [...new Set((sch || []).map((s: any) => s.room_id).filter(Boolean))];
@@ -302,7 +303,7 @@ export default function TimetablePage() {
 </head>
 <body>
 <h1>التوقيت الأسبوعي — ${title}</h1>
-<p>كلية الحقوق والعلوم السياسية — الموسم الجامعي 2026/2027</p>
+<p>كلية الحقوق والعلوم السياسية — الموسم الجامعي ${ctx.label}</p>
 ${viewMode === 'cards' ? cardsHtml : classicHtml}
 ${remoteRows.length ? `<div style="margin-top:16px;border:1px solid #ddd6fe;background:#faf5ff;border-radius:12px;padding:12px 16px"><strong style="color:#6b21a8;font-size:13px">حصص عن بعد</strong>${remoteRows.map((r: any) => `<p style="margin:6px 0 0;color:#1f2937;font-size:13px">${r.module_name}${r.prof_name !== '—' ? ` — أ. ${r.prof_name}` : ''} — عن بعد</p>`).join('')}</div>` : ''}
 <p style="margin-top:20px;font-size:11px;color:#9ca3af;border-top:1px solid #e5e7eb;padding-top:8px">تحت إشراف عميد الكلية الدكتور زاوي رفيق</p>
@@ -327,7 +328,7 @@ ${remoteRows.length ? `<div style="margin-top:16px;border:1px solid #ddd6fe;back
             <span className="text-2xl">📅</span>
           </div>
           <h1 className="text-white font-bold text-2xl">التوقيت الأسبوعي</h1>
-          <p className="text-[#c9a227] text-sm mt-1">كلية الحقوق والعلوم السياسية — الموسم الجامعي 2026/2027</p>
+          <p className="text-[#c9a227] text-sm mt-1">كلية الحقوق والعلوم السياسية — الموسم الجامعي {ctx.label}</p>
         </div>
 
         {examPublished && (

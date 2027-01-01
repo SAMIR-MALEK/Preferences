@@ -6,6 +6,7 @@ import ExamAppealsTab from './ExamAppealsTab';
 import { periodFull } from '../../lib/examPeriods';
 import { printAttendance, excelAttendance, printConduct, printHandover, PCtx } from '../../lib/examPrint';
 import { Loader2, AlertTriangle, CheckCircle, Search, Printer, Shuffle, UserX, Undo2, X, ArrowLeftRight, FileSpreadsheet } from 'lucide-react';
+import { ctx } from '../../lib/academicContext';
 
 // قوائم الطلبة للامتحانات: توزيعهم على القاعات ونقلهم، الانقطاع عن الدراسة، الإقصاء من المقاييس، والطباعة.
 type Level = { id: string; name_ar: string; speciality: string | null; department: string; display_order: number };
@@ -204,7 +205,7 @@ export default function AdminExamStudentsPage() {
 
   // ─── المحاضر والقوائم (src/lib/examPrint) ───
   const printCtx = (): PCtx => ({
-    levelLabel, department: level?.department, period, year: '2026/2027',
+    levelLabel, department: level?.department, period, year: ctx.label,
     roomName: (id: string) => roomById.get(id)?.name || '؟', sectionRooms, students: active,
   });
   const printExams = () => program.filter(p => (!printSection || p.section === printSection) && (!printDate || p.exam_date === printDate));

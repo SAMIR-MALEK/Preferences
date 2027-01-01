@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { Loader2, Download } from 'lucide-react';
+import { ctx } from '../../lib/academicContext';
 
 // للعميد ونائبيه: كل مواضيع الأساتذة المرسلة لمشروع دكتوراه الأمير عبد القادر
 export default function AmirAbdelkaderReviewTab() {
@@ -12,7 +13,7 @@ export default function AmirAbdelkaderReviewTab() {
       const { data } = await supabase
         .from('amir_abdelkader_proposals')
         .select('title, description, created_at, professors(last_name, first_name, rank, email)')
-        .eq('academic_year', '2026-2027')
+        .eq('academic_year', ctx.year)
         .order('created_at', { ascending: true });
       setRows(data || []);
       setLoading(false);

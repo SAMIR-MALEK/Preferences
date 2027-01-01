@@ -2,8 +2,8 @@ import { useState, useEffect } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../hooks/useAuth';
 import { CalendarDays, MapPin, CheckCircle, XCircle, Clock, ChevronDown, ChevronUp } from 'lucide-react';
+import { ctx } from '../../lib/academicContext';
 
-const ACADEMIC_YEAR = '2026-2027';
 const DAYS_AR: Record<string, string> = {
   sunday: 'الأحد', monday: 'الاثنين', tuesday: 'الثلاثاء',
   wednesday: 'الأربعاء', thursday: 'الخميس', friday: 'الجمعة', saturday: 'السبت',
@@ -43,7 +43,7 @@ export default function AdminMakeupPage() {
         room:rooms ( name, code, capacity ),
         professor:professors ( last_name, first_name )
       `)
-      .eq('academic_year', ACADEMIC_YEAR)
+      .eq('academic_year', ctx.year)
       .order('created_at', { ascending: false });
 
     if (!raw || raw.length === 0) { setRequests([]); setLoading(false); return; }
@@ -130,7 +130,7 @@ export default function AdminMakeupPage() {
       <div>
         <h2 className="font-display font-bold text-gray-900 text-xl">الحصص التعويضية</h2>
         <p className="text-gray-500 text-sm">
-          {isDeptHead ? `قسم القانون ${department}` : 'جميع الأقسام'} — {ACADEMIC_YEAR}
+          {isDeptHead ? `قسم القانون ${department}` : 'جميع الأقسام'} — {ctx.year}
         </p>
       </div>
 

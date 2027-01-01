@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { Loader2, AlertCircle, Printer } from 'lucide-react';
+import { ctx } from '../../lib/academicContext';
 
 // الإدارة: ترشحات الطلبة للمجالس التأديبية — فتح/غلق، الأجل، القائمة، الطباعة
 
@@ -43,7 +44,7 @@ export default function StudentDisciplinaryAdmin({ canToggle }: { canToggle: boo
     if (!w) return;
     const groups = (council ? [council] : ['كلية', 'عام', 'خاص']).map((c, i) => {
       const rows = list.filter(n => n.council === c);
-      return `<section${i ? ' class="brk"' : ''}><h2>قائمة المترشحين لعضوية ${esc(LABEL[c])}<br><span>تمثيل الطلبة — السنة الجامعية 2026/2027 — ${rows.length} مترشحا</span></h2>
+      return `<section${i ? ' class="brk"' : ''}><h2>قائمة المترشحين لعضوية ${esc(LABEL[c])}<br><span>تمثيل الطلبة — السنة الجامعية ${ctx.label} — ${rows.length} مترشحا</span></h2>
         <table><thead><tr><th>الرقم</th><th>الاسم واللقب</th><th>المستوى</th><th>الفوج</th><th>الهاتف</th></tr></thead><tbody>
         ${rows.map((n, k) => `<tr><td class="c">${k + 1}</td><td>${esc(n.name)}</td><td>${esc(n.level)}</td><td class="c">${esc(n.section ?? '')}/${esc(n.group ?? '')}</td><td class="c" dir="ltr">${esc(n.phone)}</td></tr>`).join('')}
         </tbody></table></section>`;

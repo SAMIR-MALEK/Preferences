@@ -3,6 +3,7 @@ import { supabase } from '../../lib/supabase';
 import { toArabicNum } from '../../lib/utils';
 import * as XLSX from 'xlsx';
 import { Upload, Plus, Save, Trash2, CheckCircle, AlertCircle, Pencil, X, Grid3X3, Building2 } from 'lucide-react';
+import { ctx } from '../../lib/academicContext';
 
 interface Room {
   id: string;
@@ -71,7 +72,7 @@ function RoomStatus({ rooms }: { rooms: Room[] }) {
     const { data: schedulesData } = await supabase
       .from('schedules')
       .select('id, room_id, time_slot_id, assignment_id')
-      .eq('academic_year', '2026-2027')
+      .eq('academic_year', ctx.year)
       .eq('semester', 1)
       .not('room_id', 'is', null);
 
@@ -831,7 +832,7 @@ export default function AdminRoomsPage() {
         <>
           <div>
             <h2 className="text-xl font-bold text-gray-900 font-display">حالة القاعات</h2>
-            <p className="text-gray-500 text-sm mt-0.5">الجدول الزمني الحالي — السنة الجامعية 2026-2027 · السداسي الأول</p>
+            <p className="text-gray-500 text-sm mt-0.5">الجدول الزمني الحالي — السنة الجامعية {ctx.label} · السداسي الأول</p>
           </div>
           <RoomStatus rooms={rooms} />
         </>

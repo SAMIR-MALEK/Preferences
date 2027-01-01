@@ -5,9 +5,9 @@ import { X, Save, CheckCircle, AlertCircle, RefreshCw, Zap, Plus, Printer } from
 import { useAuth } from '../../hooks/useAuth';
 import { logAction } from '../../lib/logAction';
 import RemoteSessionsPanel from '../../components/RemoteSessionsPanel';
+import { ctx } from '../../lib/academicContext';
 
 const DAYS = ['السبت', 'الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس'];
-const ACADEMIC_YEAR = '2026-2027';
 const SLOT_NUMBERS = [1, 2, 3, 4, 5];
 
 interface TimeSlot { id: string; day: string; slot_number: number; start_time: string; end_time: string; }
@@ -84,7 +84,7 @@ export default function AdminSchedulePage() {
 
     Promise.all([
       supabase.from('modules').select('id, name_ar, has_lectures, has_td').eq('is_active', true).eq('semester', 1).eq('level_id', selectedLevel),
-      supabase.from('assignments').select('module_id, teaching_type, section_number, group_number').eq('academic_year', ACADEMIC_YEAR).eq('semester', 1),
+      supabase.from('assignments').select('module_id, teaching_type, section_number, group_number').eq('academic_year', ctx.year).eq('semester', 1),
     ]).then(([{ data: mods }, { data: asgn }]) => {
       if (!mods) return;
       const items: any[] = [];
@@ -131,7 +131,7 @@ export default function AdminSchedulePage() {
     setRunning(true);
     setAlgoResult(null);
     const result = await runSchedulingAlgorithm(
-      assignments, rooms, timeSlots, schedule, levelSemesters, ACADEMIC_YEAR
+      assignments, rooms, timeSlots, schedule, levelSemesters, ctx.year
     );
     setAlgoResult(result);
     await loadData();
@@ -147,10 +147,10 @@ export default function AdminSchedulePage() {
       supabase.from('level_semesters').select('level_id, num_sections, num_groups').eq('semester', 1),
       supabase.from('assignments')
         .select('id, section_number, group_number, teaching_type, weekly_hours, level_id, professor:professors(id, last_name, first_name), module:modules(name_ar, weekly_sessions), level:levels(id, name_ar)')
-        .eq('academic_year', ACADEMIC_YEAR).eq('semester', 1).in('status', ['نهائي', 'مؤقت']),
+        .eq('academic_year', ctx.year).eq('semester', 1).in('status', ['نهائي', 'مؤقت']),
       supabase.from('schedules')
         .select('id, assignment_id, room_id, time_slot_id, status, custom_module, custom_professor, joint_id')
-        .eq('academic_year', ACADEMIC_YEAR).eq('semester', 1),
+        .eq('academic_year', ctx.year).eq('semester', 1),
     ]);
 
     if (ts) setTimeSlots(ts);
@@ -303,7 +303,7 @@ export default function AdminSchedulePage() {
     const jid = c.host.joint_id || (crypto as any).randomUUID();
     const row: any = {
       assignment_id: c.a.id, room_id: c.host.room_id, time_slot_id: modal.slotId,
-      academic_year: ACADEMIC_YEAR, semester: 1, status: 'مسودة', joint_id: jid,
+      academic_year: ctx.year, semester: 1, status: 'مسودة', joint_id: jid,
       ...(user?.admin?.id ? { created_by: user.admin.id } : {}),
     };
     const { data: ins, error } = await supabase.from('schedules').insert(row).select('id').single();
@@ -342,7 +342,7 @@ export default function AdminSchedulePage() {
         if (!mods) return;
         supabase.from('assignments')
           .select('module_id')
-          .eq('academic_year', ACADEMIC_YEAR)
+          .eq('academic_year', ctx.year)
           .eq('semester', 1)
           .then(({ data: asgn }) => {
             const assignedIds = new Set((asgn || []).map((a: any) => a.module_id));
@@ -584,7 +584,7 @@ export default function AdminSchedulePage() {
     setSaving(true);
     const { error } = await supabase.from('schedules').insert({
       assignment_id: a.id, room_id: null, time_slot_id: null,
-      academic_year: ACADEMIC_YEAR, semester: 1, status: 'مسودة',
+      academic_year: ctx.year, semester: 1, status: 'مسودة',
       ...(user?.admin?.id ? { created_by: user.admin.id } : {}),
     });
     if (error) { setMessage({ type: 'error', text: error.message }); }
@@ -609,7 +609,7 @@ export default function AdminSchedulePage() {
     setSaving(true);
     const insertData: any = {
       room_id: modalRoom, time_slot_id: modal.slotId,
-      academic_year: ACADEMIC_YEAR, semester: 1, status: 'مسودة',
+      academic_year: ctx.year, semester: 1, status: 'مسودة',
       ...(user?.admin?.id ? { created_by: user.admin.id } : {}),
     };
     if (modalTab === 'assigned') {
@@ -624,7 +624,7 @@ export default function AdminSchedulePage() {
           section_number: selectedEmptySlot._section,
           group_number: selectedEmptySlot._group,
           weekly_hours: selectedEmptySlot._type === 'محاضرة' ? 4.5 : 1.5,
-          academic_year: ACADEMIC_YEAR,
+          academic_year: ctx.year,
           semester: 1,
           status: 'مؤقت',
           wish_order_satisfied: 0,

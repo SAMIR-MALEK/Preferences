@@ -46,6 +46,7 @@ import AdminExamSetupPage from './AdminExamSetupPage';
 import AdminExamStudentsPage from './AdminExamStudentsPage';
 import AdminExamDailyProgramPage from './AdminExamDailyProgramPage';
 import AdminExamSupervisionPage from './AdminExamSupervisionPage';
+import { ctx } from '../../lib/academicContext';
 
 type AdminTab =
   | 'dashboard' | 'professors' | 'import' | 'sections'
@@ -100,7 +101,7 @@ export default function AdminDashboard() {
       supabase.from('professors').select('*',{count:'exact',head:true}).eq('is_active',true),
       supabase.from('professors').select('*',{count:'exact',head:true}).eq('wishes_locked_s2',true),
       supabase.from('modules').select('*',{count:'exact',head:true}).eq('is_active',true),
-      supabase.from('wishes').select('*',{count:'exact',head:true}).eq('academic_year','2026-2027'),
+      supabase.from('wishes').select('*',{count:'exact',head:true}).eq('academic_year',ctx.year),
       supabase.from('group_change_requests').select('*',{count:'exact',head:true})
         .eq('status', 'pending'),
     ]);
@@ -270,7 +271,7 @@ export default function AdminDashboard() {
             </div>
             <div>
               <p className="text-white font-display font-bold text-xs">لوحة الإدارة</p>
-              <p className="text-[#c9a227] text-[10px]">2026/2027</p>
+              <p className="text-[#c9a227] text-[10px]">{ctx.label}</p>
             </div>
           </div>
           <button
@@ -422,7 +423,7 @@ function AdminHome({ stats, setTab, staff }: { stats: any; setTab: (t: AdminTab)
     <div className="space-y-5 animate-fade-in">
       <div>
         <h2 className="font-display font-bold text-gray-900 text-xl">الإدارة</h2>
-        <p className="text-gray-500 text-sm">الموسم الجامعي 2026/2027</p>
+        <p className="text-gray-500 text-sm">الموسم الجامعي {ctx.label}</p>
       </div>
 
       {/* Banner */}
@@ -433,7 +434,7 @@ function AdminHome({ stats, setTab, staff }: { stats: any; setTab: (t: AdminTab)
           <div>
             <div className="flex items-center gap-2 mb-2">
               <Bell className="w-4 h-4 text-[#c9a227]" />
-              <span className="text-[#c9a227] text-xs font-semibold">الموسم 2026/2027 — التسجيل جارٍ</span>
+              <span className="text-[#c9a227] text-xs font-semibold">الموسم {ctx.label} — التسجيل جارٍ</span>
             </div>
             <h3 className="font-display font-bold text-xl">نسبة الإنجاز: {pct}%</h3>
             <p className="text-gray-300 text-sm mt-1">{stats.locked} من {stats.profs} أستاذ أكملوا السداسيين</p>

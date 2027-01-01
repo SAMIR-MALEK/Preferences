@@ -1,12 +1,10 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { supabase } from '../../lib/supabase';
 import {
-  ATT_YEAR, ABSENCE_LIMIT, ST_PRESENT, ST_ABSENT, J_PENDING, J_ACCEPTED, J_REJECTED,
-  AttRecord, AttSession, Justification,
-  fmtDay, fmtDayShort, todayISO, dayOnly, recordCounts, concernedBy, justificationFor,
-  absenceLevel, LEVEL_STYLE, J_STYLE, fetchAll, fetchByIds,
+  ABSENCE_LIMIT, ST_PRESENT, ST_ABSENT, J_PENDING, J_ACCEPTED, J_REJECTED, AttRecord, AttSession, Justification, fmtDay, fmtDayShort, todayISO, dayOnly, recordCounts, concernedBy, justificationFor, absenceLevel, LEVEL_STYLE, J_STYLE, fetchAll, fetchByIds,
 } from '../../lib/attendance';
 import { Save, Trash2, X, Check, CalendarDays, AlertCircle, Eye, ArrowRight, AlertTriangle } from 'lucide-react';
+import { ctx } from '../../lib/academicContext';
 
 // عدد الحصص القانوني في السداسي (الأعمال الموجهة)
 const TOTAL_SESSIONS = 14;
@@ -58,7 +56,7 @@ export default function AttendancePanel({ prof, assignment, students, autoNext }
     setLoadError('');
     try {
       const sess = await fetchAll<AttSession>(() => supabase.from('attendance_sessions')
-        .select('*').eq('module_id', moduleId).eq('group_number', groupNumber).eq('academic_year', ATT_YEAR)
+        .select('*').eq('module_id', moduleId).eq('group_number', groupNumber).eq('academic_year', ctx.year)
         .order('session_date', { ascending: true }).order('id', { ascending: true }));
       setSessions(sess);
 
@@ -227,7 +225,7 @@ export default function AttendancePanel({ prof, assignment, students, autoNext }
           group_number: groupNumber,
           session_date: date,
           is_makeup: isMakeup,
-          academic_year: ATT_YEAR,
+          academic_year: ctx.year,
         }).select().single();
         if (error || !data) throw new Error(error?.message || 'تعذّر إنشاء الحصة');
         sess = data as AttSession;

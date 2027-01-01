@@ -1,5 +1,6 @@
 import { escHtml, fmtDay } from '../../lib/attendance';
 import { periodTime } from '../../lib/examPeriods';
+import { ctx } from '../../lib/academicContext';
 
 // التكليف بمراقبة الامتحانات: الأيام، الفترات، القاعات، ومسؤولية المقياس (القاعات وعدد الطلبة). طباعة في صفحة A4 واحدة.
 export type SupItem = { date: string; period: number; room: string | null; room_type: string | null; floor?: number | null; students?: number | null; leading: boolean; presence?: boolean; exams: { level: string; section: number; module: string | null }[] };
@@ -67,7 +68,7 @@ export default function ProfSupervisionTab({ items, name }: { items: SupItem[]; 
       tr{page-break-inside:avoid}.g{margin-top:3px}
       .p{margin-top:3px;font-weight:bold}.s{margin-top:14px;display:flex;justify-content:space-between;font-size:11.5px}
     </style></head><body><div class="h">الجمهورية الجزائرية الديمقراطية الشعبية<br>جامعة محمد البشير الإبراهيمي — برج بوعريريج — كلية الحقوق والعلوم السياسية<br>نيابة العمادة المكلفة بالبيداغوجيا</div>
-    <h1>تكليف بمراقبة امتحانات السداسي الأول — <span dir="ltr">2026/2027</span></h1>
+    <h1>تكليف بمراقبة امتحانات السداسي الأول — <span dir="ltr">${ctx.label}</span></h1>
     <div class="n">يُكلَّف الأستاذ(ة): <b>${escHtml(name)}</b> بمراقبة الامتحانات وفق الجدول الآتي${leadDays.size ? '، وبمسؤولية المقاييس المذكورة' : ''}:</div>
     <table><thead><tr><th style="width:15%">اليوم</th><th class="c" style="width:11%">الفترة</th><th>المهمة</th></tr></thead><tbody>${rows}</tbody></table>
     <div class="s"><span>برج بوعريريج في: ${new Date().toLocaleDateString('ar-DZ')}</span><span><b>نائب العميد المكلف بالبيداغوجيا</b></span></div>

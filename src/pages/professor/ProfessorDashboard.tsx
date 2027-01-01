@@ -25,7 +25,9 @@ import ThesisRequests from './ThesisRequests';
 import ProfSupervisionTab, { type SupItem } from './ProfSupervisionTab';
 import VacChoiceTab from './VacChoiceTab';
 import ProfAppealsTab from './ProfAppealsTab';
-import { TUT_YEAR, TUT_TITLE, tutRpc } from '../../lib/tutorat';
+import {
+  TUT_TITLE, tutRpc,
+} from '../../lib/tutorat';
 import { roleTitle } from '../../lib/roles';
 import type { Wish } from '../../types';
 import { HOURS_LECTURE, HOURS_TD } from '../../types';
@@ -33,6 +35,7 @@ import html2canvas from 'html2canvas';
 import jsPDF from 'jspdf';
 import XLSX from 'xlsx-js-style';
 import { unzipSync, strToU8, zipSync } from 'fflate';
+import { ctx } from '../../lib/academicContext';
 
 type ProfTab = 'home' | 'profile' | 's1' | 's2' | 'card' | 'results' | 'schedule' | 'thesis' | 'disciplinary' | 'makeup' | 'tutorat' | 'tutorat_review' | 'absences' | 'pchecks' | 'committee' | 'thesis_req' | 'amirak' | 'field_opinion' | 'field_opinions_view' | 'supervision' | 'vacchoice' | 'refappeals';
 
@@ -397,7 +400,7 @@ export default function ProfessorDashboard() {
   useEffect(() => {
     if (!prof?.id) return;
     supabase.from('assignments').select('id', { count: 'exact', head: true })
-      .eq('professor_id', prof.id).eq('academic_year', '2026-2027').eq('teaching_type', 'أعمال موجهة')
+      .eq('professor_id', prof.id).eq('academic_year', ctx.year).eq('teaching_type', 'أعمال موجهة')
       .then(({ count }) => setHasTD((count || 0) > 0));
   }, [prof?.id]);
 
@@ -425,7 +428,7 @@ export default function ProfessorDashboard() {
   // المرافقة البيداغوجية: حالة الحملة + دور الأستاذ في دراسة الملفات
   useEffect(() => {
     if (!prof?.id) return;
-    tutRpc('tut_campaign', { p_year: TUT_YEAR }).then(setTutCamp).catch(() => setTutCamp(null));
+    tutRpc('tut_campaign', { p_year: ctx.year }).then(setTutCamp).catch(() => setTutCamp(null));
     (async () => {
       try {
         if (await tutRpc<boolean>('tut_has_role', { p_role: 'dean' })) return setTutReview('dean');
@@ -441,7 +444,7 @@ export default function ProfessorDashboard() {
     supabase.from('thesis_edit_unlocks')
       .select('id', { count: 'exact', head: true })
       .eq('professor_id', prof.id)
-      .eq('academic_year', '2026-2027')
+      .eq('academic_year', ctx.year)
       .is('closed_at', null)
       .then(({ count, error }) => { if (!error) setThesisUnlocked((count || 0) > 0); });
   }, [prof?.id]);
@@ -474,7 +477,7 @@ export default function ProfessorDashboard() {
   useEffect(() => {
     supabase.from('academic_settings')
       .select('*')
-      .eq('academic_year', '2026-2027')
+      .eq('academic_year', ctx.year)
       .single()
       .then(({ data }) => { if(data) { setSettings(data); const pub = data.results_published === true; setResultsPublished(pub); setRegistrationOpen(data.registration_s1_open === true); } });
 
@@ -482,7 +485,7 @@ export default function ProfessorDashboard() {
     supabase.from('assignments')
       .select('id', { count: 'exact', head: true })
       .eq('professor_id', prof.id)
-      .eq('academic_year', '2026-2027')
+      .eq('academic_year', ctx.year)
       .eq('semester', 1)
       .eq('status', 'نهائي')
       .then(({ count }) => setHasResults((count || 0) > 0));
@@ -490,7 +493,7 @@ export default function ProfessorDashboard() {
     supabase.from('thesis_proposals')
       .select('id', { count: 'exact', head: true })
       .eq('professor_id', prof.id)
-      .eq('academic_year', '2026-2027')
+      .eq('academic_year', ctx.year)
       .eq('status', 'مقترح')
       .then(({ count }) => setPendingThesisCount(count || 0));
   }, [prof?.id]);
@@ -717,7 +720,7 @@ function ProfHome({ prof, s1Locked, s2Locked, s2Unlocked, profileComplete, setTa
   useEffect(() => {
     if (!prof?.id) return;
     supabase.from('assignments').select('weekly_hours').eq('professor_id', prof.id)
-      .eq('academic_year', '2026-2027').eq('semester', 1)
+      .eq('academic_year', ctx.year).eq('semester', 1)
       .then(({ data }) => setTotalHours((data || []).reduce((s: number, a: any) => s + (a.weekly_hours || 0), 0)));
   }, [prof?.id]);
   const allSteps = [
@@ -750,7 +753,7 @@ function ProfHome({ prof, s1Locked, s2Locked, s2Unlocked, profileComplete, setTa
         <div className="relative mt-4 pt-4 border-t border-white/10 flex items-center gap-2">
           <Bell className="w-4 h-4 text-[#c9a227]" />
           <span className="text-xs text-gray-300">
-            باب التسجيل <span className={registrationOpen ? "text-green-400 font-bold" : "text-red-400 font-bold"}>{registrationOpen ? 'مفتوح' : 'مغلق'}</span> — الموسم الجامعي 2026/2027
+            باب التسجيل <span className={registrationOpen ? "text-green-400 font-bold" : "text-red-400 font-bold"}>{registrationOpen ? 'مفتوح' : 'مغلق'}</span> — الموسم الجامعي {ctx.label}
           </span>
         </div>
       </div>
@@ -856,7 +859,7 @@ function WishCard({ prof }: any) {
     supabase.from('wishes')
       .select('*, module:modules(*, level:levels(*))')
       .eq('professor_id', prof?.id)
-      .eq('academic_year', '2026-2027')
+      .eq('academic_year', ctx.year)
       .order('semester').order('wish_order')
       .then(({ data }) => { if (data) setWishes(data); setLoading(false); });
   }, []);
@@ -869,7 +872,7 @@ function WishCard({ prof }: any) {
     const w = pdf.internal.pageSize.getWidth() - 20;
     const h = (canvas.height * w) / canvas.width;
     pdf.addImage(canvas.toDataURL('image/png'), 'PNG', 10, 10, w, Math.min(h, 270));
-    pdf.save(`بطاقة_الرغبات_${prof?.last_name}_2026-2027.pdf`);
+    pdf.save(`بطاقة_الرغبات_${prof?.last_name}_${ctx.year}.pdf`);
     setGenerating(false);
   }
 
@@ -1022,7 +1025,7 @@ function AssignmentCard({ prof }: any) {
     supabase.from('assignments')
       .select('teaching_type, weekly_hours, section_number, group_number, module:modules(name_ar), level:levels(name_ar)')
       .eq('professor_id', prof?.id)
-      .eq('academic_year', '2026-2027')
+      .eq('academic_year', ctx.year)
       .eq('semester', 1)
       .in('status', ['نهائي', 'مؤقت'])
       .then(({ data }) => { if (data) setAssigned(data); setLoading(false); });
@@ -1036,7 +1039,7 @@ function AssignmentCard({ prof }: any) {
     const w = pdf.internal.pageSize.getWidth() - 20;
     const h = (canvas.height * w) / canvas.width;
     pdf.addImage(canvas.toDataURL('image/png'), 'PNG', 10, 10, w, Math.min(h, 270));
-    pdf.save(`إسناد_${prof?.last_name}_2026-2027.pdf`);
+    pdf.save(`إسناد_${prof?.last_name}_${ctx.year}.pdf`);
     setGenerating(false);
   }
 
@@ -1065,7 +1068,7 @@ function AssignmentCard({ prof }: any) {
         <div>
           <h2 className="font-display font-bold text-gray-900 text-lg">بطاقة الإسناد النهائي</h2>
           <span className="inline-flex items-center gap-1.5 text-xs bg-green-50 text-green-700 px-3 py-1 rounded-full border border-green-200 mt-1">
-            <CheckCircle className="w-3 h-3" /> الإسناد النهائي للسداسي الأول 2026/2027
+            <CheckCircle className="w-3 h-3" /> الإسناد النهائي للسداسي الأول {ctx.label}
           </span>
         </div>
         <div className="flex gap-2">
@@ -1886,7 +1889,6 @@ function ThesisProposalsTab({ prof }: any) {
   const [unlockedIds, setUnlockedIds] = useState<Set<string>>(new Set());
   const [deadlineOver, setDeadlineOver] = useState(false);
 
-  const ACADEMIC_YEAR = '2026-2027';
 
   async function load() {
     setLoading(true);
@@ -1894,7 +1896,7 @@ function ThesisProposalsTab({ prof }: any) {
     const { data: settingsRow } = await supabase
       .from('academic_settings')
       .select('thesis_deadline')
-      .eq('academic_year', ACADEMIC_YEAR)
+      .eq('academic_year', ctx.year)
       .single();
     const deadline = settingsRow?.thesis_deadline;
     const deadlinePassed = deadline ? new Date(deadline) < new Date() : false;
@@ -1906,7 +1908,7 @@ function ThesisProposalsTab({ prof }: any) {
         .from('thesis_edit_unlocks')
         .select('level_id')
         .eq('professor_id', prof.id)
-        .eq('academic_year', ACADEMIC_YEAR)
+        .eq('academic_year', ctx.year)
         .is('closed_at', null);
       if (!ulErr) unlocked = new Set((ul || []).map((u: any) => String(u.level_id)));
     }
@@ -1914,7 +1916,7 @@ function ThesisProposalsTab({ prof }: any) {
 
     // تخصصات فيها عناوين لهذا الأستاذ: تبقى ظاهرة للاطلاع بعد الموعد
     const { data: mineRows } = await supabase.from('thesis_proposals').select('speciality')
-      .eq('professor_id', prof?.id).eq('academic_year', ACADEMIC_YEAR);
+      .eq('professor_id', prof?.id).eq('academic_year', ctx.year);
     const mine = new Set((mineRows || []).map((r: any) => String(r.speciality)));
 
     // جلب كل ماستر 2 المفعّل — الأستاذ يرى كل التخصصات المفتوحة
@@ -1948,7 +1950,7 @@ function ThesisProposalsTab({ prof }: any) {
       .from('thesis_proposals')
       .select('*')
       .eq('professor_id', prof?.id)
-      .eq('academic_year', ACADEMIC_YEAR)
+      .eq('academic_year', ctx.year)
       .order('proposal_order', { ascending: true });
     setProposals(data || []);
     setLoading(false);
@@ -2019,7 +2021,7 @@ function ThesisProposalsTab({ prof }: any) {
       }
       const { error: err } = await supabase.from('thesis_proposals').insert({
         professor_id: prof?.id,
-        academic_year: ACADEMIC_YEAR,
+        academic_year: ctx.year,
         title_ar: form.title_ar.trim(),
         title_fr: form.en ? null : (form.title_fr.trim() || null),
         level_id: String(specId),
@@ -2089,14 +2091,14 @@ function ThesisProposalsTab({ prof }: any) {
     await supabase.from('thesis_proposals')
       .update({ status: 'مُرسَل' })
       .eq('professor_id', prof?.id)
-      .eq('academic_year', ACADEMIC_YEAR)
+      .eq('academic_year', ctx.year)
       .eq('status', 'مقترح');
     // إعادة الإرسال تُغلق أي سماح بالتعديل كان مفتوحاً
     if (unlockedIds.size > 0) {
       await supabase.from('thesis_edit_unlocks')
         .update({ closed_at: new Date().toISOString(), closed_reason: 'أعاد الأستاذ الإرسال' })
         .eq('professor_id', prof?.id)
-        .eq('academic_year', ACADEMIC_YEAR)
+        .eq('academic_year', ctx.year)
         .is('closed_at', null);
     }
     setSubmitting(false);
@@ -2124,7 +2126,7 @@ function ThesisProposalsTab({ prof }: any) {
             <span className="text-[#c9a227] text-xs font-semibold">مذكرات التخرج — ماستر 2</span>
           </div>
           <h2 className="font-display font-bold text-base mt-1">اقتراح عناوين المذكرات</h2>
-          <p className="text-gray-300 text-xs mt-1">الموسم الجامعي {ACADEMIC_YEAR} — يُرجى تعبئة جميع التخصصات بالحد الأدنى المطلوب</p>
+          <p className="text-gray-300 text-xs mt-1">الموسم الجامعي {ctx.year} — يُرجى تعبئة جميع التخصصات بالحد الأدنى المطلوب</p>
         </div>
         <div className="relative mt-3 pt-3 border-t border-white/10">
           <div className="flex items-center justify-between text-xs text-gray-300">
@@ -2567,7 +2569,7 @@ function AbsencesHub({ prof }: any) {
     const c: Record<string, number> = {};
     await Promise.all(list.map(async (a: any) => {
       const { count } = await supabase.from('attendance_sessions').select('id', { count: 'exact', head: true })
-        .eq('module_id', a.module_id).eq('group_number', a.group_number).eq('academic_year', '2026-2027');
+        .eq('module_id', a.module_id).eq('group_number', a.group_number).eq('academic_year', ctx.year);
       c[a.assignment_id] = count || 0;
     }));
     setCounts(c);
@@ -2577,13 +2579,13 @@ function AbsencesHub({ prof }: any) {
     (async () => {
       const { data: asg } = await supabase.from('assignments')
         .select('id, module_id, section_number, group_number, level_id')
-        .eq('professor_id', prof?.id).eq('academic_year', '2026-2027').eq('teaching_type', 'أعمال موجهة');
+        .eq('professor_id', prof?.id).eq('academic_year', ctx.year).eq('teaching_type', 'أعمال موجهة');
       if (!asg || asg.length === 0) { setItems([]); return; }
       const [{ data: mods }, { data: lvls }, { data: sch }] = await Promise.all([
         supabase.from('modules').select('id, name_ar').in('id', [...new Set(asg.map((a: any) => a.module_id))]),
         supabase.from('levels').select('id, name_ar').in('id', [...new Set(asg.map((a: any) => a.level_id).filter(Boolean))]),
         supabase.from('schedules').select('assignment_id, room:rooms(name), time_slot:time_slots(day, start_time, end_time, slot_number)')
-          .in('assignment_id', asg.map((a: any) => a.id)).eq('academic_year', '2026-2027'),
+          .in('assignment_id', asg.map((a: any) => a.id)).eq('academic_year', ctx.year),
       ]);
       const mMap = new Map((mods || []).map((m: any) => [m.id, m.name_ar]));
       const lMap = new Map((lvls || []).map((l: any) => [l.id, l.name_ar]));
@@ -2674,7 +2676,7 @@ function ProfScheduleTab({ prof }: any) {
       const { data: assignments } = await supabase.from('assignments')
         .select('id, module_id, teaching_type, section_number, group_number, weekly_hours, level_id')
         .eq('professor_id', prof?.id)
-        .eq('academic_year', '2026-2027')
+        .eq('academic_year', ctx.year)
         .eq('semester', 1);
 
       if (!assignments || assignments.length === 0) { setLoading(false); return; }
@@ -2695,7 +2697,7 @@ function ProfScheduleTab({ prof }: any) {
       const { data: sch } = await supabase.from('schedules')
         .select('id, assignment_id, room_id, time_slot_id, time_slot:time_slots(day, start_time, end_time, slot_number)')
         .in('assignment_id', allIds)
-        .eq('academic_year', '2026-2027')
+        .eq('academic_year', ctx.year)
         .eq('semester', 1);
 
       const roomIds = [...new Set((sch || []).map((s: any) => s.room_id).filter(Boolean))];

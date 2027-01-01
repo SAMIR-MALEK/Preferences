@@ -7,6 +7,7 @@ import {
   AlertTriangle, Filter, ChevronDown, ChevronUp,
   CheckCircle, Clock, Info, Star
 } from 'lucide-react';
+import { ctx } from '../../lib/academicContext';
 
 function exportCSV(rows: (string|number)[][], filename: string) {
   const BOM = '\uFEFF';
@@ -75,7 +76,7 @@ export default function AdminWishesViewerPage({ allowedLevelCodes }: WishesViewe
     const [{ data: ws }, { data: profs }, { data: ls }, { data: ex }, { data: mods }] = await Promise.all([
       supabase.from('wishes')
         .select(`*, professor:professors(*), module:modules(*), level:levels(*)`)
-        .eq('academic_year', '2026-2027').eq('semester', sem)
+        .eq('academic_year', ctx.year).eq('semester', sem)
         .order('wish_order'),
       supabase.from('professors').select('*').eq('is_active', true),
       supabase.from('level_semesters').select('level_id, semester, num_sections, num_groups').eq('semester', sem),
@@ -83,7 +84,7 @@ export default function AdminWishesViewerPage({ allowedLevelCodes }: WishesViewe
       supabase.from('modules').select('*, level:levels(*)').eq('semester', sem).eq('is_active', true),
     ]);
     setExemptIds(new Set((ex as string[] | null) || []));
-    const { data: st } = await supabase.from('academic_settings').select('registration_deadline').eq('academic_year', '2026-2027').maybeSingle();
+    const { data: st } = await supabase.from('academic_settings').select('registration_deadline').eq('academic_year', ctx.year).maybeSingle();
     setDeadline(st?.registration_deadline || null);
     setS2Modules(((mods || []) as any[]).filter(m => !allowedLevelCodes || (m.level?.code && allowedLevelCodes.includes(m.level.code))));
     if (ws) {
@@ -233,7 +234,7 @@ export default function AdminWishesViewerPage({ allowedLevelCodes }: WishesViewe
     const table = (title: string, list: Professor[]) => list.length ? `<h2>${title} (${list.length})</h2><table><thead><tr><th style="width:5%">الرقم</th><th>الأستاذ</th><th style="width:22%">الرتبة</th><th style="width:10%">الرغبات</th><th style="width:18%">الهاتف</th></tr></thead><tbody>${list.map((p, i) => `<tr><td style="text-align:center">${i + 1}</td><td>${esc(p.last_name)} ${esc(p.first_name)}</td><td>${esc(p.rank)}</td><td style="text-align:center">${wishCount(p.id)}</td><td dir="ltr">${esc(p.phone)}</td></tr>`).join('')}</tbody></table>` : '';
     w.document.write(`<!DOCTYPE html><html dir="rtl" lang="ar"><head><meta charset="UTF-8"><title>رغبات السداسي ${semName}</title><style>@page{size:A4;margin:14mm}body{font-family:Arial,sans-serif;direction:rtl;font-size:12px}.h{text-align:center;font-weight:bold;line-height:1.6;border-bottom:2px solid #000;padding-bottom:6px}h1{text-align:center;font-size:17px}h2{font-size:14px;background:#eee;padding:4px 6px;margin:14px 0 4px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #000;padding:5px}th{background:#e5e5e5}</style></head><body>
       <div class="h">جامعة محمد البشير الإبراهيمي — برج بوعريريج<br>كلية الحقوق والعلوم السياسية</div>
-      <h1>الأساتذة الذين لم يُكملوا رغبات السداسي ${semName} — 2026/2027</h1>
+      <h1>الأساتذة الذين لم يُكملوا رغبات السداسي ${semName} — ${ctx.label}</h1>
       <p style="text-align:center">المطالبون: ${required.length} — أقفلوا: ${lockedProfs} (${donePct}%) — بدأوا ولم يُقفلوا: ${pendingList.length} — لم يبدأوا: ${notStarted.length}</p>
       ${table('لم يسجلوا أي رغبة', notStarted.filter(lateFilter).sort(byName))}${table('بدأوا ولم يُقفلوا', pendingList.filter(lateFilter).sort(byName))}
       <script>window.onload=function(){window.print();}<\/script></body></html>`);
@@ -292,7 +293,7 @@ export default function AdminWishesViewerPage({ allowedLevelCodes }: WishesViewe
         isLocked(prof) ? 'مقفل' : 'قيد الإدخال',
       ];
     });
-    exportCSV([header, ...rows], `رغبات_الكاملة_2026-2027.csv`);
+    exportCSV([header, ...rows], `رغبات_الكاملة_${ctx.year}.csv`);
   }
 
   function exportByProf() {
@@ -316,7 +317,7 @@ export default function AdminWishesViewerPage({ allowedLevelCodes }: WishesViewe
         rows.push(row);
       });
     });
-    exportCSV([header, ...rows], `رغبات_حسب_الأستاذ_2026-2027.csv`);
+    exportCSV([header, ...rows], `رغبات_حسب_الأستاذ_${ctx.year}.csv`);
   }
 
   function exportByModule() {
@@ -334,7 +335,7 @@ export default function AdminWishesViewerPage({ allowedLevelCodes }: WishesViewe
       }).join(' | ');
       rows.push([w.module?.name_ar||'', w.level?.name_ar||'', `السداسي ${w.semester===1?'الأول':'الثاني'}`, w.teaching_type, ws.length, profsStr]);
     });
-    exportCSV([header, ...rows], `رغبات_حسب_المقياس_2026-2027.csv`);
+    exportCSV([header, ...rows], `رغبات_حسب_المقياس_${ctx.year}.csv`);
   }
 
   function exportConflicts() {
@@ -348,7 +349,7 @@ export default function AdminWishesViewerPage({ allowedLevelCodes }: WishesViewe
         `${p2?.last_name} ${p2?.first_name}`, p2?.rank||'', p2?.degree_speciality||'', c.w2.taught_before?'نعم':'لا',
       ];
     });
-    exportCSV([header, ...rows], `التصادمات_المحتملة_2026-2027.csv`);
+    exportCSV([header, ...rows], `التصادمات_المحتملة_${ctx.year}.csv`);
   }
 
   return (

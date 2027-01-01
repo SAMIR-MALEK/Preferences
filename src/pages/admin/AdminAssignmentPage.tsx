@@ -7,8 +7,8 @@ import {
   Award, Trash2, ChevronDown, ChevronUp, UserCheck, Monitor, FlaskConical, Save
 } from 'lucide-react';
 import MeetingMode from './MeetingMode';
+import { ctx } from '../../lib/academicContext';
 
-const ACADEMIC_YEAR = '2026-2027';
 
 export default function AdminAssignmentPage() {
   const [semester, setSemester] = useState<1 | 2>(1);
@@ -35,7 +35,7 @@ export default function AdminAssignmentPage() {
       professor_id: winnerProfId,
       module_id: conflict.module_id,
       level_id: conflict.level_id,
-      academic_year: ACADEMIC_YEAR,
+      academic_year: ctx.year,
       semester,
       teaching_type: conflict.teaching_type,
       section_number: 1,
@@ -76,7 +76,7 @@ export default function AdminAssignmentPage() {
         { data: levelSemesters },
       ] = await Promise.all([
         supabase.from('professors').select('id, last_name, first_name, rank, professional_experience, degree_speciality, max_weekly_hours'),
-        supabase.from('wishes').select('*').eq('semester', semester).eq('academic_year', ACADEMIC_YEAR).lte('wish_order', 5),
+        supabase.from('wishes').select('*').eq('semester', semester).eq('academic_year', ctx.year).lte('wish_order', 5),
         supabase.from('modules').select('*, weekly_sessions').eq('semester', semester).eq('is_active', true),
         supabase.from('level_semesters').select('*').eq('semester', semester),
       ]);
@@ -89,7 +89,7 @@ export default function AdminAssignmentPage() {
       setModuleMap(mMap);
 
       // تشغيل الخوارزمية في الذاكرة فقط — لا حذف ولا حفظ
-      const result = runAssignment(professors, wishes, modules, levelSemesters, semester, ACADEMIC_YEAR);
+      const result = runAssignment(professors, wishes, modules, levelSemesters, semester, ctx.year);
 
       setResults(result);
       setMessage({
@@ -109,7 +109,7 @@ export default function AdminAssignmentPage() {
     setMessage(null);
 
     await supabase.from('assignments').delete()
-      .eq('academic_year', ACADEMIC_YEAR)
+      .eq('academic_year', ctx.year)
       .eq('semester', semester);
 
     if (results.assignments.length > 0) {
@@ -117,7 +117,7 @@ export default function AdminAssignmentPage() {
         professor_id: a.professor_id,
         module_id: a.module_id,
         level_id: a.level_id,
-        academic_year: ACADEMIC_YEAR,
+        academic_year: ctx.year,
         semester,
         teaching_type: a.teaching_type,
         section_number: a.section_number,
@@ -150,7 +150,7 @@ export default function AdminAssignmentPage() {
         { data: levelSemesters },
       ] = await Promise.all([
         supabase.from('professors').select('id, last_name, first_name, rank, professional_experience, degree_speciality, max_weekly_hours'),
-        supabase.from('wishes').select('*').eq('semester', semester).eq('academic_year', ACADEMIC_YEAR).lte('wish_order', 5),
+        supabase.from('wishes').select('*').eq('semester', semester).eq('academic_year', ctx.year).lte('wish_order', 5),
         supabase.from('modules').select('*, weekly_sessions').eq('semester', semester).eq('is_active', true),
         supabase.from('level_semesters').select('*').eq('semester', semester),
       ]);
@@ -165,7 +165,7 @@ export default function AdminAssignmentPage() {
 
       // حذف النتائج القديمة لهذا السداسي
       await supabase.from('assignments').delete()
-        .eq('academic_year', ACADEMIC_YEAR)
+        .eq('academic_year', ctx.year)
         .eq('semester', semester);
 
       // بناء خريطة أسماء المقاييس
@@ -173,7 +173,7 @@ export default function AdminAssignmentPage() {
       setModuleMap(mMap);
 
       // تشغيل الخوارزمية
-      const result = runAssignment(professors, wishes, modules, levelSemesters, semester, ACADEMIC_YEAR);
+      const result = runAssignment(professors, wishes, modules, levelSemesters, semester, ctx.year);
 
       // حفظ النتائج المُسنَدة في القاعدة
       if (result.assignments.length > 0) {
@@ -181,7 +181,7 @@ export default function AdminAssignmentPage() {
           professor_id: a.professor_id,
           module_id: a.module_id,
           level_id: a.level_id,
-          academic_year: ACADEMIC_YEAR,
+          academic_year: ctx.year,
           semester,
           teaching_type: a.teaching_type,
           section_number: a.section_number,

@@ -6,8 +6,8 @@ import {
   BookOpen, Clock, MapPin, CalendarDays, CheckCircle,
   AlertCircle, XCircle, Trash2, ChevronDown, ChevronUp
 } from 'lucide-react';
+import { ctx } from '../../lib/academicContext';
 
-const ACADEMIC_YEAR = '2026-2027';
 const DAYS_AR: Record<string, string> = {
   sunday: 'الأحد', monday: 'الاثنين', tuesday: 'الثلاثاء',
   wednesday: 'الأربعاء', thursday: 'الخميس', friday: 'الجمعة', saturday: 'السبت',
@@ -77,7 +77,7 @@ export default function MakeupRequest() {
         level:levels ( id, name_ar, code )
       `)
       .eq('professor_id', prof.id)
-      .eq('academic_year', ACADEMIC_YEAR)
+      .eq('academic_year', ctx.year)
       .in('status', ['مؤقت', 'نهائي']);
     setAssignments(ass || []);
 
@@ -117,7 +117,7 @@ export default function MakeupRequest() {
         )
       `)
       .eq('professor_id', profId)
-      .eq('academic_year', ACADEMIC_YEAR)
+      .eq('academic_year', ctx.year)
       .order('created_at', { ascending: false });
     setMyRequests(data || []);
   }
@@ -151,7 +151,7 @@ export default function MakeupRequest() {
       .from('schedules')
       .select('room_id')
       .eq('time_slot_id', slotId)
-      .eq('academic_year', ACADEMIC_YEAR);
+      .eq('academic_year', ctx.year);
 
     const busyIds = new Set([
       ...(busy || []).map((b: any) => b.room_id),
@@ -176,7 +176,7 @@ export default function MakeupRequest() {
       time_slot_id: slotId,
       room_id: roomId,
       requested_date: date,
-      academic_year: ACADEMIC_YEAR,
+      academic_year: ctx.year,
     });
 
     if (err) {
@@ -224,7 +224,7 @@ export default function MakeupRequest() {
           <CalendarDays className="w-5 h-5 text-blue-200" />
           <h1 className="text-base font-bold">برمجة حصة</h1>
         </div>
-        <p className="text-xs text-gray-300">السنة الجامعية {ACADEMIC_YEAR}</p>
+        <p className="text-xs text-gray-300">السنة الجامعية {ctx.year}</p>
       </div>
 
       {/* نجاح */}

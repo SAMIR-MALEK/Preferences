@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { supabase, callEdgeFunction } from '../../lib/supabase';
 import { toArabicNum } from '../../lib/utils';
 import { Send, CheckCircle, AlertCircle, Clock, RefreshCw, Users, Calendar } from 'lucide-react';
+import { ctx } from '../../lib/academicContext';
 
 interface ProfStatus {
   id: string;
@@ -44,7 +45,7 @@ export default function AdminReminderTab() {
     setLoading(true);
     const [{ data: profs }, { data: wishes }] = await Promise.all([
       supabase.from('professors').select('id, last_name, first_name, email, username, wishes_locked_s1, wishes_locked_s2').order('last_name'),
-      supabase.from('wishes').select('professor_id, semester').eq('academic_year', '2026-2027'),
+      supabase.from('wishes').select('professor_id, semester').eq('academic_year', ctx.year),
     ]);
 
     if (profs) {

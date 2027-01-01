@@ -3,6 +3,7 @@ import { supabase } from '../../lib/supabase';
 import { Settings, Save, CheckCircle, Calendar, Bell, Lock, Unlock, Eye, EyeOff, ScrollText } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import FacebookTestCard from './FacebookTestCard';
+import { ctx } from '../../lib/academicContext';
 
 export default function AdminSettingsPage() {
   const { user } = useAuth();
@@ -17,7 +18,7 @@ export default function AdminSettingsPage() {
     const { data } = await supabase
       .from('academic_settings')
       .select('*')
-      .eq('academic_year', '2026-2027')
+      .eq('academic_year', ctx.year)
       .single();
     if (data) setSettings(data);
     setLoading(false);
@@ -61,7 +62,7 @@ export default function AdminSettingsPage() {
     <div className="space-y-5 animate-fade-in" dir="rtl">
       <div>
         <h2 className="text-xl font-bold text-gray-900 font-display">إعدادات المنصة</h2>
-        <p className="text-gray-500 text-sm">الموسم الجامعي 2026/2027</p>
+        <p className="text-gray-500 text-sm">الموسم الجامعي {ctx.label}</p>
       </div>
 
       <div className="space-y-4">

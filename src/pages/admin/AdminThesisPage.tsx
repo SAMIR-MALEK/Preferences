@@ -9,8 +9,8 @@ import {
 } from 'lucide-react';
 import ThesisControlPanel from './ThesisControlPanel';
 import ThesisMatchPanel from './ThesisMatchPanel';
+import { ctx } from '../../lib/academicContext';
 
-const ACADEMIC_YEAR = '2026-2027';
 
 // ─── Badge الحالة ─────────────────────────────────────────────────────────
 function StatusBadge({ status }: { status: string }) {
@@ -155,7 +155,7 @@ export default function AdminThesisPage() {
 
     const { data: settingsData } = await supabase
       .from('academic_settings').select('thesis_deadline')
-      .eq('academic_year', ACADEMIC_YEAR).single();
+      .eq('academic_year', ctx.year).single();
     setDeadline(settingsData?.thesis_deadline ?? null);
 
     let dept: string | null = (user as any)?.admin?.department ?? null;
@@ -194,7 +194,7 @@ export default function AdminThesisPage() {
       const { data: byLevel } = await supabase
         .from('thesis_proposals')
         .select('id, title_ar, title_fr, description, status, created_at, level_id, speciality, proposal_order, professor_id, official_no')
-        .in('level_id', ids).eq('academic_year', ACADEMIC_YEAR)
+        .in('level_id', ids).eq('academic_year', ctx.year)
         .order('proposal_order', { ascending: true });
       proposals = byLevel ?? [];
 
@@ -202,7 +202,7 @@ export default function AdminThesisPage() {
         const { data: bySpec } = await supabase
           .from('thesis_proposals')
           .select('id, title_ar, title_fr, description, status, created_at, level_id, speciality, proposal_order, professor_id, official_no')
-          .in('speciality', ids).eq('academic_year', ACADEMIC_YEAR)
+          .in('speciality', ids).eq('academic_year', ctx.year)
           .order('proposal_order', { ascending: true });
         proposals = bySpec ?? [];
       }
@@ -243,7 +243,7 @@ export default function AdminThesisPage() {
     const { data: ul, error: ulErr } = await supabase
       .from('thesis_edit_unlocks')
       .select('*')
-      .eq('academic_year', ACADEMIC_YEAR)
+      .eq('academic_year', ctx.year)
       .order('granted_at', { ascending: false });
     if (ulErr) {
       setUnlocks([]);
@@ -322,7 +322,7 @@ export default function AdminThesisPage() {
     setBusy(prof.id);
     setMsg(null);
     const { error: insErr } = await supabase.from('thesis_edit_unlocks').insert(
-      targets.map(levelId => ({ professor_id: prof.id, level_id: levelId, academic_year: ACADEMIC_YEAR, granted_by: adminName })),
+      targets.map(levelId => ({ professor_id: prof.id, level_id: levelId, academic_year: ctx.year, granted_by: adminName })),
     );
     if (insErr) {
       setMsg({ type: 'err', text: 'تعذّر فتح التعديل: ' + insErr.message });
@@ -337,7 +337,7 @@ export default function AdminThesisPage() {
       const { data: upd, error: updErr } = await supabase.from('thesis_proposals')
         .update({ status: 'مقترح' })
         .eq('professor_id', prof.id)
-        .eq('academic_year', ACADEMIC_YEAR)
+        .eq('academic_year', ctx.year)
         .eq('status', 'مُرسَل')
         .or(`level_id.in.(${list}),speciality.in.(${list})`)
         .select('id');
@@ -371,7 +371,7 @@ export default function AdminThesisPage() {
     const { error: e1 } = await supabase.from('thesis_proposals')
       .update({ status: 'مُرسَل' })
       .eq('professor_id', prof.id)
-      .eq('academic_year', ACADEMIC_YEAR)
+      .eq('academic_year', ctx.year)
       .eq('status', 'مقترح')
       .or(`level_id.in.(${list}),speciality.in.(${list})`);
     const { error: e2 } = await supabase.from('thesis_edit_unlocks')
@@ -430,7 +430,7 @@ export default function AdminThesisPage() {
               <ScrollText className="w-4 h-4 text-amber-400" />
               <span className="text-amber-400 text-xs font-semibold">مذكرات التخرج</span>
             </div>
-            <h2 className="font-bold text-base">{deptLabel} — {ACADEMIC_YEAR}</h2>
+            <h2 className="font-bold text-base">{deptLabel} — {ctx.year}</h2>
           </div>
           <div className={`flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-medium border ${
             deadlinePassed
