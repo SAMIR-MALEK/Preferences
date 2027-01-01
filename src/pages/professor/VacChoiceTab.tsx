@@ -3,7 +3,7 @@ import { supabase } from '../../lib/supabase';
 import { fmtDay } from '../../lib/attendance';
 import { periodTime } from '../../lib/examPeriods';
 
-// اختيار المؤقت لأيام الحراسة: 4 أيام على الأقل (اليوم كله)، التزام يُراعى في تكليف السداسي الثاني.
+// اختيار المؤقت لأيام المراقبة: 4 أيام على الأقل (اليوم كله)، التزام يُراعى في تكليف السداسي الثاني.
 const DAYS = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 const dayName = (iso: string) => { const [y, m, d] = iso.split('-').map(Number); return DAYS[new Date(y, m - 1, d).getDay()]; };
 
@@ -46,7 +46,7 @@ export default function VacChoiceTab({ onDone }: { onDone?: () => void }) {
   return (
     <div dir="rtl" className="space-y-3 max-w-3xl mx-auto">
       <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 space-y-1">
-        <p className="font-bold text-[#1a3a6b]">اختيار أيام الحراسة — امتحانات السداسي الأول</p>
+        <p className="font-bold text-[#1a3a6b]">اختيار أيام المراقبة — امتحانات السداسي الأول</p>
         <p className="text-xs text-gray-600 leading-relaxed">اختر <b>{min} أيام على الأقل</b> من أيام الامتحانات. تحرس اليوم المختار كاملا. اختيارك التزام بالحضور، ويُراعى في التكليف بالسداسي الثاني.</p>
         {info.deadline && <p className="text-xs text-gray-500">آخر أجل: {new Date(info.deadline).toLocaleString('ar-DZ', { weekday: 'long', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</p>}
         {info.submitted_at && <p className="text-xs text-green-700 font-bold">أرسلت اختيارك يوم {fmtDay(info.submitted_at)}{open ? ' — يمكنك تعديله قبل الأجل' : ''}</p>}

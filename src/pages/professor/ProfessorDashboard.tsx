@@ -562,7 +562,7 @@ export default function ProfessorDashboard() {
           <div className={`mb-4 rounded-2xl border-2 bg-white px-4 py-3.5 flex items-center gap-3 flex-wrap ${vacChoice.submitted_at ? 'border-green-200' : 'border-[#c9a227]/60'}`}>
             <span className="text-2xl shrink-0">✍️</span>
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-bold text-[#1a3a6b]">اختيار أيام الحراسة — امتحانات السداسي الأول</p>
+              <p className="text-sm font-bold text-[#1a3a6b]">اختيار أيام المراقبة — امتحانات السداسي الأول</p>
               <p className="text-xs text-gray-500 mt-0.5">{vacChoice.submitted_at ? `أرسلت اختيارك (${new Set((vacChoice.chosen || []).map((c: any) => c.date)).size} أيام)` : '4 أيام على الأقل، تختارها كما تشاء'}</p>
             </div>
             <button onClick={() => setTab('vacchoice')} className="shrink-0 bg-[#c9a227] text-white rounded-xl px-4 py-2 text-xs font-bold">{vacChoice.submitted_at ? 'عرض / تعديل' : 'اختيار الأيام'}</button>
@@ -597,10 +597,10 @@ export default function ProfessorDashboard() {
           <div className="mb-4 rounded-2xl border-2 border-[#c9a227]/40 bg-white px-4 py-3.5 flex items-center gap-3 flex-wrap">
             <span className="text-2xl shrink-0">🗓️</span>
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-bold text-[#1a3a6b]">جدول الحراسة لامتحانات السداسي الأول منشور</p>
-              <p className="text-xs text-gray-500 mt-0.5">{sup.length ? `لديك ${new Set(sup.map(i => i.date)).size} يوم مسند` : 'لا حراسة مسندة إليك'}</p>
+              <p className="text-sm font-bold text-[#1a3a6b]">التكليف بمراقبة امتحانات السداسي الأول منشور</p>
+              <p className="text-xs text-gray-500 mt-0.5">{sup.length ? `لديك ${new Set(sup.map(i => i.date)).size} يوم مسند` : 'لا مراقبة مسندة إليك'}</p>
             </div>
-            <button onClick={() => setTab('supervision')} className="shrink-0 bg-[#c9a227] text-white rounded-xl px-4 py-2 text-xs font-bold">حراساتي</button>
+            <button onClick={() => setTab('supervision')} className="shrink-0 bg-[#c9a227] text-white rounded-xl px-4 py-2 text-xs font-bold">التكليف بالمراقبة</button>
           </div>
         )}
         {fo && fo.open && tab !== 'field_opinion' && (
