@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { supabase, callEdgeFunction } from '../../lib/supabase';
 import { escHtml, fmtDay } from '../../lib/attendance';
-import { Loader2, Printer, Eye, Check, X, FileText, Mail, CalendarClock, Save } from 'lucide-react';
+import { Loader2, Printer, Eye, Check, X, FileText, Mail, CalendarClock, Save, Send, UserCheck } from 'lucide-react';
 
 // تبويب «الطعون» في قوائم الطلبة: الطعن في الإقصاء. القرار لرئيس القسم (نهائي)، والإدارة تطّلع وتحدد مدة الطعون.
 type Row = {
@@ -9,6 +9,8 @@ type Row = {
   module_id: string; module: string | null; absences: number | null; text: string; file_url: string | null;
   status: 'pending' | 'accepted' | 'rejected'; reason: string | null; decided_by_name: string | null; decided_at: string | null;
   notified_at: string | null; created_at: string;
+  td_prof: string | null; referred: boolean; referred_at: string | null; referral_note: string | null; referral_deadline: string | null;
+  referral_notified_at: string | null; prof_answer: 'waive' | 'keep' | null; prof_reason: string | null; prof_absences: number | null; prof_answered_at: string | null;
 };
 type F = 'pending' | 'accepted' | 'rejected' | 'all';
 const LABEL: Record<Row['status'], string> = { pending: 'قيد الدراسة', accepted: 'مقبول', rejected: 'مرفوض' };
@@ -32,6 +34,19 @@ export default function ExamAppealsTab({ levelId, levelLabel, department, onChan
   const [q, setQ] = useState('');
   const [rejectFor, setRejectFor] = useState<string | null>(null);
   const [reason, setReason] = useState('');
+  const [referFor, setReferFor] = useState<string | null>(null);
+  const [note, setNote] = useState('');
+
+  async function refer(r: Row) {
+    setBusy(r.id); setErr(null); setInfo(null);
+    const { data, error } = await supabase.rpc('exam_appeal_refer', { p_appeal: r.id, p_note: note.trim() || null });
+    if (error) { setErr(error.message); setBusy(null); return; }
+    setReferFor(null); setNote('');
+    try { const res: any = await callEdgeFunction('notify-appeal-decision', { id: r.id, kind: 'referral' });
+      setInfo(`أُحيل الطعن إلى ${data?.professor || 'الأستاذ'}${res?.sent ? ' وأُبلغ بالبريد' : ' (لا بريد مسجل له)'}.`); }
+    catch (e: any) { setInfo(`أُحيل الطعن إلى ${data?.professor || 'الأستاذ'}، لكن تعذّر إرسال البريد: ${e?.message || ''}`); }
+    await load(); setBusy(null);
+  }
 
   async function load() {
     setLoading(true); setErr(null);
@@ -98,7 +113,7 @@ export default function ExamAppealsTab({ levelId, levelLabel, department, onChan
       <div class="header"><div>جامعة محمد البشير الإبراهيمي — برج بوعريريج</div><div>كلية الحقوق والعلوم السياسية</div>${dept ? `<div>${dept}</div>` : ''}</div>
       <h1>محضر الطعون في الإقصاء</h1><div class="meta"><span>${escHtml(levelLabel)}</span><span>العدد: ${list.length} — مقبول ${list.filter(r => r.status === 'accepted').length}، مرفوض ${list.filter(r => r.status === 'rejected').length}، قيد الدراسة ${list.filter(r => r.status === 'pending').length}</span></div>
       <table><thead><tr><th class="c" style="width:28px">الرقم</th><th style="width:150px">اللقب والاسم</th><th class="c" style="width:90px">رقم التسجيل</th><th style="width:150px">المقياس</th><th class="c" style="width:44px">الغيابات</th><th>ملخص الطعن</th><th class="c" style="width:62px">القرار</th><th style="width:150px">السبب / الملاحظة</th></tr></thead><tbody>
-      ${sorted.map((r, i) => `<tr><td class="c">${i + 1}</td><td>${escHtml(r.last_name)} ${escHtml(r.first_name)}</td><td class="c" dir="ltr">${escHtml(r.mat)}</td><td>${escHtml(r.module)}</td><td class="c">${r.absences ?? ''}</td><td>${escHtml(r.text.length > 220 ? r.text.slice(0, 220) + '…' : r.text)}${r.file_url ? ' <b>(مع وثيقة)</b>' : ''}</td><td class="c">${LABEL[r.status]}</td><td>${escHtml(r.reason || '')}</td></tr>`).join('')}
+      ${sorted.map((r, i) => `<tr><td class="c">${i + 1}</td><td>${escHtml(r.last_name)} ${escHtml(r.first_name)}</td><td class="c" dir="ltr">${escHtml(r.mat)}</td><td>${escHtml(r.module)}</td><td class="c">${r.absences ?? ''}</td><td>${escHtml(r.text.length > 220 ? r.text.slice(0, 220) + '…' : r.text)}${r.file_url ? ' <b>(مع وثيقة)</b>' : ''}</td><td class="c">${LABEL[r.status]}</td><td>${escHtml(r.reason || '')}${r.prof_answer ? `<br><small>رأي أستاذ الأعمال الموجهة (${escHtml(r.td_prof)}): ${r.prof_answer === 'waive' ? 'إلغاء الإقصاء' : 'رفض'}</small>` : ''}</td></tr>`).join('')}
       </tbody></table><div class="foot"><span>حُرّر بتاريخ: ${fmtDay(new Date().toISOString().slice(0, 10))}</span><span>رئيس القسم</span></div>
       <script>window.onload=function(){window.print();}<\/script></body></html>`);
     w.document.close();
@@ -172,11 +187,39 @@ export default function ExamAppealsTab({ levelId, levelLabel, department, onChan
               <span className="flex items-center gap-1 text-gray-400"><Mail className="w-3.5 h-3.5" />{r.email ? (r.notified_at ? 'أُبلغ بالبريد' : 'بريده مسجل') : 'لا بريد'}</span>
             </div>
 
+            {r.referred && (
+              <div className={`mt-3 rounded-xl px-3 py-2 text-xs border ${r.prof_answer ? (r.prof_answer === 'waive' ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200') : 'bg-blue-50 border-blue-200'}`}>
+                <p className="font-bold text-gray-800 flex items-center gap-1"><UserCheck className="w-3.5 h-3.5" />أُحيل إلى أستاذ الأعمال الموجهة: {r.td_prof} — {fmtDT(r.referred_at)}{r.referral_notified_at ? ' (أُبلغ بالبريد)' : ''}</p>
+                {r.referral_note && <p className="text-gray-600 mt-0.5">ملاحظتك: {r.referral_note}</p>}
+                {r.prof_answer ? (
+                  <>
+                    <p className="mt-1 font-bold">{r.prof_answer === 'waive' ? '✅ رأي الأستاذ: يقترح إلغاء الإقصاء' : '❌ رأي الأستاذ: يرفض الطعن'} — {fmtDT(r.prof_answered_at)}</p>
+                    <p className="text-gray-700 whitespace-pre-wrap">{r.prof_reason}</p>
+                    {r.prof_absences != null && <p className="text-gray-700">العدد الصحيح للغيابات حسب الأستاذ: <b>{r.prof_absences}</b> (المسجل {r.absences ?? '—'})</p>}
+                  </>
+                ) : (
+                  <p className="mt-1 text-blue-800">{r.referral_deadline && new Date(r.referral_deadline) < new Date() ? 'لم يُجب — انتهت المهلة، يمكنك القرار دون انتظار' : `ينتظر جواب الأستاذ حتى ${fmtDT(r.referral_deadline)}`}</p>
+                )}
+              </div>
+            )}
+
             {r.status !== 'pending' && (
               <p className="text-xs text-gray-600 mt-2">{r.decided_by_name} — {fmtDT(r.decided_at)}{r.reason ? ` — ${r.reason}` : ''}</p>
             )}
 
-            {r.status === 'pending' && canDecide && (
+            {r.status === 'pending' && canDecide && referFor === r.id && (
+              <div className="mt-3 space-y-2 bg-blue-50 border border-blue-200 rounded-xl p-3">
+                <p className="text-xs text-gray-800">إحالة الطعن إلى أستاذ الأعمال الموجهة <b>{r.td_prof}</b> لإبداء رأيه (استشاري) خلال 24 ساعة. يُبلَّغ بالبريد، والطالب يرى «قيد الدراسة» فقط.</p>
+                <textarea value={note} onChange={e => setNote(e.target.value)} rows={2} placeholder="ملاحظة للأستاذ (اختيارية)"
+                  className="w-full border border-gray-200 rounded-xl px-3 py-2 text-xs bg-white" />
+                <div className="flex gap-2">
+                  <button onClick={() => refer(r)} disabled={busy === r.id} className="flex items-center gap-1 bg-[#1a3a6b] text-white px-3 py-1.5 rounded-lg text-xs font-bold disabled:opacity-50">
+                    {busy === r.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}تأكيد الإحالة</button>
+                  <button onClick={() => setReferFor(null)} className="px-3 py-1.5 rounded-lg text-xs border border-gray-200 text-gray-600">إلغاء</button>
+                </div>
+              </div>
+            )}
+            {r.status === 'pending' && canDecide && referFor !== r.id && (
               rejectFor === r.id ? (
                 <div className="mt-3 space-y-2">
                   <textarea value={reason} onChange={e => setReason(e.target.value)} rows={2} placeholder="سبب الرفض (يراه الطالب)"
@@ -195,6 +238,10 @@ export default function ExamAppealsTab({ levelId, levelLabel, department, onChan
                   </button>
                   <button onClick={() => { setRejectFor(r.id); setReason(''); }} disabled={busy === r.id}
                     className="flex items-center gap-1 border border-red-300 text-red-700 bg-white px-3 py-1.5 rounded-lg text-xs font-bold"><X className="w-3.5 h-3.5" />رفض</button>
+                  {!r.referred && (
+                    <button onClick={() => { setReferFor(r.id); setNote(''); }} disabled={busy === r.id || !r.td_prof} title={r.td_prof ? '' : 'لا أستاذ أعمال موجهة مسند لفوجه'}
+                      className="flex items-center gap-1 border border-[#1a3a6b] text-[#1a3a6b] bg-white px-3 py-1.5 rounded-lg text-xs font-bold disabled:opacity-40"><Send className="w-3.5 h-3.5" />إحالة إلى الأستاذ</button>
+                  )}
                 </div>
               )
             )}
