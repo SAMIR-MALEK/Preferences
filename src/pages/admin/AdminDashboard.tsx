@@ -219,7 +219,9 @@ export default function AdminDashboard() {
   const repsVisible = !isStaff && (isDeptHead ? (department === 'عام' || department === 'خاص')
     : (user?.admin?.role === 'super_admin' || user?.admin?.role === 'admin'));
   const deptHeadHidden: AdminTab[] = ['assignment', 'boardold', 'settings', 'email', 'audit', 'staff', 'amirak', ...(tutoratMode ? [] : ['tutorat' as AdminTab]), ...(repsVisible ? [] : ['groupreps' as AdminTab])];
-  const navGroups: NavGroup[] = allGroups.map(g => ({
+  // أدوات مخفية عن القائمة للجميع (تبقى في الكود لاستدعائها لاحقا)
+  const HIDDEN_TABS: AdminTab[] = ['assignment', 'boardold'];
+  const navGroups: NavGroup[] = allGroups.map(g => ({ ...g, items: g.items.filter(i => !HIDDEN_TABS.includes(i.id)) })).map(g => ({
     ...g,
     items: isStaff ? g.items.filter(i => STAFF_TABS.includes(i.id) && i.id !== 'import')
       : isDeptHead ? g.items.filter(i => !deptHeadHidden.includes(i.id))
