@@ -13,7 +13,8 @@ import { ctx, semName } from '../../lib/academicContext';
 import { BookOpen, Users, Search, X, Loader2, Megaphone, AlertCircle, CheckCircle2, Printer, Maximize2, Wand2, Gavel } from 'lucide-react';
 
 const LEC = 'محاضرة', TD = 'أعمال موجهة';
-const HRS: Record<string, number> = { [LEC]: 2.25, [TD]: 1.5 };
+// ساعات خانة: المحاضرة 2.25 × عدد حصصها الأسبوعية (مزدوجة = 4.5)، الفوج 1.5
+const hoursOf = (type: string, mod: any) => type === LEC ? 2.25 * (Number(mod?.weekly_sessions) || 1) : 1.5;
 const RANK: Record<string, number> = { 'أستاذ التعليم العالي': 5, 'أستاذ محاضر - أ': 4, 'أستاذ محاضر - ب': 3, 'أستاذ مساعد - أ': 2, 'أستاذ مساعد - ب': 1 };
 const isVac = (u: any) => /^v/i.test(String(u || ''));
 const esc = (x: unknown) => String(x ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
@@ -46,7 +47,7 @@ export default function AssignmentBoard({ department, isDeptHead, isSuper, isVdp
     if (loadingRef.current) return; loadingRef.current = true;
     try {
       const [mods, ls, asg, profs, ex, wishes] = await Promise.all([
-        fetchAll<any>(() => supabase.from('modules').select('id, name_ar, level_id, has_lectures, has_td, display_order, specialty_match, level:levels(id, name_ar, code, department)')
+        fetchAll<any>(() => supabase.from('modules').select('id, name_ar, level_id, has_lectures, has_td, display_order, specialty_match, weekly_sessions, level:levels(id, name_ar, code, department)')
           .eq('semester', sem).eq('is_active', true).order('id')),
         supabase.from('level_semesters').select('level_id, num_sections, num_groups').eq('semester', sem).then(r => r.data || []),
         fetchAll<any>(() => supabase.from('assignments').select('id, module_id, teaching_type, section_number, group_number, professor_id, status')
@@ -87,7 +88,8 @@ export default function AssignmentBoard({ department, isDeptHead, isSuper, isVdp
     const asgMap = new Map<string, any>();
     d.asg.forEach((a: any) => { const k = K(a.module_id, a.teaching_type, a.section_number, a.group_number); if (!asgMap.has(k) || a.professor_id) asgMap.set(k, a); });
     const load = new Map<string, number>();
-    d.asg.forEach((a: any) => { if (a.professor_id) load.set(a.professor_id, (load.get(a.professor_id) || 0) + (HRS[a.teaching_type] || 0)); });
+    const modIdx = new Map<string, any>(d.mods.map((m: any) => [m.id, m]));
+    d.asg.forEach((a: any) => { if (a.professor_id) load.set(a.professor_id, (load.get(a.professor_id) || 0) + hoursOf(a.teaching_type, modIdx.get(a.module_id))); });
     const wishesOf = new Map<string, any[]>();
     d.wishes.forEach((w: any) => { const k = `${w.module_id}|${w.teaching_type}`; (wishesOf.get(k) || wishesOf.set(k, []).get(k)!).push(w); });
     const wishesBy = new Map<string, any[]>();
@@ -167,7 +169,8 @@ export default function AssignmentBoard({ department, isDeptHead, isSuper, isVdp
         let tries = 0;
         while (tries < cands.length) {
           const c = cands[i % cands.length]; i++; tries++;
-          if ((loads.get(c.p.id) || 0) + HRS[u.type] <= c.max) { await setSlot(u, s, c.p.id); loads.set(c.p.id, (loads.get(c.p.id) || 0) + HRS[u.type]); n++; break; }
+          const h = hoursOf(u.type, u.module);
+          if ((loads.get(c.p.id) || 0) + h <= c.max) { await setSlot(u, s, c.p.id); loads.set(c.p.id, (loads.get(c.p.id) || 0) + h); n++; break; }
         }
       }
       setMsg({ ok: true, t: n ? `أُسندت ${n} ${n === 1 ? 'خانة' : 'خانات'} حسب الترتيب المقترح.` : 'لا أحد من الطالبين يسمح حجمه الساعي بخانة أخرى.' });
@@ -306,7 +309,7 @@ export default function AssignmentBoard({ department, isDeptHead, isSuper, isVdp
           <div key={u.key} className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
             <div className="px-4 py-2.5 border-b border-gray-100 flex items-center gap-2 flex-wrap">
               <p className="font-bold text-[#1a3a6b] basis-full sm:basis-auto sm:flex-1">{u.module.name_ar}</p>
-              <span className="text-[11px] text-gray-500">{u.module.level?.name_ar} · {u.type} · الحاجة {u.slots.length} {u.type === LEC ? (u.slots.length === 1 ? 'مجموعة' : 'مجموعات') : 'أفواج'}</span>
+              <span className="text-[11px] text-gray-500">{u.module.level?.name_ar} · {u.type}{u.type === LEC && (Number(u.module.weekly_sessions) || 1) > 1 ? ` ×${u.module.weekly_sessions} أسبوعيا (${hoursOf(LEC, u.module)} سا)` : ''} · الحاجة {u.slots.length} {u.type === LEC ? (u.slots.length === 1 ? 'مجموعة' : 'مجموعات') : 'أفواج'}</span>
               <span className={`text-[11px] font-bold rounded-full px-2 py-0.5 ${ST[sk]}`}>{sl}</span>
               {ed && (sk === 'set' || sk === 'cmp') && (
                 <button disabled={busy} onClick={() => autoFill(u)}
