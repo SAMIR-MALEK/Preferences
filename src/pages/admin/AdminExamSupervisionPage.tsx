@@ -356,9 +356,9 @@ export default function AdminExamSupervisionPage() {
       if (s.is_leading) {
         const k = `${s.exam_date}|${s.period_number}`; if (seenLead.has(k)) continue; seenLead.add(k);
         const rs = its.filter(x => x.is_leading && x.exam_date === s.exam_date && x.period_number === s.period_number);
-        rows.push(`<tr><td>${escHtml(dayName(s.exam_date))} ${escHtml(fmtDay(s.exam_date))}</td><td class="c">${s.period_number}<br><small dir="ltr">${periodTime(s.period_number)}</small></td><td><b>مسؤول المقياس</b></td><td>${escHtml(rs.map(x => roomById.get(x.room_id)?.name).join('، '))}</td><td>${escHtml(examLabel(s))}</td></tr>`);
+        rows.push(`<tr><td>${escHtml(dayName(s.exam_date))} ${escHtml(fmtDay(s.exam_date))}</td><td class="c">${s.period_number}<br><small>${periodTime(s.period_number)}</small></td><td><b>مسؤول المقياس</b></td><td>${escHtml(rs.map(x => roomById.get(x.room_id)?.name).join('، '))}</td><td>${escHtml(examLabel(s))}</td></tr>`);
       } else {
-        rows.push(`<tr><td>${escHtml(dayName(s.exam_date))} ${escHtml(fmtDay(s.exam_date))}</td><td class="c">${s.period_number}<br><small dir="ltr">${periodTime(s.period_number)}</small></td><td>حراسة</td><td><b>${escHtml(roomById.get(s.room_id)?.name)}</b></td><td>${escHtml(examLabel(s))}</td></tr>`);
+        rows.push(`<tr><td>${escHtml(dayName(s.exam_date))} ${escHtml(fmtDay(s.exam_date))}</td><td class="c">${s.period_number}<br><small>${periodTime(s.period_number)}</small></td><td>حراسة</td><td><b>${escHtml(roomById.get(s.room_id)?.name)}</b></td><td>${escHtml(examLabel(s))}</td></tr>`);
       }
     }
     const nd = new Set(its.map(s => s.exam_date)).size;
@@ -381,7 +381,7 @@ export default function AdminExamSupervisionPage() {
       .sort((a, b) => a.d.localeCompare(b.d) || a.p - b.p);
   }
   function roomHtml(rid: string) {
-    const rows = roomSlots(rid).map(({ d, p }) => `<tr><td>${escHtml(dayName(d))} ${escHtml(fmtDay(d))}</td><td class="c">${p}<br><small dir="ltr">${periodTime(p)}</small></td>
+    const rows = roomSlots(rid).map(({ d, p }) => `<tr><td>${escHtml(dayName(d))} ${escHtml(fmtDay(d))}</td><td class="c">${p}<br><small>${periodTime(p)}</small></td>
       <td>${escHtml((examAt.get(`${d}|${p}|${rid}`) || []).join(' / '))}</td>
       <td>${[...supNames(d, p, rid, false).map(escHtml), ...Array(missingIn(d, p, rid)).fill('<b>؟</b>')].join('، ')}</td>
       <td>${escHtml(supNames(d, p, rid, true).join('، '))}</td></tr>`).join('');
@@ -397,7 +397,7 @@ export default function AdminExamSupervisionPage() {
   function groupHtml(levelId: string, section: number) {
     const rows = groupRows(levelId, section).map(r => r.rooms
       .slice().sort((a, b) => (TYPE_ORDER[roomById.get(a)?.type || ''] ?? 9) - (TYPE_ORDER[roomById.get(b)?.type || ''] ?? 9) || (roomById.get(a)?.name || '').localeCompare(roomById.get(b)?.name || '', 'ar', { numeric: true }))
-      .map((rid, i, arr) => `<tr>${i === 0 ? `<td rowspan="${arr.length}">${escHtml(dayName(r.date))} ${escHtml(fmtDay(r.date))}<br><small dir="ltr">${periodTime(r.period)}</small></td><td rowspan="${arr.length}">م${r.section}<br><b>${escHtml(r.module)}</b></td>` : ''}
+      .map((rid, i, arr) => `<tr>${i === 0 ? `<td rowspan="${arr.length}">${escHtml(dayName(r.date))} ${escHtml(fmtDay(r.date))}<br><small>${periodTime(r.period)}</small></td><td rowspan="${arr.length}">م${r.section}<br><b>${escHtml(r.module)}</b></td>` : ''}
         <td><b>${escHtml(roomById.get(rid)?.name)}</b></td>
         <td>${[...supNames(r.date, r.period, rid, false).map(escHtml), ...Array(missingIn(r.date, r.period, rid)).fill('<b>؟</b>')].join('، ')}</td>
         ${i === 0 ? `<td rowspan="${arr.length}">${escHtml(supNames(r.date, r.period, rid, true).join('، '))}</td>` : ''}</tr>`).join('')).join('');
@@ -643,7 +643,7 @@ export default function AdminExamSupervisionPage() {
                         const xs = list.filter(x => x.period_number === p && x.is_leading === lead);
                         return (
                           <div key={p} className="px-4 py-2.5 flex gap-3">
-                            <span className="w-28 shrink-0 text-xs font-bold text-gray-500">الفترة {p}<span className="block font-normal" dir="ltr">{periodTime(p)}</span></span>
+                            <span className="w-28 shrink-0 text-xs font-bold text-gray-500">الفترة {p}<span className="block font-normal">{periodTime(p)}</span></span>
                             <div className="min-w-0">
                               <p className={`text-sm font-bold ${lead ? 'text-gray-900' : 'text-[#1a3a6b]'}`}>{lead ? 'مسؤول المقياس' : 'حراسة'} — {xs.map(x => roomById.get(x.room_id)?.name).join('، ')}</p>
                               <p className="text-xs text-gray-500">{xs[0] ? examLabel(xs[0]) : ''}</p>
@@ -685,7 +685,7 @@ export default function AdminExamSupervisionPage() {
                 <tbody className="divide-y divide-gray-50">
                   {slots.map(({ d, p }) => (
                     <tr key={d + p}>
-                      <td className="px-3 py-2 whitespace-nowrap"><b>{dayName(d)} {fmtDay(d).slice(0, 5)}</b><span className="block text-[11px] text-gray-500">الفترة {p} <span dir="ltr">{periodTime(p)}</span></span></td>
+                      <td className="px-3 py-2 whitespace-nowrap"><b>{dayName(d)} {fmtDay(d).slice(0, 5)}</b><span className="block text-[11px] text-gray-500">الفترة {p} <span>{periodTime(p)}</span></span></td>
                       <td className="px-3 py-2 text-xs">{examLine(d, p, sel) || (examAt.get(`${d}|${p}|${sel}`) || []).join(' / ') || '—'}</td>
                       <td className="px-3 py-2"><div className="flex flex-wrap gap-1">
                         {sups.filter(x => x.exam_date === d && x.period_number === p && x.room_id === sel && !x.is_leading).map(x => (

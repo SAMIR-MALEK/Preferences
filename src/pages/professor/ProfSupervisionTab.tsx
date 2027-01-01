@@ -56,7 +56,7 @@ export default function ProfSupervisionTab({ items, name }: { items: SupItem[]; 
         const s = sup.filter(i => i.period === p);
         const task = l.length ? leadHtml(leadGroups(l))
           : s.map(i => i.presence ? '<b>حضور</b> — يُحدَّد المكان عند الوصول' : `مراقبة — <b>${escHtml(roomFloor(i))}</b><br><small>${escHtml(examLine(i))}</small>`).join('<br>');
-        return `<tr>${k === 0 ? `<td rowspan="${periods.length}"><b>${escHtml(dayName(d))}</b><br>${escHtml(fmtDay(d))}</td>` : ''}<td class="c">${p}<br><small dir="ltr">${periodTime(p)}</small></td><td>${task}</td></tr>`;
+        return `<tr>${k === 0 ? `<td rowspan="${periods.length}"><b>${escHtml(dayName(d))}</b><br>${escHtml(fmtDay(d))}</td>` : ''}<td class="c">${p}<br><small>${periodTime(p)}</small></td><td>${task}</td></tr>`;
       }).join('');
     }).join('');
     w.document.write(`<!DOCTYPE html><html dir="rtl" lang="ar"><head><meta charset="UTF-8"><title>تكليف بمراقبة الامتحانات</title><style>
@@ -96,7 +96,7 @@ export default function ProfSupervisionTab({ items, name }: { items: SupItem[]; 
                 const gs = leadGroups(lead);
                 return (
                   <div key={p} className="px-4 py-3 flex gap-3">
-                    <span className="w-24 shrink-0 text-xs font-bold text-gray-500">الفترة {p}<span className="block font-normal" dir="ltr">{periodTime(p)}</span></span>
+                    <span className="w-24 shrink-0 text-xs font-bold text-gray-500">الفترة {p}<span className="block font-normal">{periodTime(p)}</span></span>
                     <div className="flex-1 min-w-0 space-y-2">
                       {lead.length > 0 && <>
                         <p className="text-sm font-bold text-gray-900">مسؤول المقياس{gs.length > 1 ? ` — ${gs.length} مجموعات في الوقت نفسه` : ''}</p>
