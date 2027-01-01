@@ -29,6 +29,7 @@ export default function AssignmentBoard({ department, isDeptHead, isSuper, isVdp
   const [apState, setApState] = useState<any>(null);
   const [reply, setReply] = useState<Record<string, string>>({});
   const [dl, setDl] = useState('');
+  const [pf, setPf] = useState('');   // فلتر الأساتذة
   const [f, setF] = useState({ dept: '', level: '', type: '', state: '', q: '' });
   const [d, setD] = useState<any>(null);
   const [open, setOpen] = useState<string | null>(null);      // unitKey|profId
@@ -223,7 +224,7 @@ export default function AssignmentBoard({ department, isDeptHead, isSuper, isVdp
   const alsoOf = (pid: string, u: Unit) => (M.wishesBy.get(pid) || [])
     .filter((w: any) => `${w.module_id}|${w.teaching_type}` !== u.key)
     .sort((a: any, b: any) => a.wish_order - b.wish_order)
-    .map((w: any) => `${M.modById.get(w.module_id)?.name_ar || '—'} (${w.teaching_type === LEC ? 'محاضرة' : 'أ.م'}، الرغبة ${w.wish_order})`);
+    .map((w: any) => `${M.modById.get(w.module_id)?.name_ar || '—'} — ${M.modById.get(w.module_id)?.level?.name_ar || ''} (${w.teaching_type === LEC ? 'محاضرة' : 'أ.م'}، الرغبة ${w.wish_order})`);
 
   return (
     <div className="space-y-3" style={big ? { zoom: 1.2 } as any : undefined}>
@@ -475,12 +476,31 @@ export default function AssignmentBoard({ department, isDeptHead, isSuper, isVdp
       })()}
 
       {/* الأساتذة */}
-      {view === 'prof' && (
+      {view === 'prof' && (() => {
+        const rows = d.profs.map((p: any) => ({ p, l: M.load.get(p.id) || 0, mx: M.maxOf(p), vac: isVac(p.username) }));
+        const FILT: [string, string, (x: any) => boolean][] = [
+          ['', 'الكل', (x: any) => !x.vac || x.l > 0],
+          ['none', 'لم يُسند له شيء', (x: any) => !x.vac && x.l === 0],
+          ['under', 'لم يكتمل حجمه', (x: any) => !x.vac && x.l > 0 && x.l < x.mx],
+          ['full', 'اكتمل', (x: any) => !x.vac && x.l >= x.mx && x.l <= x.mx],
+          ['over', 'تجاوز حجمه', (x: any) => x.l > x.mx],
+          ['vac', 'المؤقتون', (x: any) => x.vac],
+        ];
+        const test = (FILT.find(x => x[0] === pf) || FILT[0])[2];
+        const list = rows.filter((x: any) => test(x) && (!f.q || `${x.p.last_name} ${x.p.first_name}`.includes(f.q)))
+          .sort((a: any, b: any) => `${a.p.last_name} ${a.p.first_name}`.localeCompare(`${b.p.last_name} ${b.p.first_name}`, 'ar'));
+        return (
+        <div className="space-y-2">
+          <div className="flex flex-wrap gap-1.5">
+            {FILT.map(([k, lab, fn]) => (
+              <button key={k || 'all'} onClick={() => setPf(k)}
+                className={`text-xs font-bold rounded-full px-3 py-1 border ${pf === k ? 'bg-[#1a3a6b] text-white border-[#1a3a6b]' : 'bg-white text-gray-600 border-gray-200'}`}>
+                {lab} <span className="opacity-70">{rows.filter(fn).length}</span>
+              </button>
+            ))}
+          </div>
         <div className="bg-white rounded-2xl border border-gray-200 shadow-sm divide-y divide-gray-100">
-          {d.profs.filter((p: any) => !f.q || `${p.last_name} ${p.first_name}`.includes(f.q))
-            .map((p: any) => ({ p, l: M.load.get(p.id) || 0, mx: M.maxOf(p), vac: isVac(p.username) }))
-            .filter((x: any) => !x.vac || x.l > 0)
-            .sort((a: any, b: any) => Number(a.vac) - Number(b.vac) || (a.l - a.mx) - (b.l - b.mx) || a.p.last_name.localeCompare(b.p.last_name))
+          {list
             .map(({ p, l, mx, vac }: any) => {
               const mine = M.units.flatMap(u => u.slots.filter(s => s.asg?.professor_id === p.id).map(s => ({ u, s })));
               const wl = (M.wishesBy.get(p.id) || []).slice().sort((a: any, b: any) => a.wish_order - b.wish_order);
@@ -494,16 +514,19 @@ export default function AssignmentBoard({ department, isDeptHead, isSuper, isVdp
                     <div className="flex flex-wrap gap-1 mb-1">
                       {wl.map((w: any) => {
                         const got = mine.some(x => x.u.module.id === w.module_id && x.u.type === w.teaching_type);
-                        return <span key={`${w.wish_order}${w.module_id}${w.teaching_type}`} className={`text-[11px] rounded-full px-2 py-0.5 ${got ? 'bg-green-50 text-green-800' : 'bg-gray-100 text-gray-500'}`}>{w.wish_order}. {M.modById.get(w.module_id)?.name_ar || '—'} ({w.teaching_type === LEC ? 'م' : 'أ.م'}){got ? ' ✓' : ''}</span>;
+                        return <span key={`${w.wish_order}${w.module_id}${w.teaching_type}`} className={`text-[11px] rounded-full px-2 py-0.5 ${got ? 'bg-green-50 text-green-800' : 'bg-gray-100 text-gray-500'}`}>{w.wish_order}. {M.modById.get(w.module_id)?.name_ar || '—'} — {M.modById.get(w.module_id)?.level?.name_ar || ''} ({w.teaching_type === LEC ? 'م' : 'أ.م'}){got ? ' ✓' : ''}</span>;
                       })}
                     </div>
                   )}
-                  {mine.length > 0 && <p className="text-xs text-gray-600">{mine.map(x => `${x.u.module.name_ar} — ${x.s.lab}`).join(' · ')}</p>}
+                  {mine.length > 0 && <p className="text-xs text-gray-600">{mine.map(x => `${x.u.module.name_ar} (${x.u.module.level?.name_ar || ''}، ${x.u.type === LEC ? 'محاضرة' : 'أ.م'}) — ${x.s.lab}`).join(' · ')}</p>}
                 </div>
               );
             })}
+          {!list.length && <p className="text-sm text-gray-400 p-4">لا أحد</p>}
         </div>
-      )}
+        </div>
+        );
+      })()}
 
       {/* أستاذ آخر لمقياس */}
       {addFor && (
