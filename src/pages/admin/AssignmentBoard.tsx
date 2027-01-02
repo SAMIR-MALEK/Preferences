@@ -5,8 +5,9 @@
 //   ترتيب الطالبين: (في محاضرات الجذع المشترك: أستاذ التعليم العالي الذي لم يستوفها أولا)، رقم الرغبة، التخصص، سنوات تدريس المقياس، الأقدمية، الرتبة، الأقل حملا.
 //   الصلاحيات: نائب العميد والمهندس الرئيسي في القسمين، رئيس القسم في قسمه؛ الإعلان لنائب العميد.
 //   تحديث لحظي بين الأجهزة (realtime) مع تحديث دوري احتياطي.
-//   المراسلة الوزارية 850/أ.ع/2024: أستاذ التعليم العالي يُشرك في محاضرات الجذع المشترك
-//   (أولى وثانية ليسانس). من لم تُسند له محاضرة فيهما خلال السنة يُنبَّه إليه ويتقدم في ترتيبها.
+//   المراسلة الوزارية 850/أ.ع/2024 (حق لا إلزام): أستاذ التعليم العالي الذي طلب محاضرة في الجذع
+//   المشترك (أولى أو ثانية ليسانس) ولم يحصل على أي محاضرة فيه في هذا السداسي يتقدم على غيره
+//   في محاضراته، قبل رقم الرغبة. كل سداسي منفصل. من لم يطلب لا يُفرض عليه شيء.
 // ═══════════════════════════════════════════════════════════════════════════
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../../lib/supabase';
@@ -53,7 +54,7 @@ export default function AssignmentBoard({ department, isDeptHead, isSuper, isVdp
   async function load() {
     if (loadingRef.current) return; loadingRef.current = true;
     try {
-      const [mods, ls, asg, profs, ex, wishes, other] = await Promise.all([
+      const [mods, ls, asg, profs, ex, wishes] = await Promise.all([
         fetchAll<any>(() => supabase.from('modules').select('id, name_ar, level_id, has_lectures, has_td, display_order, specialty_match, weekly_sessions, level:levels(id, name_ar, code, department)')
           .eq('semester', sem).eq('is_active', true).order('id')),
         supabase.from('level_semesters').select('level_id, num_sections, num_groups').eq('semester', sem).then(r => r.data || []),
@@ -64,14 +65,9 @@ export default function AssignmentBoard({ department, isDeptHead, isSuper, isVdp
         supabase.rpc('thesis_exempt_ids').then(r => (r.data as string[] | null) || []),
         fetchAll<any>(() => supabase.from('wishes').select('professor_id, module_id, teaching_type, wish_order, previous_years')
           .eq('academic_year', ctx.year).eq('semester', sem).order('id')),
-        // محاضرات الجذع المشترك في السداسي الآخر من السنة نفسها: تكفي لاستيفاء المراسلة
-        supabase.from('assignments').select('professor_id, module:modules(level:levels(code))')
-          .eq('academic_year', ctx.year).eq('teaching_type', LEC).neq('semester', sem).not('professor_id', 'is', null)
-          .then(r => (r.data as any[] | null) || []),
       ]);
       const exempt = new Set(ex);
-      const coreOther = new Set<string>(other.filter((a: any) => CORE.includes(String(a.module?.level?.code || ''))).map((a: any) => a.professor_id));
-      setD({ mods, ls, asg, profs: profs.filter((p: any) => !exempt.has(p.id)), wishes, coreOther });
+      setD({ mods, ls, asg, profs: profs.filter((p: any) => !exempt.has(p.id)), wishes });
       const [{ data: apl }, { data: st }] = await Promise.all([supabase.rpc('asg_appeals_list', { p_semester: sem }), supabase.rpc('asg_appeals_state', { p_semester: sem })]);
       setAp(apl || { appeals: [], requests: [] }); setApState(st || null);
     } finally { loadingRef.current = false; }
@@ -123,10 +119,12 @@ export default function AssignmentBoard({ department, isDeptHead, isSuper, isVdp
         units.push({ key: `${m.id}|${TD}`, module: m, type: TD, slots });
       }
     });
-    // أساتذة التعليم العالي ومحاضرات الجذع المشترك
-    const coreOk = new Set<string>(d.coreOther);
+    // حق الجذع المشترك: أستاذ تعليم عالٍ طلب محاضرة فيه ولم يحصل على أي محاضرة فيه في هذا السداسي
+    const coreOk = new Set<string>();
     d.asg.forEach((a: any) => { if (a.professor_id && isCoreLec(a.teaching_type, modIdx.get(a.module_id))) coreOk.add(a.professor_id); });
-    const needCore = (p: any) => isPr(p) && !coreOk.has(p.id);
+    const coreWish = new Set<string>();
+    d.wishes.forEach((w: any) => { if (isCoreLec(w.teaching_type, modIdx.get(w.module_id))) coreWish.add(w.professor_id); });
+    const needCore = (p: any) => isPr(p) && coreWish.has(p.id) && !coreOk.has(p.id);
     const prNeed = d.profs.filter(needCore).sort((a: any, b: any) => `${a.last_name} ${a.first_name}`.localeCompare(`${b.last_name} ${b.first_name}`, 'ar'));
     const ranked = (u: Unit): Cand[] => {
       const spec: string[] = u.module.specialty_match || [];
@@ -218,7 +216,7 @@ export default function AssignmentBoard({ department, isDeptHead, isSuper, isVdp
       <p>الخانات المُسندة: ${M.filled} من ${M.allSlots.length} — الشاغرة: ${M.allSlots.length - M.filled}</p>
       <h2>الخانات الشاغرة (${vac.length})</h2><ul>${vac.map(x => `<li>${esc(x)}</li>`).join('') || '<li>لا شيء</li>'}</ul>
       <h2>أساتذة دائمون لم يكتمل حجمهم الساعي (${under.length})</h2><ul>${under.map((x: string) => `<li>${esc(x)}</li>`).join('') || '<li>لا أحد</li>'}</ul>
-      <h2>أساتذة التعليم العالي دون محاضرة في الجذع المشترك — ${CIRC} (${prn.length})</h2><ul>${prn.map((x: string) => `<li>${esc(x)}</li>`).join('') || '<li>لا أحد: كل أساتذة التعليم العالي لهم محاضرة في الأولى أو الثانية ليسانس</li>'}</ul>
+      <h2>أساتذة التعليم العالي طلبوا محاضرة في الجذع المشترك ولم تُلبَّ لهم — ${CIRC} (${prn.length})</h2><ul>${prn.map((x: string) => `<li>${esc(x)}</li>`).join('') || '<li>لا أحد</li>'}</ul>
       <h2>الإسناد الأولي</h2><table><thead><tr><th>المستوى</th><th>المقياس</th><th>النوع</th><th>الخانة</th><th>الأستاذ</th></tr></thead><tbody>${rows}</tbody></table>
       <p style="margin-top:24px">رئيس قسم القانون العام &nbsp;&nbsp;&nbsp;&nbsp;&nbsp; رئيس قسم القانون الخاص &nbsp;&nbsp;&nbsp;&nbsp;&nbsp; نائب العميد المكلف بالبيداغوجيا</p>
       <script>window.onload=()=>window.print()</script></body></html>`);
@@ -281,12 +279,6 @@ export default function AssignmentBoard({ department, isDeptHead, isSuper, isVdp
             <div key={x.l} className="bg-white py-2 text-center"><p className="font-display font-bold text-lg" style={{ color: x.c }}>{x.v}</p><p className="text-[11px] text-gray-500">{x.l}</p></div>
           ))}
         </div>
-        {M.prNeed.length > 0 && (
-          <button onClick={() => { setView('prof'); setPf('core'); }} className="w-full text-right px-4 py-2 bg-red-50 border-t border-red-100 text-xs text-red-800 flex items-start gap-2">
-            <AlertCircle className="w-4 h-4 shrink-0 mt-px" />
-            <span><b>{M.prNeed.length} {M.prNeed.length === 1 ? 'أستاذ تعليم عالٍ' : 'أساتذة تعليم عالٍ'} دون محاضرة في الجذع المشترك</b> (أولى أو ثانية ليسانس، {CIRC}): {M.prNeed.map((p: any) => `${p.last_name} ${p.first_name}`).join('، ')} <span className="font-bold underline">عرض</span></span>
-          </button>
-        )}
         <div className="px-4 py-3 flex flex-wrap items-center gap-2 border-t border-gray-100">
           <div className="flex rounded-lg border border-gray-200 overflow-hidden text-xs font-bold">
             <button onClick={() => setView('module')} className={`px-3 py-1.5 flex items-center gap-1 ${view === 'module' ? 'bg-[#1a3a6b] text-white' : 'bg-white text-gray-600'}`}><BookOpen className="w-3.5 h-3.5" />المقاييس</button>
@@ -319,9 +311,7 @@ export default function AssignmentBoard({ department, isDeptHead, isSuper, isVdp
         </div>
         {announce && (
           <div className="mx-4 mb-3 rounded-xl bg-amber-50 border border-amber-200 p-3 flex flex-wrap items-center gap-2">
-            <span className="flex-1 text-sm text-amber-900">إعلان الإسناد كله ({M.draft} إسنادا في القسمين): يراه كل أستاذ في فضائه. تأكيد؟
-              {M.prNeed.length > 0 && <span className="block mt-1 text-red-700 font-bold">تنبيه: {M.prNeed.length} من أساتذة التعليم العالي دون محاضرة في الجذع المشترك ({M.prNeed.map((p: any) => `${p.last_name} ${p.first_name}`).join('، ')}). يمكنك الإعلان رغم ذلك.</span>}
-            </span>
+            <span className="flex-1 text-sm text-amber-900">إعلان الإسناد كله ({M.draft} إسنادا في القسمين): يراه كل أستاذ في فضائه. تأكيد؟</span>
             <button disabled={busy} onClick={doAnnounce} className="text-xs font-bold rounded-lg px-3 py-1.5 bg-[#1a3a6b] text-white">تأكيد الإعلان</button>
             <button onClick={() => setAnnounce(false)} className="text-xs text-gray-600 px-2">تراجع</button>
           </div>
@@ -347,7 +337,7 @@ export default function AssignmentBoard({ department, isDeptHead, isSuper, isVdp
               )}
             </div>
             <div className="px-4 py-3 space-y-2">
-              <p className="text-[11px] text-gray-500">طلبوه ({cands.length}){sk === 'cmp' ? ` — مرتبون حسب الأولوية المقترحة: ${isCoreLec(u.type, u.module) ? 'أستاذ التعليم العالي بلا جذع مشترك، ' : ''}رقم الرغبة، التخصص، سنوات تدريس المقياس، الأقدمية، الرتبة` : ''}{ed && cands.length ? ' — اضغط على الأستاذ لتختار له الخانة' : ''}</p>
+              <p className="text-[11px] text-gray-500">طلبوه ({cands.length}){sk === 'cmp' ? ` — مرتبون حسب الأولوية المقترحة: ${isCoreLec(u.type, u.module) ? 'أستاذ التعليم العالي صاحب حق الجذع المشترك، ' : ''}رقم الرغبة، التخصص، سنوات تدريس المقياس، الأقدمية، الرتبة` : ''}{ed && cands.length ? ' — اضغط على الأستاذ لتختار له الخانة' : ''}</p>
               {cands.map((c, i) => {
                 const got = u.slots.filter(s => s.asg?.professor_id === c.p.id);
                 const okey = `${u.key}|${c.p.id}`; const isOpen = open === okey;
@@ -363,7 +353,7 @@ export default function AssignmentBoard({ department, isDeptHead, isSuper, isVdp
                         <span className="block text-sm font-semibold text-gray-800">
                           {c.p.last_name} {c.p.first_name} <span className="text-[11px] font-normal text-gray-500">{c.load} من {c.max} سا</span>
                           {got.length > 0 && <span className="text-[11px] font-bold text-green-700"> ← {got.map(s => s.lab).join('، ')}</span>}
-                          {M.needCore(c.p) && <span className="inline-block whitespace-nowrap text-[10px] font-bold rounded-full bg-red-100 text-red-700 px-1.5 py-0.5 mr-1">بلا جذع مشترك</span>}
+                          {isCoreLec(u.type, u.module) && M.needCore(c.p) && <span className="inline-block whitespace-nowrap text-[10px] font-bold rounded-full bg-[#c9a227]/20 text-[#7a5b00] px-1.5 py-0.5 mr-1" title={CIRC}>حق الجذع المشترك</span>}
                         </span>
                         <span className="block text-[11px] text-gray-500">
                           {[c.p.rank, c.match ? 'يطابق التخصص' : '', c.exp ? `درّسه ${c.exp} ${c.exp === 1 ? 'سنة' : 'سنوات'}` : '', c.p.professional_experience ? `أقدمية ${c.p.professional_experience}` : ''].filter(Boolean).join(' · ')}
@@ -392,23 +382,6 @@ export default function AssignmentBoard({ department, isDeptHead, isSuper, isVdp
                 );
               })}
               {!cands.length && <p className="text-sm text-gray-400">لم يطلبه أحد</p>}
-              {isCoreLec(u.type, u.module) && (() => {
-                const extra = M.prNeed.filter((p: any) => !cands.some(c => c.p.id === p.id));
-                if (!extra.length || !u.slots.some(s => !s.asg?.professor_id)) return null;
-                return (
-                  <div className="rounded-xl bg-red-50 border border-red-100 p-2">
-                    <p className="text-[11px] text-red-800 mb-1.5">أساتذة تعليم عالٍ لم يطلبوه وليس لهم بعد محاضرة في الجذع المشترك ({CIRC}){ed ? ' — اضغط لإسناد خانة' : ''}:</p>
-                    <div className="flex flex-wrap gap-1.5">
-                      {extra.map((p: any) => (
-                        <button key={p.id} disabled={!ed} onClick={() => { setAddFor(u); setAddProf(p); setPq(''); }}
-                          className={`text-xs rounded-lg border border-red-200 bg-white px-2.5 py-1 ${ed ? 'hover:shadow-sm' : 'cursor-default'}`}>
-                          <b className="text-gray-800">{p.last_name} {p.first_name}</b> <span className="text-[11px] text-gray-500">{M.load.get(p.id) || 0} من {M.maxOf(p)} سا</span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                );
-              })()}
               {ed && <button onClick={() => { setAddFor(u); setAddProf(null); setPq(''); }} className="text-xs font-bold text-[#1a3a6b]">+ أستاذ آخر لهذا المقياس</button>}
             </div>
             <div className="px-4 pb-3">
@@ -478,6 +451,9 @@ export default function AssignmentBoard({ department, isDeptHead, isSuper, isVdp
                   <p className="flex-1 font-bold text-sm text-gray-800">{a.prof}</p>
                   <span className="text-[11px] rounded-full px-2 py-0.5 bg-gray-100 text-gray-700">{a.type === 'رغبة_غير_ملبّاة' ? 'رغبة غير ملبّاة' : 'خطأ في الإسناد'}</span>
                   <span className={`text-[11px] font-bold rounded-full px-2 py-0.5 ${stCls(a.status)}`}>{a.status || 'معلّق'}</span>
+                  {a.type === 'رغبة_غير_ملبّاة' && M.needCore(M.prof.get(a.professor_id)) && (a.wish_orders || []).some((o: number) => (M.wishesBy.get(a.professor_id) || []).some((w: any) => w.wish_order === o && isCoreLec(w.teaching_type, M.modById.get(w.module_id)))) && (
+                    <span className="text-[11px] font-bold rounded-full px-2 py-0.5 bg-[#c9a227]/20 text-[#7a5b00]" title={CIRC}>حق بموجب المراسلة 850</span>
+                  )}
                   <button onClick={() => openProf(a.prof)} className="text-[11px] font-bold text-[#1a3a6b]">مقاييسه في اللوحة ←</button>
                 </div>
                 {a.type === 'رغبة_غير_ملبّاة' && a.wish_orders && <p className="text-xs text-gray-600">الرغبات: {a.wish_orders.map((o: number) => wishName(a.professor_id, o)).join('، ')}</p>}
@@ -534,7 +510,7 @@ export default function AssignmentBoard({ department, isDeptHead, isSuper, isVdp
           ['full', 'اكتمل', (x: any) => !x.vac && x.l >= x.mx && x.l <= x.mx],
           ['over', 'تجاوز حجمه', (x: any) => x.l > x.mx],
           ['vac', 'المؤقتون', (x: any) => x.vac],
-          ['core', 'تعليم عالٍ بلا جذع مشترك', (x: any) => M.needCore(x.p)],
+          ['core', 'تعليم عالٍ لم تُلبَّ رغبته في الجذع المشترك', (x: any) => M.needCore(x.p)],
         ];
         const test = (FILT.find(x => x[0] === pf) || FILT[0])[2];
         const list = rows.filter((x: any) => test(x) && (!f.q || `${x.p.last_name} ${x.p.first_name}`.includes(f.q)))
@@ -558,7 +534,7 @@ export default function AssignmentBoard({ department, isDeptHead, isSuper, isVdp
                 <div key={p.id} className="px-4 py-3">
                   <div className="flex items-center gap-2 mb-1.5">
                     <p className="flex-1 font-bold text-sm text-gray-800">{p.last_name} {p.first_name} <span className="font-normal text-[11px] text-gray-500">{vac ? 'مؤقت' : p.rank}</span>
-                      {M.needCore(p) && <span className="inline-block whitespace-nowrap text-[10px] font-bold rounded-full bg-red-100 text-red-700 px-1.5 py-0.5 mr-1">بلا جذع مشترك</span>}</p>
+                      {M.needCore(p) && <span className="inline-block whitespace-nowrap text-[10px] font-bold rounded-full bg-[#c9a227]/20 text-[#7a5b00] px-1.5 py-0.5 mr-1" title={CIRC}>حق الجذع المشترك</span>}</p>
                     <span className={`text-[11px] font-bold rounded-full px-2 py-0.5 ${l > mx ? 'bg-red-50 text-red-700' : l >= mx ? 'bg-green-50 text-green-700' : 'bg-amber-50 text-amber-700'}`}>{l} من {mx} سا</span>
                   </div>
                   {wl.length > 0 && (
