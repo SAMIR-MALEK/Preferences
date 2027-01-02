@@ -3,6 +3,7 @@
 // PDF عبر نافذة الطباعة، وقائمة الحضور أيضا Excel.
 // ═══════════════════════════════════════════════════════════════════════════
 import XLSX from 'xlsx-js-style';
+import { unzipSync, zipSync, strFromU8, strToU8 } from 'fflate';
 import { escHtml, fmtDay } from './attendance';
 import { periodFull, periodTime, EXAM_PERIODS } from './examPeriods';
 import { ctx as ac, semName } from './academicContext';
@@ -49,6 +50,31 @@ function examsOf(prog: PProg[], sec: number) {
   return prog.filter(p => p.section === sec).sort((a, b) => a.exam_date.localeCompare(b.exam_date));
 }
 
+// عدد الطلبة في كل ورقة من قائمة الحضور (الطباعة وملف Excel)
+const PER_SHEET = 21;
+
+// ضبط طباعة ملف Excel: SheetJS لا يكتب إعداد الصفحة، فنضيفه إلى ملفات الأوراق داخل الحزمة:
+// A4 أفقية، في الوسط، بنسبة تصغير محسوبة تُدخل عرض الجدول و21 طالبا في الصفحة، فاصل صفحة بعد كل
+// 21 طالبا، والرأس يتكرر في كل صفحة. (لا نستعمل «ملاءمة الصفحة» لأن Excel يتجاهل معها فواصل الصفحات)
+function writePrintableXlsx(wb: any, fileName: string, breaks: number[][], scales: number[]) {
+  const buf = XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
+  const files = unzipSync(new Uint8Array(buf));
+  wb.SheetNames.forEach((_: string, i: number) => {
+    const path = `xl/worksheets/sheet${i + 1}.xml`;
+    if (!files[path]) return;
+    let x = strFromU8(files[path]);
+    const setup = `<printOptions horizontalCentered="1"/>`;
+    const page = `<pageSetup paperSize="9" orientation="landscape" scale="${scales[i] || 100}"/>`;
+    const brk = breaks[i]?.length ? `<rowBreaks count="${breaks[i].length}" manualBreakCount="${breaks[i].length}">${breaks[i].map(r => `<brk id="${r}" max="16383" man="1"/>`).join('')}</rowBreaks>` : '';
+    x = x.replace(/(<pageMargins[^>]*\/>)/, `${setup}$1${page}${brk}`);
+    files[path] = strToU8(x);
+  });
+  const out = zipSync(files);
+  const url = URL.createObjectURL(new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+  const a = document.createElement('a'); a.href = url; a.download = fileName; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
 export function printAttendance(ctx: PCtx, prog: PProg[], sections: number[]): string | null {
   const sheets: string[] = [];
   for (const sec of sections) {
@@ -58,8 +84,8 @@ export function printAttendance(ctx: PCtx, prog: PProg[], sections: number[]): s
       const list = roomList(ctx, sec, rid);
       if (!list.length) continue;
       const head = exams.map(e => `<th class="c mod"><div>${escHtml(dayName(e.exam_date))} ${escHtml(fmtDay(e.exam_date))}</div><div class="mn">${escHtml(e.module_name || '—')}</div><div class="tm" dir="ltr">${escHtml(periodTime(ctx.period) || periodLabel(ctx.period))}</div></th>`).join('');
-      // 20 طالبا في كل ورقة، ليتسع مكان الإمضاء؛ الرأس يتكرر في كل ورقة
-      const PER = 20, pages = Math.ceil(list.length / PER);
+      // 21 طالبا في كل ورقة (سعة أغلب القاعات)؛ الرأس يتكرر في كل ورقة
+      const PER = PER_SHEET, pages = Math.ceil(list.length / PER);
       for (let pg = 0; pg < pages; pg++) {
       const chunk = list.slice(pg * PER, pg * PER + PER);
       const rows = chunk.map((s, k) => { const i = pg * PER + k; return `<tr><td class="c">${i + 1}</td><td class="nm">${escHtml(s.last_name)}</td><td class="nm">${escHtml(s.first_name)}</td>${
@@ -76,12 +102,12 @@ export function printAttendance(ctx: PCtx, prog: PProg[], sections: number[]): s
   const ok = openPrint('قائمة الحضور', `
     @page{size:A4 landscape;margin:6mm}
     body{font-size:11px}
-    /* ارتفاعات ثابتة بالمليمتر: 198 مم للورقة = 6 (سطر الكلية) + 9 (العنوان) + 15 (رأس الجدول) + 20 × 8.3 مم للطلبة */
+    /* ارتفاعات ثابتة بالمليمتر: 198 مم للورقة = 6 (سطر الكلية) + 9 (العنوان) + 15 (رأس الجدول) + 21 × 7.9 مم للطلبة (مع هامش للحدود) */
     .sheet{height:198mm;overflow:hidden}
     .top{display:flex;justify-content:space-between;align-items:center;height:6mm;font-weight:bold;font-size:10px;border-bottom:1.5px solid #000}
     .ttl{display:flex;justify-content:space-between;align-items:center;height:9mm;font-size:13px;font-weight:bold}.ttl b{font-size:15px}
     th,td{padding:2px 4px}thead th{height:15mm;background:#e5e5e5;font-size:11px;vertical-align:middle}
-    tbody td{height:8.3mm}
+    tbody td{height:7.9mm}
     thead{display:table-header-group}tr{page-break-inside:avoid}
     th.mod .mn{font-size:12px;font-weight:bold;margin:2px 0}th.mod .tm{font-weight:normal}
     td.nm{font-size:15px;font-weight:bold;white-space:nowrap;overflow:hidden}tbody td.c{font-size:13px}
@@ -102,6 +128,7 @@ export function excelAttendance(ctx: PCtx, prog: PProg[], sections: number[], fi
   const ex = { ...center, font: { name: 'Arial', sz: 10, bold: true }, fill: { fgColor: { rgb: 'BFBFBF' } } };
   const title = { font: { name: 'Arial', sz: 14, bold: true }, alignment: { horizontal: 'center', vertical: 'center', readingOrder: 2 } };
   const used = new Set<string>();
+  const breaks: number[][] = [], scales: number[] = [], titles: any[] = [];
   for (const sec of sections) {
     const exams = examsOf(prog, sec);
     if (!exams.length) continue;
@@ -123,17 +150,27 @@ export function excelAttendance(ctx: PCtx, prog: PProg[], sections: number[], fi
       const ws = XLSX.utils.aoa_to_sheet(aoa);
       ws['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: ncol - 1 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: ncol - 1 } }];
       ws['!cols'] = [{ wch: 6 }, { wch: 22 }, { wch: 20 }, ...exams.map(() => ({ wch: 20 }))];
-      ws['!rows'] = [{ hpt: 24 }, { hpt: 20 }, { hpt: 20 }, { hpt: 32 }, { hpt: 18 }];
+      const HEAD = [24, 20, 20, 32, 18], ROW = 22;
+      ws['!rows'] = [...HEAD.map(h => ({ hpt: h })), ...list.map(() => ({ hpt: ROW }))];
       (ws as any)['!views'] = [{ RTL: true }];
+      (ws as any)['!margins'] = { left: 0.25, right: 0.25, top: 0.3, bottom: 0.3, header: 0.1, footer: 0.1 };
+      // فاصل صفحة بعد كل 21 طالبا (الرأس 5 أسطر)
+      const np = Math.ceil(list.length / PER_SHEET);
+      breaks.push(Array.from({ length: np - 1 }, (_, k) => 5 + (k + 1) * PER_SHEET));
+      // نسبة التصغير: مساحة الطباعة في A4 أفقية بهذه الهوامش ≈ 805 × 545 نقطة (عرض العمود محسوب بهامش أمان، لأن LibreOffice يعرضه أعرض من Excel)
+      const widthPt = (ws['!cols'] as any[]).reduce((t, c) => t + (c.wch * 8 + 5) * 0.75, 0);
+      const heightPt = HEAD.reduce((t, h) => t + h, 0) + Math.min(list.length, PER_SHEET) * ROW;
+      scales.push(Math.max(10, Math.min(100, Math.floor(Math.min(805 / widthPt, 545 / heightPt) * 95))));
       let name = `م${sec} ${ctx.roomName(rid)}`.replace(/[\\/?*[\]:]/g, ' ').slice(0, 31);
       while (used.has(name)) name = name.slice(0, 28) + '_' + used.size;
       used.add(name);
       XLSX.utils.book_append_sheet(wb, ws, name);
-      (wb as any).Workbook ||= { Views: [{ RTL: true }] };
+      titles.push({ Name: '_xlnm.Print_Titles', Sheet: wb.SheetNames.length - 1, Ref: `'${name.replace(/'/g, "''")}'!$1:$5` });
     }
   }
   if (!wb.SheetNames.length) return 'لا يوجد امتحان مبرمج أو طلبة موزعون لهذا الاختيار';
-  XLSX.writeFile(wb, fileName);
+  (wb as any).Workbook = { Views: [{ RTL: true }], Names: titles };
+  writePrintableXlsx(wb, fileName, breaks, scales);
   return null;
 }
 
